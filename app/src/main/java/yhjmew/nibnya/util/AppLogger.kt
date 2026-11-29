@@ -113,6 +113,7 @@ object AppLogger {
         }?.sortedBy { it.name } ?: return
 
         entries.clear()
+        sysLineCount = -1          // 让环形计数下次写入时重新扫一遍
         for (f in files) {
             try {
                 f.forEachLine { line ->
@@ -153,14 +154,103 @@ object AppLogger {
         }
     }
 
-    /** 追加一行到当天文件。失败就静默放弃 —— 日志不能反过来把 App 搞崩。 */
-    private fun persist(level: String, tag: String, body: String) {
+    /** 系统日志的 tag 前缀，用来区分「外面看到的」和「自己写的」。 */
+    const val SYS_TAG_PREFIX = "sys:"
+
+    /** 判断一行是不是系统日志（采集来的）。 */
+    fun isSystemLine(line: String): Boolean = line.contains("][$SYS_TAG_PREFIX")
+
+    /** 当天文件里已写入的系统日志行数（不含用户自己的），用于环形上限。 */
+    @Volatile
+    private var sysLineCount: Int = -1
+
+    /**
+     * 追加一行到当天文件。失败就静默放弃 —— 日志不能反过来把 App 搞崩。
+     *
+     * @param system 系统采集来的日志走环形上限（[systemMaxLines]）
+     */
+    private fun persist(level: String, tag: String, body: String, system: Boolean = false) {
         val f = dayFile() ?: return
         try {
             FileOutputStream(f, true).use { out ->
                 out.write("[${timeFormat.format(Date())}][$level][$tag] $body\n".toByteArray())
             }
         } catch (_: Throwable) {
+            return
+        }
+        if (system) enforceSystemLimit(f)
+    }
+
+    /**
+     * 系统日志环形上限。0 = 不限。
+     *
+     * ## 为什么只限制系统日志
+     * logcat 那边的量级远大于应用自己写的（框架、GC、ActivityManager 都在刷）。
+     * 用户自己那 153 个调用点的日志是排查问题的核心证据，
+     * 不能被系统日志挤掉。
+     */
+    private fun systemMaxLines(): Int = try {
+        appContext?.getSharedPreferences("nbt_config", Context.MODE_PRIVATE)
+            ?.getInt(KEY_SYSTEM_MAX_LINES, SYSTEM_MAX_LINES_DEFAULT)
+            ?: SYSTEM_MAX_LINES_DEFAULT
+    } catch (_: Throwable) {
+        SYSTEM_MAX_LINES_DEFAULT
+    }
+
+    const val KEY_SYSTEM_MAX_LINES = "log_system_max_lines"
+    const val SYSTEM_MAX_LINES_DEFAULT = 2000
+
+    /**
+     * 超限时重写当天文件，从**最旧**的系统日志行删起。
+     *
+     * ## 为什么是「重写整文件」而不是从头部砍
+     * 行长度不等，`RandomAccessFile` 从头部砍掉 N 字节会切在行中间，
+     * 留下半截乱码。只能读出全部行、丢掉最旧的、再整体写回。
+     *
+     * ## 为什么用临时文件 + rename
+     * 重写到一半被杀（用户切后台、系统回收）会留下半截文件，
+     * 下次读取就是残废日志。写 `xxx.tmp` 完成后 rename 是原子的。
+     */
+    private fun enforceSystemLimit(f: File) {
+        val limit = systemMaxLines()
+        if (limit <= 0) return          // 0 = 不限，一直追加
+
+        if (sysLineCount < 0) {
+            sysLineCount = try {
+                f.readLines().count { isSystemLine(it) }
+            } catch (_: Throwable) {
+                0
+            }
+            return
+        }
+
+        sysLineCount++
+        if (sysLineCount <= limit) return
+
+        // 超了：一次性重写，删掉最旧的 (总数 - limit) 条系统日志
+        try {
+            val all = f.readLines()
+            var over = sysLineCount - limit
+            val kept = ArrayList<String>(all.size)
+            for (line in all) {
+                if (over > 0 && isSystemLine(line)) {
+                    over--
+                    continue        // 丢掉最旧的一条
+                }
+                kept.add(line)
+            }
+            val tmp = File(f.parentFile, f.name + ".tmp")
+            FileOutputStream(tmp).use { out ->
+                kept.forEach { out.write((it + "\n").toByteArray()) }
+            }
+            if (!tmp.renameTo(f)) {
+                // rename 失败就放弃这次裁剪，下次再试 —— 绝不删原文件
+                tmp.delete()
+                return
+            }
+            sysLineCount = kept.count { isSystemLine(it) }
+        } catch (_: Throwable) {
+            // 裁剪失败不影响日志本身，下一条再试
         }
     }
 
@@ -194,6 +284,9 @@ object AppLogger {
         // 读回当天已有的日志（重启后不丢）+ 清理过期文件
         loadTodayFromDisk()
         pruneOldFiles()
+
+        // 系统日志采集（logcat --pid）。失败自己吞，不影响启动
+        SystemLogCapture.start(context)
     }
 
     // ============================================
@@ -224,13 +317,121 @@ object AppLogger {
         append("ERROR", tag, 0, emptyArray(), detail)
     }
 
+    // ============================================
+    // 系统日志（2026-11-29）
+    // ============================================
+
+    /** 是否采集系统日志（logcat 里属于本进程的部分）。 */
+    const val KEY_CAPTURE_SYSTEM = "log_capture_system"
+
+    fun isSystemCaptureEnabled(): Boolean = try {
+        appContext?.getSharedPreferences("nbt_config", Context.MODE_PRIVATE)
+            ?.getBoolean(KEY_CAPTURE_SYSTEM, true) ?: true
+    } catch (_: Throwable) {
+        true
+    }
+
+    /**
+     * 系统日志入口。由 [SystemLogCapture] 调用。
+     *
+     * ⚠️ 不走 [append] 的公开重载是有意的：这条路必须能区分来源，
+     * 而且要能绕开「记录级别白名单」—— 用户在设置里把 INFO 关掉，
+     * 是关自己那些噪音，不该连带把系统层的 ERROR 也扔掉。
+     * 所以系统日志只受 [isSystemCaptureEnabled] 和环形上限约束。
+     */
+    fun systemLine(level: String, tag: String, body: String) {
+        if (!isSystemCaptureEnabled()) return
+        if (!isRecordingEnabled()) return
+
+        val today = dayOf(Date())
+        if (today != currentDay) {
+            currentDay = today
+            entries.clear()
+            sysLineCount = -1        // 换天了，缓存的行数作废
+        }
+
+        // 内存里也保留一份，这样「显示日志」不用等落盘再读
+        entries.addLast(Entry(timeFormat.format(Date()), level, "$SYS_TAG_PREFIX$tag", 0, emptyArray(), body))
+        while (entries.size > MAX_ENTRIES) entries.removeFirst()
+
+        persist(persistNameOf(level), "$SYS_TAG_PREFIX$tag", body, system = true)
+    }
+
+    // ============================================
+    // 记录开关（2026-11-29）
+    // ============================================
+
+    /** 记录总开关。关闭后 [append] 直接返回，内存与磁盘都不写。 */
+    fun isRecordingEnabled(): Boolean = try {
+        appContext?.getSharedPreferences("nbt_config", Context.MODE_PRIVATE)
+            ?.getBoolean(KEY_RECORD_ENABLED, true) ?: true
+    } catch (_: Throwable) {
+        true
+    }
+
+    /**
+     * 要记录的级别集合。
+     *
+     * 存成位掩码（`1 shl rank`）而不是字符串集合：
+     * 每次写日志都要查一次，位运算比解析 JSON 数组快得多，
+     * 而日志写入是热路径。
+     */
+    private fun recordedMask(): Int = try {
+        appContext?.getSharedPreferences("nbt_config", Context.MODE_PRIVATE)
+            ?.getInt(KEY_RECORD_MASK, ALL_LEVELS_MASK) ?: ALL_LEVELS_MASK
+    } catch (_: Throwable) {
+        ALL_LEVELS_MASK
+    }
+
+    private val ALL_LEVELS_MASK: Int = Level.entries.fold(0) { acc, l -> acc or (1 shl l.rank) }
+
+    /** 当前设置下，这个级别该不该记。 */
+    private fun shouldRecord(level: String): Boolean =
+        (recordedMask() and (1 shl rankOf(level).coerceIn(0, Level.entries.size - 1))) != 0
+
+    /**
+     * 该级别是否被允许记录（给设置页回显用）。
+     *
+     * ⚠️ 用 [Level.label] 做入参（`WARNING` 而不是 `WARN`），
+     * 因为 UI 上显示的就是这个。
+     */
+    fun isLevelRecorded(level: Level): Boolean =
+        (recordedMask() and (1 shl level.rank)) != 0
+
+    /** 写回级别白名单（设置页复选弹窗确认时调用）。 */
+    fun setRecordedLevels(levels: Set<Level>) {
+        val mask = levels.fold(0) { acc, l -> acc or (1 shl l.rank) }
+        try {
+            appContext?.getSharedPreferences("nbt_config", Context.MODE_PRIVATE)
+                ?.edit()?.putInt(KEY_RECORD_MASK, mask)?.apply()
+        } catch (_: Throwable) {
+        }
+    }
+
+    const val KEY_RECORD_ENABLED = "log_record_enabled"
+    const val KEY_RECORD_MASK = "log_record_mask"
+
+    /**
+     * @param system true = 从 logcat 采集来的（外部视角），
+     *               false = 应用自己写的
+     */
     private fun append(
         level: String,
         tag: String,
         resId: Int,
         args: Array<out Any?>,
-        raw: String?
+        raw: String?,
+        system: Boolean = false,
     ) {
+        /*
+         * 开关拦截放在**最前面**，连格式化都不做。
+         *
+         * 注意：只影响新记录。已经写在磁盘上的历史日志照常可读 ——
+         * 否则用户关一次开关再打开，会以为这几天什么都没记过。
+         */
+        if (!isRecordingEnabled()) return
+        if (!shouldRecord(level)) return
+
         // 跨天：换文件、清空内存列表，新的一天从干净的一页开始
         val today = dayOf(Date())
         if (today != currentDay) {
@@ -243,8 +444,13 @@ object AppLogger {
         while (entries.size > MAX_ENTRIES) entries.removeFirst()
 
         // 落盘。正文用**当前语言**定型 —— 磁盘上的文件必须是可直接阅读的。
+        // 级别写短名（WARN 而不是 WARNING），与历史文件保持一致，不用迁移。
         val body = raw ?: format(resId, args) ?: ""
-        persist(level, tag, body)
+        if (system) {
+            persist(persistNameOf(level), "$SYS_TAG_PREFIX$tag", body, system = true)
+        } else {
+            persist(persistNameOf(level), tag, body)
+        }
     }
 
     /** 用当前语言格式化；拿不到 Context 时退回占位提示（不会崩） */
@@ -275,19 +481,56 @@ object AppLogger {
      *
      * 顺序：DEBUG < INFO < WARN < ERROR
      */
-    enum class Level(val rank: Int, val label: String) {
-        DEBUG(0, "DEBUG"),
-        INFO(1, "INFO"),
-        WARN(2, "WARN"),
-        ERROR(3, "ERROR"),
+    /**
+     * 日志级别。顺序与 Android 的 `Log.VERBOSE..Log.ASSERT` 一致。
+     *
+     * ## 为什么从 4 级扩成 7 级（2026-11-29）
+     * 原来只有 DEBUG / INFO / WARN / ERROR。接入系统日志采集后，
+     * `android.util.Log` 的 `VERBOSE` / `FATAL`(assert) / `SILENT` 都会出现，
+     * 映射不到 4 级里就只能丢进 INFO —— 那就等于把级别信息抹掉了。
+     *
+     * ## 命名
+     * 显示用 [label]（`WARNING` 全称，和 Android 一致）；
+     * **存盘仍写 [persist]**（`WARN` 短名）—— 历史文件里就是 `[WARN]`，
+     * 保持向后兼容，不用迁移旧日志。
+     */
+    enum class Level(
+        val rank: Int,
+        val label: String,
+        /** 写进文件时用的短名。和 [label] 不同时才有意义。 */
+        val persist: String = label,
+    ) {
+        VERBOSE(0, "VERBOSE"),
+        DEBUG(1, "DEBUG"),
+        INFO(2, "INFO"),
+        WARNING(3, "WARNING", "WARN"),
+        ERROR(4, "ERROR"),
+        FATAL(5, "FATAL"),
+        SILENT(6, "SILENT"),
+    }
+
+    /**
+     * 把文件里的级别字符串还原成枚举。
+     *
+     * 同时接受 `WARN`（历史文件 / 存盘名）和 `WARNING`（显示名），
+     * 免得新旧文件读出来级别不一致。
+     */
+    /** 存盘用的短名。`WARNING` → `WARN`，其余原样。 */
+    private fun persistNameOf(level: String): String {
+        val lv = Level.entries.getOrNull(rankOf(level))
+        return lv?.persist ?: level
     }
 
     private fun rankOf(level: String): Int = when (level.uppercase(Locale.US)) {
-        "DEBUG" -> 0
-        "INFO" -> 1
-        "WARN" -> 2
-        "ERROR" -> 3
-        else -> 1
+        "VERBOSE", "V" -> 0
+        "DEBUG", "D" -> 1
+        "INFO", "I" -> 2
+        "WARN", "WARNING", "W" -> 3
+        "ERROR", "E" -> 4
+        "FATAL", "A" -> 5
+        "SILENT", "S" -> 6
+        // 认不出来的一律当 INFO —— 宁可多显示，也不要让用户以为日志丢了
+        else -> 2
     }
 
     /**
@@ -313,10 +556,18 @@ object AppLogger {
         }
         if (shown.isNotEmpty()) {
             sb.appendLine("${ctx?.getString(R.string.log_entries) ?: "Logs"}:")
-            shown.forEach { e ->
+            /*
+             * 先渲染成行，再交给 mergeByMinute 折叠。
+             *
+             * ⚠️ 必须在**渲染之后**合并：正文要从 resId + args 格式化成
+             * 最终字符串才能比较，直接比 resId 会把参数不同的两条误合并
+             * （比如「打开世界 A」和「打开世界 B」）。
+             */
+            val rendered = shown.map { e ->
                 val body = e.raw ?: format(e.resId, e.args) ?: ""
-                sb.appendLine("[${e.time}][${e.level}][${e.tag}] $body")
+                "[${e.time}][${e.level}][${e.tag}] $body"
             }
+            mergeByMinute(rendered).forEach { line -> sb.appendLine(line) }
         } else if (entries.isNotEmpty() && minLevel != null) {
             // 有日志但都被过滤掉了 —— 明确告诉用户，不然会以为没记
             sb.appendLine(
@@ -334,8 +585,9 @@ object AppLogger {
     /** 各级别条数，用于在筛选行上显示「WARN 3 / ERROR 1」 */
     fun counts(): Map<Level, Int> {
         val m = mutableMapOf<Level, Int>()
+        val last = Level.entries.size - 1
         entries.forEach { e ->
-            val lv = Level.entries[rankOf(e.level).coerceIn(0, 3)]
+            val lv = Level.entries[rankOf(e.level).coerceIn(0, last)]
             m[lv] = (m[lv] ?: 0) + 1
         }
         return m
@@ -406,19 +658,29 @@ object AppLogger {
             val files = dir.listFiles { f ->
                 f.isFile && f.name.startsWith("nibnya-$day") && f.name.endsWith(".log")
             }?.sortedBy { it.name } ?: emptyList()
+
+            /*
+             * 先按级别筛出整个文件的行，**再**合并。
+             *
+             * 不能对单个文件分别合并后再拼接 —— 同一天滚动出的
+             * nibnya-日期-2.log 里可能有同一分钟的同一条日志被拆到两个文件，
+             * 分开合并就数不出真实次数了。
+             */
+            val collected = ArrayList<String>()
             files.forEach { f ->
                 try {
                     f.readLines().forEach { line ->
                         if (minLevel == null) {
-                            sb.appendLine(line)
+                            collected.add(line)
                         } else {
                             val lv = LEVEL_IN_LINE.find(line)?.groupValues?.get(1)
-                            if (lv != null && rankOf(lv) >= minLevel.rank) sb.appendLine(line)
+                            if (lv != null && rankOf(lv) >= minLevel.rank) collected.add(line)
                         }
                     }
                 } catch (_: Throwable) {
                 }
             }
+            mergeByMinute(collected).forEach { sb.appendLine(it) }
         }
 
         // ---- 崩溃日志 crash-*.log ----
@@ -515,21 +777,25 @@ object AppLogger {
             f.isFile && f.name.startsWith("nibnya-$day") && f.name.endsWith(".log")
         }?.sortedBy { it.name } ?: return ""
 
-        val sb = StringBuilder()
+        /*
+         * 先收齐全部行，再一次性合并 —— 理由同 readDay 的三参重载：
+         * 同一天滚动出多个文件时，同一分钟的同一条日志可能被拆开。
+         */
+        val collected = ArrayList<String>()
         files.forEach { f ->
             try {
                 f.readLines().forEach { line ->
                     if (minLevel == null) {
-                        sb.appendLine(line)
+                        collected.add(line)
                     } else {
                         val lv = LEVEL_IN_LINE.find(line)?.groupValues?.get(1)
-                        if (lv != null && rankOf(lv) >= minLevel.rank) sb.appendLine(line)
+                        if (lv != null && rankOf(lv) >= minLevel.rank) collected.add(line)
                     }
                 }
             } catch (_: Throwable) {
             }
         }
-        return sb.toString()
+        return mergeByMinute(collected).joinToString("\n")
     }
 
     /** 删除全部日志（含今天）。只给「清理日志…」这种用户明确确认过的入口用。 */
@@ -569,6 +835,110 @@ object AppLogger {
 
     /** 日志行里的级别：`][WARN][` */
     private val LEVEL_IN_LINE = Regex("""\]\[([A-Z]+)\]\[""")
+
+    // ============================================
+    // 重复合并（2026-11-29）
+    // ============================================
+
+    /**
+     * 按**分钟**合并重复日志行。
+     *
+     * ## 规则
+     * 同一分钟内 `[HH:mm:ss][LEVEL][tag] 正文` 完全相同的行，只留第一条，
+     * 行尾追加 ` ×N`（N = 出现次数）。跨分钟重新计数。
+     *
+     * ```
+     * 11:59:03 读库失败 ×37     ← 11:59 这一分钟刷了 37 次
+     * 12:00:01 读库失败 ×4      ← 跨到 12:00 后重新计数
+     * ```
+     *
+     * ## 为什么是「分钟」而不是「秒」
+     * 按秒分桶时，「每秒刷一次、持续一小时」会得到 3600 行 `×1` —— 等于没合并。
+     * 改成按分钟后同样的场景收敛成 60 行。（用户 2026-11-29 指定）
+     *
+     * ## 为什么在**读取时**合并，而不是写入时
+     * 磁盘上必须保留原始证据：用户报问题时我们可能需要看到
+     * 「到底是不是真的连刷了 37 次」，而不是一个已经算好的计数。
+     * 合并只是**展示层**的折叠，随时可以换粒度重算。
+     *
+     * ## 分桶键里的「分钟」
+     * 用行首 `[HH:mm:ss]` 的前 5 个字符（`HH:mm`）。**不看相邻行** ——
+     * 不同的 tag 会交错出现，同一条日志在中间插了别人之后仍要能接着累加。
+     *
+     * @return 合并后的行；解析不出时间的行原样保留
+     */
+    fun mergeByMinute(lines: List<String>): List<String> {
+        if (lines.size < 2) return lines
+
+        // 桶：分钟 + 级别 + tag + 正文  ->  [首行, 次数]
+        // 用 LinkedHashMap 保序，最终按首行出现顺序输出
+        val buckets = LinkedHashMap<String, Pair<String, Int>>()
+        val passthrough = ArrayList<String>()
+
+        lines.forEach { line ->
+            val key = mergeKeyOf(line)
+            if (key == null) {
+                // 空行 / 崩溃日志分隔头 / 解析不出来的行，一律不参与合并
+                passthrough.add(line)
+                return@forEach
+            }
+            val prev = buckets[key]
+            buckets[key] = if (prev == null) (line to 1) else (prev.first to prev.second + 1)
+        }
+
+        /*
+         * ⚠️ 不能直接输出 buckets —— 那样会把交错的行重新排到一起，
+         * 「11:58:56 我点了选档 → 11:58:56 系统报错」的先后关系就丢了。
+         * 所以按**原始行下标**排序输出。
+         */
+        val out = ArrayList<String>(buckets.size + passthrough.size)
+        val emitted = HashSet<String>()
+        lines.forEach { line ->
+            val key = mergeKeyOf(line)
+            if (key == null) {
+                out.add(line)
+                return@forEach
+            }
+            if (!emitted.add(key)) return@forEach      // 这个桶已经出过一行了
+            val (first, count) = buckets[key] ?: return@forEach
+            out.add(if (count > 1) "$first ×$count" else first)
+        }
+        return out
+    }
+
+    /**
+     * 合并用的桶键。解析失败返回 null（该行不参与合并）。
+     *
+     * 形如 `[11:59:03][WARN][MapPage] 正文` → `11:59|WARN|MapPage|正文`
+     */
+    private fun mergeKeyOf(line: String): String? {
+        if (line.length < 14 || line[0] != '[') return null
+        // 崩溃日志的分隔头 / 段落标题，绝不能被合并
+        if (line.startsWith("##########")) return null
+
+        val a = line.indexOf(']')
+        if (a <= 1) return null
+        val time = line.substring(1, a)          // HH:mm:ss
+        // 只认纯时间戳；内容里带 [ ] 的正文不会被误判成时间
+        if (time.length < 7 || time[2] != ':') return null
+
+        val b = line.indexOf('[', a + 1)
+        val c = if (b > 0) line.indexOf(']', b) else -1
+        if (b < 0 || c < 0) return null
+        val level = line.substring(b + 1, c)
+
+        val d = line.indexOf('[', c + 1)
+        val e = if (d > 0) line.indexOf(']', d) else -1
+        if (d < 0 || e < 0) return null
+        val tag = line.substring(d + 1, e)
+
+        val body = line.substring(e + 1).trimStart()
+
+        // 分钟粒度：只用 HH:mm（H:mm 这种也统一补零对齐）
+        val hm = if (time[1] == ':') "0" + time.substring(0, 1) + time.substring(1, 4)
+                 else time.substring(0, 5)
+        return hm + "|" + level + "|" + tag + "|" + body
+    }
 
     fun exportToFile(): File? {
         val logs = buildString {

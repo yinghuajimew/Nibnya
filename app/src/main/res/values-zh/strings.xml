@@ -1092,4 +1092,21 @@ ID：%3$s
     <string name="map_empty_pick_world">点击选择存档</string>
     <string name="map_empty_pick_hint">选好后会直接打开这个存档的地图</string>
     <string name="map_desc_status_seconds">状态提示在地图上停留多久后自动消失</string>
+    <string name="debug_save_logs">保存日志…</string>
+    <string name="title_save_logs">保存日志</string>
+    <string name="dialog_save_to_file">导出到文件</string>
+    <string name="dialog_copy_to_clipboard">复制到剪贴板</string>
+    <string name="debug_record_enabled">记录日志</string>
+    <string name="debug_record_levels">记录级别…</string>
+    <string name="title_record_levels">选择要记录的级别</string>
+    <string name="msg_record_levels_none">至少要选一个级别，否则不会记录任何日志</string>
+    <string name="debug_capture_system">采集系统日志</string>
+    <string name="debug_system_max_lines">系统日志上限</string>
+    <string name="log_source_all">全部来源</string>
+    <string name="log_source_app">仅应用内</string>
+    <string name="log_source_system">仅系统</string>
+    <string name="log_system_max_none">不限制</string>
+    <string name="log_system_max_fmt">%d 条</string>
+    <string name="title_log_system_max">自定义系统日志上限</string>
+    <string name="msg_log_system_max_invalid">请输入 %1$d 到 %2$d 之间的条数</string>
 </resources>

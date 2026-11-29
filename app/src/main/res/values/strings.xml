@@ -1089,4 +1089,21 @@ If this path is wrong, use "Custom path". Tap Diagnostics to see why the folder 
     <string name="map_empty_pick_world">Tap to select a save</string>
     <string name="map_empty_pick_hint">The map opens as soon as you pick one</string>
     <string name="map_desc_status_seconds">How long a status message stays on the map</string>
+    <string name="debug_save_logs">Save logs…</string>
+    <string name="title_save_logs">Save logs</string>
+    <string name="dialog_save_to_file">Export to file</string>
+    <string name="dialog_copy_to_clipboard">Copy to clipboard</string>
+    <string name="debug_record_enabled">Record logs</string>
+    <string name="debug_record_levels">Recorded levels…</string>
+    <string name="title_record_levels">Levels to record</string>
+    <string name="msg_record_levels_none">Select at least one level, otherwise nothing will be recorded</string>
+    <string name="debug_capture_system">Capture system logs</string>
+    <string name="debug_system_max_lines">System log limit</string>
+    <string name="log_source_all">All sources</string>
+    <string name="log_source_app">App only</string>
+    <string name="log_source_system">System only</string>
+    <string name="log_system_max_none">Unlimited</string>
+    <string name="log_system_max_fmt">%d lines</string>
+    <string name="title_log_system_max">Custom system log limit</string>
+    <string name="msg_log_system_max_invalid">Enter a value between %1$d and %2$d</string>
 </resources>

@@ -1475,6 +1475,107 @@
                 android:textStyle="bold"
                 android:layout_marginBottom="4dp" />
 
+            <!-- 记录开关（2026-11-29）
+                 放在描述上方：先说「记不记」，再说「留多久」。
+                 关掉后 AppLogger.append 直接返回，内存和磁盘都不写；
+                 已存在的历史日志不受影响。 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="6dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:text="@string/debug_record_enabled"
+                    android:textColor="@color/app_text_primary"
+                    android:textSize="14sp" />
+
+                <Switch
+                    android:id="@+id/sw_debug_record_enabled"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+
+            <!-- 系统日志（2026-11-29）
+                 采集 logcat 里属于本进程的部分（tag 带 sys: 前缀）。
+                 与自己的日志写在同一份文件，按时间交织。 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="6dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:text="@string/debug_capture_system"
+                    android:textColor="@color/app_text_primary"
+                    android:textSize="14sp" />
+
+                <Switch
+                    android:id="@+id/sw_debug_capture_system"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+
+            <!-- 系统日志上限：超过后从最旧的删起（0 = 不限） -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="10dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:text="@string/debug_system_max_lines"
+                    android:textColor="@color/app_text_primary"
+                    android:textSize="14sp" />
+
+                <Spinner
+                    android:id="@+id/sp_debug_system_max"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="112dp" />
+
+                <Button
+                    android:id="@+id/btn_custom_debug_system_max"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/btn_custom"
+                    android:textSize="12sp"
+                    android:textAllCaps="false"
+                    android:maxLines="1"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:textColor="#2196F3"
+                    android:backgroundTint="#00000000" />
+            </LinearLayout>
+
+            <!-- 记录级别：多选。不在集合里的级别既不进内存也不落盘。 -->
+            <Button
+                android:id="@+id/btn_debug_record_levels"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:text="@string/debug_record_levels"
+                android:textAllCaps="false"
+                android:textColor="@color/c_link_lang"
+                android:textSize="14sp"
+                android:gravity="start|center_vertical"
+                android:paddingStart="4dp"
+                android:layout_marginBottom="10dp" />
+
             <TextView
                 android:id="@+id/tv_debug_logs_desc"
                 android:layout_width="match_parent"
@@ -1500,25 +1601,15 @@
                 android:paddingStart="4dp"
                 android:layout_marginBottom="4dp" />
 
+            <!-- 保存日志（2026-11-29）
+                 原先「导出日志到文件」和「复制日志到剪贴板」是两行，
+                 用户要求合成一个入口：点开再二选一，少占一行。 -->
             <Button
-                android:id="@+id/btn_debug_export_logs"
+                android:id="@+id/btn_debug_save_logs"
                 style="?android:attr/borderlessButtonStyle"
                 android:layout_width="match_parent"
                 android:layout_height="40dp"
-                android:text="@string/debug_export_logs"
-                android:textAllCaps="false"
-                android:textColor="@color/c_link_lang"
-                android:textSize="14sp"
-                android:gravity="start|center_vertical"
-                android:paddingStart="4dp"
-                android:layout_marginBottom="4dp" />
-
-            <Button
-                android:id="@+id/btn_debug_copy_logs"
-                style="?android:attr/borderlessButtonStyle"
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:text="@string/debug_copy_logs"
+                android:text="@string/debug_save_logs"
                 android:textAllCaps="false"
                 android:textColor="@color/c_link_lang"
                 android:textSize="14sp"

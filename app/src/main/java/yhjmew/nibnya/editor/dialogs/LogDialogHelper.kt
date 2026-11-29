@@ -107,13 +107,21 @@ fun MainActivity.showLogDialog(
         )
     }
 
-    // 最左：导出（走调试菜单同一条路径 / 同一个目录）
-    addButton(getString(R.string.btn_export)) { exportLogsToFile() }
+    /*
+     * 最左：保存（导出 / 复制二选一）。
+     *
+     * 2026-11-29 合并：原先这里是「导出」「复制」两个独立按钮。
+     * 用户明确要求合成一个，点开再选，底栏也就腾出一个位置。
+     *
+     * ⚠️ 这里传的是弹窗**当前显示的内容**（body），而不是重新从
+     * AppLogger 取 —— 弹窗里可能正显示某一天的日志或某个级别过滤后的
+     * 结果，用户点「保存」时想存的就是眼前这份。
+     */
+    addButton(getString(R.string.btn_save)) { showSaveLogsDialog(logsProvider = { body }) }
     // 右边：仅「存档损坏」这类需要引导用户动作时才出现
     if (actionText != null && onAction != null) {
         addButton(actionText) { onAction() }
     }
-    addButton(getString(R.string.menu_copy)) { copyToClipboard(title, body) }
     addButton(cancelText ?: getString(R.string.btn_cancel)) { onCancel?.invoke() }
 
     val root = LinearLayout(this).apply {
@@ -151,7 +159,60 @@ fun MainActivity.showLogDialog(
     if (titleTrailing == null) builder.setTitle(title)
     dialog = builder.create()
     dialog.setCancelable(cancelable)
+
+    /*
+     * 打开后滚到最底部（2026-11-29）。
+     *
+     * 日志是「越往下越新」，用户打开弹窗要看的永远是最后几行。
+     * 不滚的话每次都得自己往上/往下翻 —— 长日志尤其烦。
+     *
+     * 用 post 而不是直接 fullScroll：show() 返回时布局还没测量完，
+     * 此时 scrollView 的内容高度是 0，fullScroll 会静默无效。
+     *
+     * 只在打开时滚一次。用户之后手动往上翻，不会被拽回底部。
+     */
+    dialog.setOnShowListener {
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
     dialog.show()
+}
+
+/**
+ * 「保存日志」二选一弹窗。
+ *
+ * ```
+ * ┌──────────────┐
+ * │  保存日志     │
+ * │  导出到文件   │
+ * │  复制到剪贴板 │
+ * └──────────────┘
+ * ```
+ *
+ * 2026-11-29 由原来的「导出」「复制」两个按钮合并而来。
+ *
+ * @param logsProvider 取要保存的正文。**必须是 lambda**：
+ *       日志页弹窗里用户可能正切着级别/日期，保存的应当是**当时**那份内容，
+ *       而不是构造弹窗时的那份。
+ */
+fun MainActivity.showSaveLogsDialog(logsProvider: () -> String) {
+    AlertDialog.Builder(this)
+        .setTitle(getString(R.string.title_save_logs))
+        .setItems(
+            arrayOf(
+                getString(R.string.dialog_save_to_file),
+                getString(R.string.dialog_copy_to_clipboard),
+            )
+        ) { d, which ->
+            d.dismiss()
+            val text = logsProvider()
+            when (which) {
+                0 -> exportLogsToFile()
+                else -> copyToClipboard(getString(R.string.title_logs), text)
+            }
+        }
+        .setNegativeButton(getString(R.string.btn_cancel), null)
+        .show()
 }
 
 /**

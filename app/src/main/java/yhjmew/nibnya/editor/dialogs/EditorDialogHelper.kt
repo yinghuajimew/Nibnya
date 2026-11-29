@@ -31,6 +31,7 @@ import yhjmew.nibnya.nbt.adapter.NbtTreeAdapter
 import yhjmew.nibnya.nbt.NbtTranslator
 import yhjmew.nibnya.nbt.NbtTranslator.getString
 import yhjmew.nibnya.util.AppLogger
+import yhjmew.nibnya.util.SystemLogCapture
 import yhjmew.nibnya.util.BackupSettings
 import yhjmew.nibnya.util.DraftAutoSaver
 import yhjmew.nibnya.util.DraftStore
@@ -1139,7 +1140,7 @@ fun MainActivity.showAppInfoDialog() {
     val prefLevel = prefs?.getString("debug_log_level", "ALL") ?: "ALL"
 
     fun levelOf(sel: String): AppLogger.Level? = when (sel) {
-        "WARN" -> AppLogger.Level.WARN
+        "WARN" -> AppLogger.Level.WARNING
         "ERROR" -> AppLogger.Level.ERROR
         else -> null
     }
@@ -1176,7 +1177,7 @@ fun MainActivity.showAppInfoDialog() {
      * 磁盘上的 crash-*.log 由 [AppLogger.readDay] 一并读出来，
      * 所以「查看日志」里可以直接看到崩溃堆栈，不用去文件夹翻。
      */
-    fun bodyFor(levelSel: String, day: String?): String {
+    fun bodyFor(levelSel: String, day: String?, source: Int = 0): String {
         val level = levelOf(levelSel)
         return if (day == null) {
             // 今天：内存条目（跟随语言/级别实时格式化）+ 今天落盘的崩溃日志
@@ -1196,8 +1197,17 @@ fun MainActivity.showAppInfoDialog() {
                 appendLine("==============================")
                 append(AppLogger.readDay(day, level))
             }
-        }.ifBlank { getString(R.string.label_sub_no_logs) }
+        }.filterByLogSource(source)
+            .ifBlank { getString(R.string.label_sub_no_logs) }
     }
+
+    /**
+     * 按来源过滤整份文本。
+     *
+     * 逐行判断：`[TIME][LEVEL][TAG] body` 里 TAG 带 `sys:` 前缀的是系统日志。
+     * 不带 `[` 开头的行（空行、崩溃日志的分隔头、堆栈续行）跟随上一行的归属 ——
+     * 否则一堆堆栈会被错误地丢掉半截。
+     */
 
     // 这个 lambda 是单独的接收者作用域，读不到 MainActivity 的 this，
     // 先存成局部变量，后面造 View / 弹子菜单都靠它。
@@ -1241,16 +1251,32 @@ fun MainActivity.showAppInfoDialog() {
         val firstDay = AppLogger.logDays().firstOrNull()
         val (dayChip, dayText) = makeChip(if (firstDay == null) todayStr else dayLabel(firstDay))
 
+        /*
+         * 来源筛选（2026-11-29）：全部 / 应用内 / 系统。
+         *
+         * 「系统」= 从 logcat 采集回来的本进程日志（tag 带 sys: 前缀）。
+         * 两者写在同一份文件里按时间交织，但用户经常只想看其中一边：
+         * 排查自己的逻辑时嫌系统日志吵，查 native 崩溃时又只想看系统。
+         */
+        var curSource = 0     // 0 全部 / 1 应用内 / 2 系统
+        fun sourceLabel(s: Int): String = when (s) {
+            1 -> getString(R.string.log_source_app)
+            2 -> getString(R.string.log_source_system)
+            else -> getString(R.string.log_source_all)
+        }
+        val (sourceChip, sourceText) = makeChip(sourceLabel(curSource))
+
         val trailing = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             gravity = android.view.Gravity.END
             addView(levelChip)
             addView(dayChip)
+            addView(sourceChip)
         }
 
         showLogDialog(
             title = getString(R.string.title_logs),
-            detail = bodyFor(curLevel, curDay),
+            detail = bodyFor(curLevel, curDay, curSource),
             cancelText = getString(R.string.btn_close),
             titleTrailing = trailing,
             onContentTextView = { tv ->
@@ -1262,7 +1288,22 @@ fun MainActivity.showAppInfoDialog() {
                             curLevel = all[which]
                             prefs?.edit()?.putString("debug_log_level", curLevel)?.apply()
                             levelText.text = levelLabel(curLevel)
-                            tv.text = bodyFor(curLevel, curDay)
+                            tv.text = bodyFor(curLevel, curDay, curSource)
+                            d.dismiss()
+                        }
+                        .show()
+                }
+                sourceChip.setOnClickListener {
+                    val labels = arrayOf(
+                        getString(R.string.log_source_all),
+                        getString(R.string.log_source_app),
+                        getString(R.string.log_source_system),
+                    )
+                    AlertDialog.Builder(act)
+                        .setItems(labels) { d, which ->
+                            curSource = which
+                            sourceText.text = sourceLabel(curSource)
+                            tv.text = bodyFor(curLevel, curDay, curSource)
                             d.dismiss()
                         }
                         .show()
@@ -1275,13 +1316,90 @@ fun MainActivity.showAppInfoDialog() {
                             .setItems(labels) { d, which ->
                                 curDay = days[which]
                                 dayText.text = dayLabel(curDay!!)
-                                tv.text = bodyFor(curLevel, curDay)
+                                tv.text = bodyFor(curLevel, curDay, curSource)
                                 d.dismiss()
                             }
                             .show()
                     }
                 }
             },
+        )
+    }
+
+    // ---- 记录开关 + 记录级别（2026-11-29）----
+    run {
+        val sw = dialogView.findViewById<android.widget.Switch?>(R.id.sw_debug_record_enabled)
+        sw?.isChecked = AppLogger.isRecordingEnabled()
+        sw?.setOnCheckedChangeListener { _, checked ->
+            prefs?.edit()?.putBoolean(AppLogger.KEY_RECORD_ENABLED, checked)?.apply()
+        }
+
+        dialogView.findViewById<Button?>(R.id.btn_debug_record_levels)?.setOnClickListener { _ ->
+            /*
+             * 多选弹窗：七级全列，勾了的才记录。
+             *
+             * 用 setMultiChoiceItems 而不是自绘列表 —— 平台的这个 API 自带
+             * 勾选框，而且不会被 AlertDialog 的按钮栏挤掉。
+             */
+            val all = AppLogger.Level.entries
+            val checked = all.map { AppLogger.isLevelRecorded(it) }.toBooleanArray()
+
+            // 这里在 showAppInfoDialog 的函数体里，直接调 MainActivity 的方法
+            AlertDialog.Builder(this@showAppInfoDialog)
+                .setTitle(getString(R.string.title_record_levels))
+                .setMultiChoiceItems(
+                    all.map { it.label }.toTypedArray(),
+                    checked,
+                ) { _, which, isChecked ->
+                    checked[which] = isChecked
+                }
+                .setPositiveButton(getString(R.string.btn_confirm)) { d, _ ->
+                    val picked = all.filterIndexed { i, _ -> checked.getOrElse(i) { false } }.toSet()
+                    if (picked.isEmpty()) {
+                        // 一个都不选等于「记录但什么都不写」，容易让人以为坏了
+                        toast(getString(R.string.msg_record_levels_none))
+                        return@setPositiveButton
+                    }
+                    AppLogger.setRecordedLevels(picked)
+                    d.dismiss()
+                }
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .show()
+        }
+    }
+
+    // ---- 系统日志采集（2026-11-29）----
+    run {
+        val sw = dialogView.findViewById<android.widget.Switch?>(R.id.sw_debug_capture_system)
+        sw?.isChecked = AppLogger.isSystemCaptureEnabled()
+        sw?.setOnCheckedChangeListener { _, checked ->
+            prefs?.edit()?.putBoolean(AppLogger.KEY_CAPTURE_SYSTEM, checked)?.apply()
+            // 立刻生效：开就起线程，关就杀掉子进程
+            if (checked) SystemLogCapture.start(this) else SystemLogCapture.stop()
+        }
+
+        fun currentSystemMax(): Int =
+            prefs?.getInt(AppLogger.KEY_SYSTEM_MAX_LINES, AppLogger.SYSTEM_MAX_LINES_DEFAULT)
+                ?: AppLogger.SYSTEM_MAX_LINES_DEFAULT
+
+        bindPresetSpinner(
+            sp = dialogView.findViewById(R.id.sp_debug_system_max),
+            presetLabels = listOf(
+                getString(R.string.log_system_max_none),
+                getString(R.string.log_system_max_fmt, 500),
+                getString(R.string.log_system_max_fmt, 1000),
+                getString(R.string.log_system_max_fmt, 2000),
+                getString(R.string.log_system_max_fmt, 5000),
+            ),
+            presetValues = listOf(0, 500, 1000, 2000, 5000),
+            titleRes = R.string.title_log_system_max,
+            invalidMsgRes = R.string.msg_log_system_max_invalid,
+            currentValue = { currentSystemMax() },
+            applyValue = { limit ->
+                prefs?.edit()?.putInt(AppLogger.KEY_SYSTEM_MAX_LINES, limit)?.apply()
+            },
+            customBtn = dialogView.findViewById(R.id.btn_custom_debug_system_max),
+            customLabel = { n -> getString(R.string.log_system_max_fmt, n) },
         )
     }
 
@@ -1345,11 +1463,11 @@ fun MainActivity.showAppInfoDialog() {
         },
     )
 
-    dialogView.findViewById<Button?>(R.id.btn_debug_export_logs)?.setOnClickListener {
-        exportLogsToFile()
-    }
-    dialogView.findViewById<Button?>(R.id.btn_debug_copy_logs)?.setOnClickListener {
-        copyToClipboard(getString(R.string.title_logs), AppLogger.getLogs(levelOf(prefLevel)))
+    // 「保存日志…」：导出的复制二选一（2026-11-29 合并，原先是两个按钮）
+    dialogView.findViewById<Button?>(R.id.btn_debug_save_logs)?.setOnClickListener {
+        showSaveLogsDialog(
+            logsProvider = { AppLogger.getLogs(levelOf(prefLevel)) },
+        )
     }
     dialogView.findViewById<Button?>(R.id.btn_debug_clear_logs)?.setOnClickListener {
         // 手动清理是破坏性操作，说清楚范围再确认一次
@@ -2455,5 +2573,5 @@ private fun MainActivity.setupThreadCountSpinner(
 
     spinner.isEnabled = enabled
     container?.alpha = if (enabled) 1f else 0.4f
-}
 
+}
