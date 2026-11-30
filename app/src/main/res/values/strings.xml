@@ -1106,4 +1106,18 @@ If this path is wrong, use "Custom path". Tap Diagnostics to see why the folder 
     <string name="log_system_max_fmt">%d lines</string>
     <string name="title_log_system_max">Custom system log limit</string>
     <string name="msg_log_system_max_invalid">Enter a value between %1$d and %2$d</string>
+    <string name="debug_sys_log_filter">System log filter…</string>
+    <string name="title_sys_log_filter">System log filter</string>
+    <string name="msg_sys_log_filter_hint">These tags are dropped (contain match, case-insensitive).
+One per line, e.g. VRI[ or Oplus.
+
+To keep a default-filtered tag, remove that rule and re-add the rest.</string>
+    <string name="label_sys_log_filter_default">Default rules (read-only)</string>
+    <string name="label_sys_log_filter_extra">Extra rules (one per line)</string>
+    <string name="hint_sys_log_filter_extra">Enter tag keywords to drop, one per line</string>
+    <string name="msg_sys_log_filter_saved">Saved, takes effect after restarting capture</string>
+    <string name="debug_sys_repeat_limit">Repeat mute limit</string>
+    <string name="title_sys_repeat_limit">Max repeats per minute</string>
+    <string name="log_repeat_none">Off</string>
+    <string name="log_repeat_fmt">%d/min</string>
 </resources>

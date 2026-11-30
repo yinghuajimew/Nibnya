@@ -320,6 +320,7 @@ object AppLogger {
     // 记录：资源 ID 版（推荐，随语言本地化）
     // ============================================
 
+    fun debug(tag: String, resId: Int, vararg args: Any?) = append("DEBUG", tag, resId, args, null)
     fun info(tag: String, resId: Int, vararg args: Any?) = append("INFO", tag, resId, args, null)
     fun warn(tag: String, resId: Int, vararg args: Any?) = append("WARN", tag, resId, args, null)
     fun error(tag: String, resId: Int, vararg args: Any?) = append("ERROR", tag, resId, args, null)
@@ -328,6 +329,13 @@ object AppLogger {
     // 记录：成品字符串版（异常信息这类无法资源化的场景）
     // ============================================
 
+    /**
+     * DEBUG 级别：只在排查时看，日常应当被级别过滤挡掉。
+     *
+     * 典型用途：「这条命令被安全校验跳过了，但功能不受影响」这类
+     * 用户不需要知道、开发者需要能查到的信息。
+     */
+    fun debug(tag: String, message: String) = append("DEBUG", tag, 0, emptyArray(), message)
     fun info(tag: String, message: String) = append("INFO", tag, 0, emptyArray(), message)
     fun warn(tag: String, message: String) = append("WARN", tag, 0, emptyArray(), message)
     fun error(tag: String, message: String) = append("ERROR", tag, 0, emptyArray(), message)

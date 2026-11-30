@@ -1109,4 +1109,18 @@ ID：%3$s
     <string name="log_system_max_fmt">%d 条</string>
     <string name="title_log_system_max">自定义系统日志上限</string>
     <string name="msg_log_system_max_invalid">请输入 %1$d 到 %2$d 之间的条数</string>
+    <string name="debug_sys_log_filter">系统日志过滤…</string>
+    <string name="title_sys_log_filter">系统日志过滤</string>
+    <string name="msg_sys_log_filter_hint">下面这些 tag 会被丢弃（按包含匹配，不区分大小写）。
+每行一条，例如 VRI[ 或 Oplus。
+
+如需保留某个默认被过滤的 tag，请把整条规则删掉后重新添加其余项。</string>
+    <string name="label_sys_log_filter_default">默认规则（只读）</string>
+    <string name="label_sys_log_filter_extra">追加规则（每行一条）</string>
+    <string name="hint_sys_log_filter_extra">在这里输入要丢弃的 tag 关键字，一行一条</string>
+    <string name="msg_sys_log_filter_saved">已保存，重启采集后生效</string>
+    <string name="debug_sys_repeat_limit">重复静音上限</string>
+    <string name="title_sys_repeat_limit">一分钟内同一条日志最多记多少条</string>
+    <string name="log_repeat_none">不静音</string>
+    <string name="log_repeat_fmt">%d 条/分钟</string>
 </resources>

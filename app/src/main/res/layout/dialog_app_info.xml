@@ -1524,6 +1524,62 @@
                     android:layout_height="wrap_content" />
             </LinearLayout>
 
+            <!-- 系统日志过滤（2026-11-30）
+                 默认丢弃框架噪音（VRI / Oplus / Quality…），用户可追加。
+                 不能做成固定不可改 —— 换一台设备噪音源就不一样。 -->
+            <Button
+                android:id="@+id/btn_debug_sys_log_filter"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:text="@string/debug_sys_log_filter"
+                android:textAllCaps="false"
+                android:textColor="@color/c_link_lang"
+                android:textSize="14sp"
+                android:gravity="start|center_vertical"
+                android:paddingStart="4dp"
+                android:layout_marginBottom="4dp" />
+
+            <!-- 重复静音（2026-11-30）
+                 同一 tag + 同一内容一分钟内超过 N 次后不再记录。
+                 典型场景：onFocusEvent true 连刷 20 次，全是噪音。 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="10dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:text="@string/debug_sys_repeat_limit"
+                    android:textColor="@color/app_text_primary"
+                    android:textSize="14sp" />
+
+                <Spinner
+                    android:id="@+id/sp_debug_sys_repeat"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="112dp" />
+
+                <Button
+                    android:id="@+id/btn_custom_debug_sys_repeat"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/btn_custom"
+                    android:textSize="12sp"
+                    android:textAllCaps="false"
+                    android:maxLines="1"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:textColor="#2196F3"
+                    android:backgroundTint="#00000000" />
+            </LinearLayout>
+
             <!-- 系统日志上限：超过后从最旧的删起（0 = 不限） -->
             <LinearLayout
                 android:layout_width="match_parent"

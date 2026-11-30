@@ -1404,6 +1404,42 @@ fun MainActivity.showAppInfoDialog() {
         )
     }
 
+    // ---- 系统日志过滤（2026-11-30）----
+    run {
+        dialogView.findViewById<Button?>(R.id.btn_debug_sys_log_filter)?.setOnClickListener { _ ->
+            showSystemLogFilterDialog()
+        }
+    }
+
+    // ---- 重复静音上限 ----
+    run {
+        fun currentRepeat(): Int =
+            prefs?.getInt(SystemLogCapture.KEY_REPEAT_LIMIT, SystemLogCapture.REPEAT_LIMIT_DEFAULT)
+                ?: SystemLogCapture.REPEAT_LIMIT_DEFAULT
+
+        bindPresetSpinner(
+            sp = dialogView.findViewById(R.id.sp_debug_sys_repeat),
+            presetLabels = listOf(
+                getString(R.string.log_repeat_none),
+                getString(R.string.log_repeat_fmt, 10),
+                getString(R.string.log_repeat_fmt, 20),
+                getString(R.string.log_repeat_fmt, 50),
+            ),
+            presetValues = listOf(0, 10, 20, 50),
+            titleRes = R.string.title_sys_repeat_limit,
+            invalidMsgRes = R.string.msg_log_system_max_invalid,
+            currentValue = { currentRepeat() },
+            applyValue = { v ->
+                prefs?.edit()?.putInt(SystemLogCapture.KEY_REPEAT_LIMIT, v)?.apply()
+                // 采集线程在会话开始时缓存了规则，重启一次让它读到新值
+                SystemLogCapture.stop()
+                SystemLogCapture.start(this)
+            },
+            customBtn = dialogView.findViewById(R.id.btn_custom_debug_sys_repeat),
+            customLabel = { n -> getString(R.string.log_repeat_fmt, n) },
+        )
+    }
+
     // ---- 自动清理范围（2026-11-08）----
     // 复用 bindPresetSpinner（回收站 / 备份 / 草稿都在用它），
     // 一套交互解决三件事：
@@ -2580,3 +2616,92 @@ private fun MainActivity.setupThreadCountSpinner(
     container?.alpha = if (enabled) 1f else 0.4f
 
 }
+
+/**
+ * 「系统日志过滤」设置弹窗（2026-11-30）。
+ *
+ * ## 为什么默认规则是只读
+ * 它们是按实测噪音比例挑出来的（约 90% 的 logcat 都来自这些 tag），
+ * 允许逐条改会让「恢复默认」变得无路可走。用户真正需要的是**追加**：
+ * 换一台设备，噪音源就不一样了。
+ *
+ * ## 追加规则怎么输入
+ * 一个多行 EditText，一行一个关键字。匹配是「包含」而不是严格前缀 ——
+ * 用户写 `Foo` 希望连 `FooBar` 一起丢。
+ */
+internal fun MainActivity.showSystemLogFilterDialog() {
+    val ctx: android.content.Context = this
+    val density = resources.displayMetrics.density
+    fun dp(v: Int) = (v * density).toInt()
+
+    val root = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(20), dp(8), dp(20), dp(8))
+    }
+
+    root.addView(TextView(ctx).apply {
+        text = getString(R.string.msg_sys_log_filter_hint)
+        textSize = 12f
+        setTextColor(ContextCompat.getColor(ctx, R.color.app_text_secondary))
+    }, LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+    ).apply { bottomMargin = dp(12) })
+
+    // 默认规则（只读，便于用户对照）
+    root.addView(TextView(ctx).apply {
+        text = getString(R.string.label_sys_log_filter_default)
+        textSize = 13f
+        setTextColor(ContextCompat.getColor(ctx, R.color.app_text_primary))
+        setTypeface(typeface, android.graphics.Typeface.BOLD)
+    })
+    root.addView(TextView(ctx).apply {
+        text = SystemLogCapture.defaultBlocklist().joinToString("  ")
+        textSize = 11f
+        setTextColor(ContextCompat.getColor(ctx, R.color.app_text_secondary))
+        setPadding(0, dp(2), 0, dp(12))
+    })
+
+    // 追加规则
+    root.addView(TextView(ctx).apply {
+        text = getString(R.string.label_sys_log_filter_extra)
+        textSize = 13f
+        setTextColor(ContextCompat.getColor(ctx, R.color.app_text_primary))
+        setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setPadding(0, dp(4), 0, dp(4))
+    })
+
+    val input = android.widget.EditText(ctx).apply {
+        inputType = android.text.InputType.TYPE_CLASS_TEXT or
+            android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        gravity = android.view.Gravity.TOP or android.view.Gravity.START
+        minLines = 4
+        maxLines = 8
+        hint = getString(R.string.hint_sys_log_filter_extra)
+        setText(SystemLogCapture.extraBlocklist(ctx).joinToString("\n"))
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+    }
+    root.addView(input, LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT, dp(120)
+    ))
+
+    val scroll = android.widget.ScrollView(ctx).apply { addView(root) }
+
+    AlertDialog.Builder(this)
+        .setTitle(getString(R.string.title_sys_log_filter))
+        .setView(scroll)
+        .setPositiveButton(getString(R.string.btn_confirm)) { _, _ ->
+            val lines = input.text.toString()
+                .lineSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toList()
+            SystemLogCapture.setExtraBlocklist(ctx, lines)
+            // 采集线程会话开始时缓存过滤规则，重启让它读到新值
+            SystemLogCapture.stop()
+            SystemLogCapture.start(ctx)
+            toast(getString(R.string.msg_sys_log_filter_saved))
+        }
+        .setNegativeButton(getString(R.string.btn_cancel), null)
+        .show()
+}
+

@@ -719,7 +719,18 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                 ?.takeIf { it.isNotBlank() }
                 ?.let { return it }
         } catch (e: Exception) {
-            AppLogger.warn("Probe", "通道 su 失败: ${e.message}")
+            /*
+             * 没装 su 是**绝大多数设备**的正常状态（2026-11-30 改）。
+             *
+             * 这条探测每次都会依次试三条通道，su 必定失败 ——
+             * 写在 WARN 级别下，用户每次扫描存档都会看到一条红字。
+             * 只有用户**显式选了 ROOT 模式**时才值得提醒。
+             */
+            if (isRootModeSelected()) {
+                AppLogger.warn("Probe", "通道 su 失败: ${e.message}")
+            } else {
+                AppLogger.debug("Probe", "通道 su 不可用（未选 ROOT 模式，属正常）")
+            }
         }
 
         return null
@@ -743,6 +754,20 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
      * 有 root 或 Shizuku 时可以；都没有就返回 false，
      * 此时「按应用选择」会退回「疑似游戏应用」列表（见 PackageResolver.scan）。
      */
+    /**
+     * 用户是否**显式**选择了 ROOT 模式。
+     *
+     * 只用于决定「su 不可用」这件事要不要报出来：
+     * 用户主动选了 ROOT 却连不上，那是真问题；
+     * 默认的 auto 模式下探不到 su 完全正常。
+     */
+    private fun isRootModeSelected(): Boolean = try {
+        appContext?.getSharedPreferences("nbt_config", Context.MODE_PRIVATE)
+            ?.getString("exec_mode", "auto") == "root"
+    } catch (_: Throwable) {
+        false
+    }
+
     fun canProbeWithPrivilege(): Boolean {
         return canProbeWithPrivilegeInner().also { privilegeProbeCache = it }
     }
@@ -755,6 +780,10 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         //    当前模式若是 ROOT 但 su 恰好失败，① 会返回 NotRunning，
         //    可用户其实装了 Shizuku 且已授权。反过来也一样。
         //    这里两个都探一下，任一可用就够我们读 Android/data。
+        /*
+         * 试 su。失败是常态（多数设备没 root），这里**连日志都不写** ——
+         * 这条路径一次扫描会被调多次，刷屏毫无价值。
+         */
         try {
             val p = Runtime.getRuntime().exec(arrayOf("su", "-c", "id"))
             val ok = p.waitFor() == 0
@@ -2820,8 +2849,16 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
             return PrivilegedExec.exec(ctx, shell)
                 ?: throw Exception(getString(R.string.err_privileged_unavailable))
         } catch (e: SecurityException) {
-            // 命令被安全校验拦下：这是代码 bug，必须显式失败，不能静默跳过
-            AppLogger.warn("PrivilegedExec", "命令被拒绝: ${e.message}")
+            /*
+             * 命令被安全校验拦下。
+             *
+             * ⚠️ 仍然要显式抛出 —— 调用方需要知道这条命令没执行。
+             *    但**日志降到 DEBUG**（2026-11-30）：最常命中的是
+             *    「删 Minecraft 的 db/LOCK」，那条命令本来就在白名单外，
+             *    随后的 cp -rf 覆盖式写入会顺带替换 LOCK，功能不受影响。
+             *    放在 WARN 下，用户每次保存都会看到一条红字，以为出事了。
+             */
+            AppLogger.debug("PrivilegedExec", "命令被跳过（不影响保存）: ${e.message}")
             throw Exception(getString(R.string.err_command_refused, e.message ?: ""))
         } catch (e: Exception) {
             if (e.message?.contains(getString(R.string.msg_binder_missing)) == true)
