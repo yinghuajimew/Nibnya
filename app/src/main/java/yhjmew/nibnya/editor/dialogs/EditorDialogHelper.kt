@@ -819,6 +819,9 @@ fun MainActivity.showAppInfoDialog() {
         // 描边开关改完后让地图立刻重绘。MapSession 里已经挂了 mask，
         // 是否绘制由 MapView 的布尔值决定，所以不需要重开地图页。
         mapPage?.applyBoundary()
+        // 提示位置 / 停留时间同理：只是控件的 LayoutParams 与延迟，
+        // 不需要重建 session。之前漏了这一句，改完必须退出 App 才生效。
+        mapPage?.applyStatusSettings()
     }
 
     // ============================================

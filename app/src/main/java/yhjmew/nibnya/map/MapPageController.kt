@@ -601,6 +601,17 @@ class MapPageController(
      */
     private fun setStatus(text: String) {
         val tv = tvStatus ?: return
+        /*
+         * 每次显示前都按**当前设置**重新定位。
+         *
+         * 原先只有 openWorld() 成功时调一次 applyStatusCorner()，
+         * 于是用户在设置里把「左上」改成「左下」后，气泡还留在原处，
+         * 必须退出 App 重进才生效 —— 因为 openWorld() 只在打开世界时跑。
+         *
+         * 定位本身只是改 LayoutParams.gravity，开销可以忽略，
+         * 没必要缓存。
+         */
+        applyStatusCorner()
         tv.text = text
         tv.animate().cancel()
         tv.visibility = android.view.View.VISIBLE
@@ -633,6 +644,39 @@ class MapPageController(
             else -> android.view.Gravity.TOP or android.view.Gravity.START
         }
         tv.layoutParams = lp
+    }
+
+    /**
+     * 设置里改了「提示位置 / 停留时间」后调用，立刻生效。
+     *
+     * 与 [applyBoundary] 同样是「不需要重开地图页」的那类设置 ——
+     * 都只是控件属性，下一帧就反映出来。
+     */
+    fun applyStatusSettings() {
+        applyStatusCorner()
+
+        /*
+         * 已显示的气泡：按新的停留时长重新排一次淡出。
+         *
+         * ⚠️ 不能直接调 setStatus() —— 它会把 alpha 归零再淡入，
+         * 用户在设置里改个秒数，地图上的气泡就会莫名其妙闪一下。
+         * 这里只重排定时器，不碰动画与可见性。
+         */
+        val tv = tvStatus ?: return
+        if (tv.text.isNullOrEmpty()) return   // 从没显示过，没什么可重排的
+
+        /*
+         * hideStatus 会把气泡置为 GONE。用户如果先改了停留时间、
+         * 过一会儿又改位置，此时气泡可能已经隐藏了 ——
+         * 重排一个「隐藏」的定时器没有意义，反而会在几秒后把它藏起来。
+         * 所以只在它确实可见时才重排。
+         */
+        if (tv.visibility != android.view.View.VISIBLE) return
+
+        tv.removeCallbacks(hideStatus)
+        val secs = MapSettings.statusSeconds(activity)
+        if (secs > 0) tv.postDelayed(hideStatus, secs * 1000L)
+        // secs <= 0 表示「不自动消失」：刚删掉回调，正好符合语义
     }
 
     /** 坐标 / 缩放读数的可见性。 */
