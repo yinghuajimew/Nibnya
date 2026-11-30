@@ -1172,31 +1172,29 @@ fun MainActivity.showAppInfoDialog() {
         java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
 
     /**
-     * 日期对应的正文。null = 还没选过日期，走内存（跟随语言与级别实时格式化）。
+     * 日期对应的正文。
      *
-     * 磁盘上的 crash-*.log 由 [AppLogger.readDay] 一并读出来，
-     * 所以「查看日志」里可以直接看到崩溃堆栈，不用去文件夹翻。
+     * ## 为什么「今天」也读磁盘（2026-11-30 改）
+     * 原先 `day == null` 时走 `AppLogger.getLogs()`，读的是**内存里的
+     * entries**，而那是 `MAX_ENTRIES = 500` 的环形缓冲。
+     *
+     * 后果：日志一多（接入系统采集后一天轻松上万行），今天的视图只剩最后
+     * 500 条 —— 用户看到的合并计数只覆盖尾部那一小段，前面全丢。
+     * 用户反馈的「有些没显示 ×N」有一部分就是它：被截断的那部分根本没进渲染。
+     *
+     * 现在磁盘才是唯一真相来源，内存条目只服务于「记录」本身。
+     * 代价是每次切换级别/来源要重读一次当天的文件（几百 KB，可接受）。
      */
     fun bodyFor(levelSel: String, day: String?, source: Int = 0): String {
         val level = levelOf(levelSel)
-        return if (day == null) {
-            // 今天：内存条目（跟随语言/级别实时格式化）+ 今天落盘的崩溃日志
-            buildString {
-                append(AppLogger.getLogs(level))
-                val crash = AppLogger.readCrashes(todayStr)
-                if (crash.isNotBlank()) {
-                    appendLine()
-                    appendLine("########## ${todayStr} 崩溃日志 ##########")
-                    append(crash)
-                }
-            }
-        } else {
-            buildString {
-                appendLine("====== ${getString(R.string.log_header)} ======")
-                appendLine(day)
-                appendLine("==============================")
-                append(AppLogger.readDay(day, level))
-            }
+        val targetDay = day ?: todayStr
+        return buildString {
+            appendLine("====== ${getString(R.string.log_header)} ======")
+            appendLine(targetDay)
+            appendLine("==============================")
+            append(AppLogger.readDay(targetDay, level))
+            // 崩溃堆栈：readDay 已并入，但只在「全部」时才有意义地排在末尾；
+            // 单独再读一遍会重复，所以这里不再追加。
         }.filterByLogSource(source)
             .ifBlank { getString(R.string.label_sub_no_logs) }
     }
@@ -1466,7 +1464,11 @@ fun MainActivity.showAppInfoDialog() {
     // 「保存日志…」：导出的复制二选一（2026-11-29 合并，原先是两个按钮）
     dialogView.findViewById<Button?>(R.id.btn_debug_save_logs)?.setOnClickListener {
         showSaveLogsDialog(
-            logsProvider = { AppLogger.getLogs(levelOf(prefLevel)) },
+            /*
+             * 走磁盘而不是内存：内存只有 500 条环形缓冲，
+             * 保存下来的日志会莫名其妙只剩尾部（见 bodyFor 的注释）。
+             */
+            logsProvider = { AppLogger.readDay(todayStr, levelOf(prefLevel)) },
         )
     }
     dialogView.findViewById<Button?>(R.id.btn_debug_clear_logs)?.setOnClickListener {

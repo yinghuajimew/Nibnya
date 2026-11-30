@@ -72,8 +72,24 @@ object AppLogger {
     private fun dayOf(d: Date): String =
         SimpleDateFormat("yyyy-MM-dd", Locale.US).format(d)
 
-    /** 当天的日志文件（不存在则创建目录） */
-    private fun dayFile(): File? {
+    /**
+     * 日志文件前缀。
+     *
+     * ## 为什么分两个文件（2026-11-30）
+     * 用户自己的日志和从 logcat 采集来的系统日志**量级差一个数量级**：
+     * 前者一天几百行，后者一分钟就能几百行。混在一个文件里有两个实际问题：
+     *   1. 系统日志的环形上限要靠「重写整个文件」实现，会把应用日志一起读进
+     *      内存再写回去，白费 IO，而且中途失败风险覆盖到应用日志；
+     *   2. 用户翻日志时被系统噪音淹没。
+     *
+     * 拆成 `nibnya-*.log`（应用）和 `syslog-*.log`（系统）之后，
+     * **查看时仍然合并按时间排序**，看不出差别。
+     */
+    private const val APP_FILE_PREFIX = "nibnya-"
+    private const val SYS_FILE_PREFIX = "syslog-"
+
+    /** 当天的日志文件（不存在则创建目录）。@param system 决定用哪个前缀 */
+    private fun dayFile(system: Boolean = false): File? {
         val dir = try {
             AppDirs.crashLogs()
         } catch (_: Throwable) {
@@ -81,10 +97,11 @@ object AppLogger {
         }
         if (!dir.exists() && !dir.mkdirs()) return null
 
-        var f = File(dir, "nibnya-$currentDay.log")
+        val prefix = if (system) SYS_FILE_PREFIX else APP_FILE_PREFIX
+        var f = File(dir, "$prefix$currentDay.log")
         var seq = 2
         while (f.exists() && f.length() > MAX_FILE_BYTES) {
-            f = File(dir, "nibnya-$currentDay-$seq.log")
+            f = File(dir, "$prefix$currentDay-$seq.log")
             seq++
             if (seq > 20) break
         }
@@ -108,8 +125,11 @@ object AppLogger {
         if (!dir.exists()) return
 
         currentDay = dayOf(Date())
+        // 两个前缀都要读：应用日志 + 系统日志，按文件名排序（= 时间序）
         val files = dir.listFiles { f ->
-            f.isFile && f.name.startsWith("nibnya-$currentDay") && f.name.endsWith(".log")
+            f.isFile && f.name.endsWith(".log") &&
+                (f.name.startsWith("$APP_FILE_PREFIX$currentDay") ||
+                    f.name.startsWith("$SYS_FILE_PREFIX$currentDay"))
         }?.sortedBy { it.name } ?: return
 
         entries.clear()
@@ -170,7 +190,7 @@ object AppLogger {
      * @param system 系统采集来的日志走环形上限（[systemMaxLines]）
      */
     private fun persist(level: String, tag: String, body: String, system: Boolean = false) {
-        val f = dayFile() ?: return
+        val f = dayFile(system = system) ?: return
         try {
             FileOutputStream(f, true).use { out ->
                 out.write("[${timeFormat.format(Date())}][$level][$tag] $body\n".toByteArray())
@@ -216,8 +236,15 @@ object AppLogger {
         if (limit <= 0) return          // 0 = 不限，一直追加
 
         if (sysLineCount < 0) {
+            /*
+             * 首次调用：数一遍系统文件有多少行。
+             *
+             * 拆分之后这个文件里**全是**系统日志，不再需要 isSystemLine 判定；
+             * 但历史文件（2026-11-30 之前）是混写的，所以仍然数系统行而不是
+             * 数全部行 —— 否则升级当天的阈值会瞬间偏差几百行。
+             */
             sysLineCount = try {
-                f.readLines().count { isSystemLine(it) }
+                f.readLines().count { isSystemLine(it) || !it.contains("][") }
             } catch (_: Throwable) {
                 0
             }
@@ -534,6 +561,40 @@ object AppLogger {
     }
 
     /**
+     * 取今天的完整日志（磁盘优先）。
+     *
+     * 内存 [entries] 只有 500 条环形缓冲，导出的日志会莫名其妙只剩尾部；
+     * 磁盘上的当天文件才是完整记录。只有磁盘读空（权限问题 / 首次运行）
+     * 才退回内存版。
+     */
+    private fun getLogsFromDiskOrMemory(): String {
+        val disk = try {
+            readDay(currentDay, null)
+        } catch (_: Throwable) {
+            ""
+        }
+        return if (disk.isNotBlank()) {
+            buildString {
+                appendLine("====== ${appContext?.let { DeviceInfo.localizedContext(it) }
+                    ?.getString(R.string.log_header) ?: "Nibnya Logs"} ======")
+                appendLine("${appContext?.let { DeviceInfo.localizedContext(it) }
+                    ?.getString(R.string.log_time) ?: "Time"}: " +
+                    SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date()))
+                appendLine("==============================")
+                appContext?.let { ctx ->
+                    val lc = DeviceInfo.localizedContext(ctx)
+                    appendLine("${lc.getString(R.string.log_device_info)}:")
+                    append(DeviceInfo.collect(lc))
+                    appendLine("==============================")
+                }
+                appendLine(disk)
+            }
+        } else {
+            getLogs(null)
+        }
+    }
+
+    /**
      * @param minLevel 只输出该级别及以上的条目；传 null 表示全部
      */
     fun getLogs(minLevel: Level? = null): String {
@@ -653,34 +714,16 @@ object AppLogger {
         }
         val sb = StringBuilder()
 
-        // ---- 调试日志 nibnya-*.log ----
+        // ---- 应用日志 + 系统日志（两个文件，按时间归并后合并）----
         if (!onlyCrash) {
-            val files = dir.listFiles { f ->
-                f.isFile && f.name.startsWith("nibnya-$day") && f.name.endsWith(".log")
-            }?.sortedBy { it.name } ?: emptyList()
-
             /*
-             * 先按级别筛出整个文件的行，**再**合并。
+             * 先收齐、排序、再合并。
              *
              * 不能对单个文件分别合并后再拼接 —— 同一天滚动出的
-             * nibnya-日期-2.log 里可能有同一分钟的同一条日志被拆到两个文件，
-             * 分开合并就数不出真实次数了。
+             * `nibnya-日期-2.log` 里可能有同一分钟的同一条日志被拆到两个文件，
+             * 分开合并就数不出真实次数了。分文件存储后同理。
              */
-            val collected = ArrayList<String>()
-            files.forEach { f ->
-                try {
-                    f.readLines().forEach { line ->
-                        if (minLevel == null) {
-                            collected.add(line)
-                        } else {
-                            val lv = LEVEL_IN_LINE.find(line)?.groupValues?.get(1)
-                            if (lv != null && rankOf(lv) >= minLevel.rank) collected.add(line)
-                        }
-                    }
-                } catch (_: Throwable) {
-                }
-            }
-            mergeByMinute(collected).forEach { sb.appendLine(it) }
+            mergeByMinute(collectLogLines(day, minLevel)).forEach { sb.appendLine(it) }
         }
 
         // ---- 崩溃日志 crash-*.log ----
@@ -727,8 +770,10 @@ object AppLogger {
             return
         }
         dir.listFiles { f ->
-            f.isFile && f.name.startsWith("nibnya-$currentDay")
+            f.isFile && (f.name.startsWith("$APP_FILE_PREFIX$currentDay") ||
+                f.name.startsWith("$SYS_FILE_PREFIX$currentDay"))
         }?.forEach { it.delete() }
+        sysLineCount = -1
     }
 
     // ============================================
@@ -750,10 +795,17 @@ object AppLogger {
             ?.distinct()?.sortedDescending() ?: emptyList()
     }
 
-    /** 从文件名 `nibnya-2026-11-08.log` / `nibnya-2026-11-08-2.log` 取出日期。 */
+    /**
+     * 从文件名 `nibnya-2026-11-08.log` / `syslog-2026-11-08-2.log` 取出日期。
+     *
+     * 两种前缀都要认 —— 否则某天只有系统日志时，日期下拉里根本选不到那天。
+     */
     private fun dayOfFile(name: String): String? {
-        if (!name.startsWith("nibnya-")) return null
-        val rest = name.removePrefix("nibnya-")
+        val rest = when {
+            name.startsWith(APP_FILE_PREFIX) -> name.removePrefix(APP_FILE_PREFIX)
+            name.startsWith(SYS_FILE_PREFIX) -> name.removePrefix(SYS_FILE_PREFIX)
+            else -> return null
+        }
         if (rest.length < 10) return null
         val d = rest.substring(0, 10)
         return if (d.length == 10 && d[4] == '-' && d[7] == '-' &&
@@ -762,29 +814,37 @@ object AppLogger {
     }
 
     /**
-     * 读某一天的日志文件。
+     * 读某一天的全部日志行（应用 + 系统），**按时间合并排序**。
      *
-     * 历史文件里已经是 `[HH:mm:ss][LEVEL][tag] body` 的成品行，
-     * 所以这里可以直接按级别过滤，不需要重新格式化。
+     * ## 为什么要合并排序
+     * 2026-11-30 起两个来源写在不同文件里（`nibnya-*` / `syslog-*`）。
+     * 简单地把两个文件首尾相接会得到「先一整段自己的、再一整段系统的」，
+     * 完全丢掉了「我点了选档 → 紧接着系统报错」这种前后关系。
+     * 所以必须按行首的时间戳做一次归并。
+     *
+     * **稳定排序**（sortedBy 是稳定排序）：同一秒内的行保持原有相对顺序，
+     * 且应用日志排在系统日志之前（因为 files 按名字排序，nibnya- 在 syslog- 前）。
+     *
+     * @param minLevel 级别过滤；null 表示全部
      */
-    fun readDay(day: String, minLevel: Level? = null): String {
+    private fun collectLogLines(day: String, minLevel: Level?): List<String> {
         val dir = try {
             AppDirs.crashLogs()
         } catch (_: Throwable) {
-            return ""
+            return emptyList()
         }
-        val files = dir.listFiles { f ->
-            f.isFile && f.name.startsWith("nibnya-$day") && f.name.endsWith(".log")
-        }?.sortedBy { it.name } ?: return ""
 
-        /*
-         * 先收齐全部行，再一次性合并 —— 理由同 readDay 的三参重载：
-         * 同一天滚动出多个文件时，同一分钟的同一条日志可能被拆开。
-         */
+        val files = dir.listFiles { f ->
+            f.isFile && f.name.endsWith(".log") &&
+                (f.name.startsWith("$APP_FILE_PREFIX$day") ||
+                    f.name.startsWith("$SYS_FILE_PREFIX$day"))
+        }?.sortedBy { it.name } ?: return emptyList()
+
         val collected = ArrayList<String>()
         files.forEach { f ->
             try {
                 f.readLines().forEach { line ->
+                    if (line.isBlank()) return@forEach
                     if (minLevel == null) {
                         collected.add(line)
                     } else {
@@ -793,10 +853,38 @@ object AppLogger {
                     }
                 }
             } catch (_: Throwable) {
+                // 单个文件读不动就跳过
             }
         }
-        return mergeByMinute(collected).joinToString("\n")
+
+        /*
+         * 按 `HH:mm:ss` 排序。
+         *
+         * 稳定性很重要：同一秒内应用日志先于系统日志，因为 files 已按名字
+         * 排好（nibnya- 早于 syslog-），sortedBy 保证相等元素保持原序。
+         *
+         * 不带时间前缀的行（理论上不会出现在这几个文件里）排到最前，不丢。
+         */
+        return collected.sortedBy { timeKeyOf(it) }
     }
+
+    /** 从 `[HH:mm:ss]...` 取排序键；拿不到就给空串（排最前）。 */
+    private fun timeKeyOf(line: String): String {
+        if (line.length < 10 || line[0] != '[') return ""
+        val a = line.indexOf(']')
+        if (a <= 1) return ""
+        val time = line.substring(1, a)
+        return if (time.length >= 7 && time[2] == ':') time else ""
+    }
+
+    /**
+     * 读某一天的日志文件。
+     *
+     * 历史文件里已经是 `[HH:mm:ss][LEVEL][tag] body` 的成品行，
+     * 所以这里可以直接按级别过滤，不需要重新格式化。
+     */
+    fun readDay(day: String, minLevel: Level? = null): String =
+        mergeByMinute(collectLogLines(day, minLevel)).joinToString("\n")
 
     /** 删除全部日志（含今天）。只给「清理日志…」这种用户明确确认过的入口用。 */
     fun deleteAll(): Int = pruneDays(keepDays = 0)
@@ -942,7 +1030,7 @@ object AppLogger {
 
     fun exportToFile(): File? {
         val logs = buildString {
-            append(getLogs())
+            append(getLogsFromDiskOrMemory())
             // 崩溃日志跟着一起导出：用户反馈问题时只想发一份文件
             val crash = readCrashes(currentDay)
             if (crash.isNotBlank()) {
