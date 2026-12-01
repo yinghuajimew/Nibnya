@@ -15,6 +15,7 @@ import android.widget.TextView
 import yhjmew.nibnya.MainActivity
 import yhjmew.nibnya.R
 import yhjmew.nibnya.util.AppLogger
+import yhjmew.nibnya.ui.ButtonStyles
 
 /**
  * 全局统一的「错误 / 日志」弹窗。
@@ -60,7 +61,16 @@ fun MainActivity.showLogDialog(
     onCancel: (() -> Unit)? = null,
     cancelable: Boolean = true,
     titleTrailing: View? = null,
-    onContentTextView: ((TextView) -> Unit)? = null
+    onContentTextView: ((TextView) -> Unit)? = null,
+    /**
+     * 打开后是否滚到最底部。
+     *
+     * 日志「越往下越新」，默认滚到底。但用户切到「仅应用」/「仅系统」时
+     * 只想要那一部分的开头，自动滚到底反而要往上翻（2026-12-01 用户要求）。
+     */
+    scrollToBottom: Boolean = true,
+    /** 拿到一个「滚到顶/底」的控制器，用于切换来源后重新定位。 */
+    onScrollControllerReady: ((scrollTo: (Boolean) -> Unit) -> Unit)? = null,
 ) {
     val body = detail.ifBlank { getString(R.string.label_sub_unknown) }
 
@@ -94,17 +104,26 @@ fun MainActivity.showLogDialog(
         setPadding(16, 0, 16, 12)
     }
     fun addButton(label: String, onClick: () -> Unit) {
-        bar.addView(
-            Button(this, null, android.R.attr.borderlessButtonStyle).apply {
-                text = label
-                isAllCaps = false
-                textSize = 14f
-                setOnClickListener {
-                    dialog.dismiss()
-                    onClick()
-                }
+        Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+            text = label
+            isAllCaps = false
+            textSize = 14f
+            setOnClickListener {
+                dialog.dismiss()
+                onClick()
             }
-        )
+            /*
+             * 第三方主题会把 borderlessButtonStyle 改成胶囊，4dp 的内边距
+             * 会让文字贴边。这里统一给足左右间距（2026-12-01）。
+             */
+            val pad = (16 * resources.displayMetrics.density).toInt()
+            setPadding(pad, paddingTop, pad, paddingBottom)
+            // 用户开了「强制简洁样式」时，套回透明无背景
+            if (ButtonStyles.isForcePlain(this@showLogDialog)) {
+                ButtonStyles.apply(this, ButtonStyles.KIND_PLAIN)
+            }
+            bar.addView(this)
+        }
     }
 
     /*
@@ -172,7 +191,21 @@ fun MainActivity.showLogDialog(
      * 只在打开时滚一次。用户之后手动往上翻，不会被拽回底部。
      */
     dialog.setOnShowListener {
-        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        if (scrollToBottom) {
+            scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        }
+    }
+
+    /*
+     * 把滚动器交给调用方，让「切换来源」时能按新来源重新决定要不要滚。
+     *
+     * 只能在 setOnShowListener 里用 —— show() 之前 scroll 还没有内容高度。
+     */
+    onScrollControllerReady?.invoke { shouldBottom ->
+        scroll.post {
+            if (shouldBottom) scroll.fullScroll(View.FOCUS_DOWN)
+            else scroll.fullScroll(View.FOCUS_UP)
+        }
     }
 
     dialog.show()

@@ -32,6 +32,7 @@ import yhjmew.nibnya.nbt.NbtTranslator
 import yhjmew.nibnya.nbt.NbtTranslator.getString
 import yhjmew.nibnya.util.AppLogger
 import yhjmew.nibnya.util.SystemLogCapture
+import yhjmew.nibnya.ui.ButtonStyles
 import yhjmew.nibnya.util.BackupSettings
 import yhjmew.nibnya.util.DraftAutoSaver
 import yhjmew.nibnya.util.DraftStore
@@ -675,6 +676,20 @@ fun MainActivity.showOpenByKeyDialog() {
 @Suppress("DEPRECATION")
 fun MainActivity.showAppInfoDialog() {
     val dialogView = layoutInflater.inflate(R.layout.dialog_app_info, null, false)
+
+    /*
+     * 按钮样式固化（2026-12-01）。
+     *
+     * ⚠️ 必须在 show() **之前**做：show() 之后第一帧就会画出来，
+     *    再改 background 会闪一下。
+     *
+     * 关闭（默认）时不动任何按钮，只靠布局里的 padding 修正防裁字；
+     * 打开时才把按钮套回原样式。
+     */
+    if (ButtonStyles.isForcePlain(this)) {
+        ButtonStyles.rememberThenApplyAll(dialogView)
+    }
+
     val dialog = AlertDialog.Builder(this).setView(dialogView).create()
     dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
     dialog.show()
@@ -822,6 +837,33 @@ fun MainActivity.showAppInfoDialog() {
         // 提示位置 / 停留时间同理：只是控件的 LayoutParams 与延迟，
         // 不需要重建 session。之前漏了这一句，改完必须退出 App 才生效。
         mapPage?.applyStatusSettings()
+    }
+
+    // ---- 按钮样式（2026-12-01）----
+    run {
+        val sw = dialogView.findViewById<android.widget.Switch?>(R.id.sw_button_style)
+        val desc = dialogView.findViewById<TextView?>(R.id.tv_button_style_desc)
+
+        fun refreshDesc() {
+            val on = ButtonStyles.isForcePlain(this)
+            desc?.text = getString(
+                if (on) R.string.setting_button_style_desc_on
+                else R.string.setting_button_style_desc_off
+            )
+        }
+
+        sw?.isChecked = ButtonStyles.isForcePlain(this)
+        refreshDesc()
+        sw?.setOnCheckedChangeListener { _, checked ->
+            ButtonStyles.setForcePlain(this, checked)
+            refreshDesc()
+            /*
+             * 样式是在创建 View 时定下的，没法热更新到已经画出来的按钮上。
+             * 重建整个设置弹窗代价太大（会丢滚动位置与原标签页），
+             * 所以让用户重开一次，并明确告知。
+             */
+            toast(getString(R.string.msg_button_style_need_reopen))
+        }
     }
 
     // ============================================
@@ -1260,6 +1302,14 @@ fun MainActivity.showAppInfoDialog() {
          * 排查自己的逻辑时嫌系统日志吵，查 native 崩溃时又只想看系统。
          */
         var curSource = 0     // 0 全部 / 1 应用内 / 2 系统
+
+        /*
+         * 切换来源 / 级别 / 日期后重新定位滚动位置。
+         *
+         * 由 showLogDialog 在 onShown 之后注入 —— show() 之前
+         * ScrollView 还没有内容高度，直接 fullScroll 无效。
+         */
+        var doScrollTo: ((Boolean) -> Unit)? = null
         fun sourceLabel(s: Int): String = when (s) {
             1 -> getString(R.string.log_source_app)
             2 -> getString(R.string.log_source_system)
@@ -1280,6 +1330,15 @@ fun MainActivity.showAppInfoDialog() {
             detail = bodyFor(curLevel, curDay, curSource),
             cancelText = getString(R.string.btn_close),
             titleTrailing = trailing,
+            /*
+             * 「全部」才滚到底；「仅应用」「仅系统」保持在顶部
+             * （2026-12-01 用户要求）。
+             */
+            scrollToBottom = curSource == 0,
+            onScrollControllerReady = { scrollTo ->
+                // 记下来，切换来源时用
+                doScrollTo = scrollTo
+            },
             onContentTextView = { tv ->
                 levelChip.setOnClickListener {
                     val all = arrayOf("ALL", "WARN", "ERROR")
@@ -1305,6 +1364,8 @@ fun MainActivity.showAppInfoDialog() {
                             curSource = which
                             sourceText.text = sourceLabel(curSource)
                             tv.text = bodyFor(curLevel, curDay, curSource)
+                            // 只有「全部」滚到底，其余回顶部
+                            doScrollTo?.invoke(curSource == 0)
                             d.dismiss()
                         }
                         .show()

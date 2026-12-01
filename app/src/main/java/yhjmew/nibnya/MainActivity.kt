@@ -38,6 +38,7 @@ import yhjmew.nibnya.world.WorldViewModel.WorldItem
 import yhjmew.nibnya.mapart.MapArtViewModel
 import yhjmew.nibnya.mapart.MapArtViewModel.InventorySlotInfo
 import yhjmew.nibnya.mapart.showSlotGrid
+import yhjmew.nibnya.ui.ButtonStyles
 import yhjmew.nibnya.mapart.showPuzzlePreview
 import yhjmew.nibnya.nbt.BedrockParser
 import yhjmew.nibnya.nbt.NbtTranslator
@@ -806,6 +807,38 @@ class MainActivity : ComponentActivity() {
 
         findViewById<View?>(R.id.btn_open_drawer)?.setOnClickListener {
             openSidebarWithAnimation()
+        }
+
+        /*
+         * 主页彩色按钮固化（2026-12-01）。
+         *
+         * 这些按钮在 main.xml 里**没有设 background**，形状来自系统
+         * `btn_default` —— 第三方主题把它改成胶囊时它们也会跟着变。
+         * 只有显式设一个我们自己画的 background 才能锁住形状。
+         *
+         * 圆角 2dp 取自 AOSP：
+         *   themes_material.xml  → buttonCornerRadius = @dimen/control_corner_material
+         *   dimens_material.xml  → control_corner_material = 2dp
+         *
+         * 只在用户开了「强制简洁样式」时才接管；关闭时完全不动，
+         * 保持跟随主题。
+         */
+        if (ButtonStyles.isForcePlain(this)) {
+            listOf(
+                R.id.btn_clear_cache,
+                R.id.btn_switch_path,
+                R.id.btn_copy,
+                R.id.btn_save,
+                R.id.btn_edit_player,
+                R.id.btn_backup_history,
+                R.id.btn_parse,
+                R.id.btn_go_fullscreen,
+            ).forEach { id ->
+                findViewById<Button?>(id)?.let { b ->
+                    ButtonStyles.rememberOriginalColor(b)
+                    ButtonStyles.apply(b, ButtonStyles.KIND_SOLID)
+                }
+            }
         }
         findViewById<View?>(R.id.view_mask)?.setOnClickListener {
             closeSidebarWithAnimation()

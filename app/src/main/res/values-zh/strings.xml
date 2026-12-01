@@ -1123,4 +1123,8 @@ ID：%3$s
     <string name="title_sys_repeat_limit">一分钟内同一条日志最多记多少条</string>
     <string name="log_repeat_none">不静音</string>
     <string name="log_repeat_fmt">%d 条/分钟</string>
+    <string name="setting_button_style">强制使用简洁按钮样式</string>
+    <string name="setting_button_style_desc_off">跟随手机主题。按钮外观由系统决定，已修正文字被裁的问题。</string>
+    <string name="setting_button_style_desc_on">忽略第三方主题，恢复樱喵原本的按钮外观。</string>
+    <string name="msg_button_style_need_reopen">已保存。重新打开设置后生效。</string>
 </resources>

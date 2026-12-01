@@ -221,32 +221,91 @@
 
             <!-- 日夜模式 -->
             <Button
+                android:tag="plain"
                 android:id="@+id/btn_dialog_theme"
                 style="?android:attr/borderlessButtonStyle"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
+                android:minHeight="40dp"
                 android:text="@string/action_switch_night"
                 android:textAllCaps="false"
                 android:textColor="@color/c_link_night"
                 android:textSize="14sp"
                 android:gravity="start|center_vertical"
-                android:paddingStart="4dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
                 android:layout_marginBottom="8dp" />
 
             <!-- 7. 语言 -->
 
             <!-- 语言 -->
             <Button
+                android:tag="plain"
                 android:id="@+id/btn_dialog_lang"
                 style="?android:attr/borderlessButtonStyle"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
+                android:minHeight="40dp"
                 android:text="Switch to English"
                 android:textAllCaps="false"
                 android:textColor="@color/c_link_lang"
                 android:textSize="14sp"
                 android:gravity="start|center_vertical"
-                android:paddingStart="4dp" />
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp" />
+
+            <!-- ═══════════════════════════════════════════════
+                 按钮样式（2026-12-01）
+                 第三方系统主题会把系统的 borderlessButtonStyle / btn_default
+                 重写成胶囊，导致设置页那些纯文字按钮的文字贴边被裁。
+
+                 关（默认）：跟随主题，只修正内边距（文字不再被裁）
+                 开：每个按钮套回它原本的样子 —— 设置页是纯文字，
+                     主页是彩色圆角块（圆角 2dp，取自 AOSP 的
+                     control_corner_material）
+                 ═══════════════════════════════════════════════ -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginTop="8dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/setting_button_style"
+                        android:textColor="@color/app_text_primary"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/tv_button_style_desc"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/setting_button_style_desc_off"
+                        android:textColor="@color/app_text_secondary"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <Switch
+                    android:id="@+id/sw_button_style"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="8dp"
+                android:background="@color/app_divider" />
 
             <!-- ═══════════════════════════════════════════════
                  配色（2026-11-02）
@@ -1340,16 +1399,18 @@
                         android:maxLines="2" />
 
                     <Button
+                android:tag="plain"
                         android:id="@+id/btn_su_reset"
                         style="?android:attr/borderlessButtonStyle"
                         android:layout_width="wrap_content"
-                        android:layout_height="36dp"
+                        android:layout_height="wrap_content"
+                android:minHeight="36dp"
                         android:text="@string/btn_su_reset"
                         android:textAllCaps="false"
                         android:textColor="@color/app_text_secondary"
                         android:textSize="12sp"
                         android:minWidth="0dp"
-                        android:paddingStart="4dp"
+                        android:paddingStart="16dp"
                         android:paddingEnd="8dp" />
                 </LinearLayout>
             </LinearLayout>
@@ -1359,16 +1420,19 @@
 
             <!-- 检查权限 -->
             <Button
+                android:tag="plain"
                 android:id="@+id/btn_check_permission_in_settings"
                 style="?android:attr/borderlessButtonStyle"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
+                android:minHeight="40dp"
                 android:text="@string/btn_check_perm_long"
                 android:textAllCaps="false"
                 android:textColor="#4CAF50"
                 android:textSize="14sp"
                 android:gravity="start|center_vertical"
-                android:paddingStart="4dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
                 android:layout_marginBottom="8dp" />
 
             <!-- 5. 迁移旧数据（NbtEditor_Data → Nibnya） -->
@@ -1377,16 +1441,19 @@
 
             <!-- 迁移旧数据 -->
             <Button
+                android:tag="plain"
                 android:id="@+id/btn_migrate_data"
                 style="?android:attr/borderlessButtonStyle"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
+                android:minHeight="40dp"
                 android:text="@string/label_migrate_settings"
                 android:textAllCaps="false"
                 android:textColor="#4CAF50"
                 android:textSize="14sp"
                 android:gravity="start|center_vertical"
-                android:paddingStart="4dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
                 android:layout_marginBottom="8dp" />
 
             <!-- 6. 日夜模式 -->
@@ -1440,16 +1507,19 @@
                      用户切到 Java 后如果打不开存档，可以先点这个确认
                      是引擎本身的问题还是存档的问题。 -->
                 <Button
+                android:tag="plain"
                     android:id="@+id/btn_db_engine_test"
                     style="?android:attr/borderlessButtonStyle"
                     android:layout_width="wrap_content"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
+                android:minHeight="40dp"
                     android:text="@string/btn_db_engine_test"
                     android:textAllCaps="false"
                     android:textColor="#4CAF50"
                     android:textSize="14sp"
                     android:gravity="start|center_vertical"
-                    android:paddingStart="4dp" />
+                    android:paddingStart="16dp"
+                android:paddingEnd="16dp" />
 
             </LinearLayout>
 
@@ -1528,16 +1598,19 @@
                  默认丢弃框架噪音（VRI / Oplus / Quality…），用户可追加。
                  不能做成固定不可改 —— 换一台设备噪音源就不一样。 -->
             <Button
+                android:tag="plain"
                 android:id="@+id/btn_debug_sys_log_filter"
                 style="?android:attr/borderlessButtonStyle"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
+                android:minHeight="40dp"
                 android:text="@string/debug_sys_log_filter"
                 android:textAllCaps="false"
                 android:textColor="@color/c_link_lang"
                 android:textSize="14sp"
                 android:gravity="start|center_vertical"
-                android:paddingStart="4dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
                 android:layout_marginBottom="4dp" />
 
             <!-- 重复静音（2026-11-30）
@@ -1620,16 +1693,19 @@
 
             <!-- 记录级别：多选。不在集合里的级别既不进内存也不落盘。 -->
             <Button
+                android:tag="plain"
                 android:id="@+id/btn_debug_record_levels"
                 style="?android:attr/borderlessButtonStyle"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
+                android:minHeight="40dp"
                 android:text="@string/debug_record_levels"
                 android:textAllCaps="false"
                 android:textColor="@color/c_link_lang"
                 android:textSize="14sp"
                 android:gravity="start|center_vertical"
-                android:paddingStart="4dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
                 android:layout_marginBottom="10dp" />
 
             <TextView
@@ -1645,45 +1721,54 @@
                  把「全部 / 仅警告 / 仅错误」三个选项收进弹窗里，
                  页面上只留一个入口，点开先选级别再看内容。 -->
             <Button
+                android:tag="plain"
                 android:id="@+id/btn_debug_show_logs"
                 style="?android:attr/borderlessButtonStyle"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
+                android:minHeight="40dp"
                 android:text="@string/title_show_logs"
                 android:textAllCaps="false"
                 android:textColor="@color/c_link_lang"
                 android:textSize="14sp"
                 android:gravity="start|center_vertical"
-                android:paddingStart="4dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
                 android:layout_marginBottom="4dp" />
 
             <!-- 保存日志（2026-11-29）
                  原先「导出日志到文件」和「复制日志到剪贴板」是两行，
                  用户要求合成一个入口：点开再二选一，少占一行。 -->
             <Button
+                android:tag="plain"
                 android:id="@+id/btn_debug_save_logs"
                 style="?android:attr/borderlessButtonStyle"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
+                android:minHeight="40dp"
                 android:text="@string/debug_save_logs"
                 android:textAllCaps="false"
                 android:textColor="@color/c_link_lang"
                 android:textSize="14sp"
                 android:gravity="start|center_vertical"
-                android:paddingStart="4dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
                 android:layout_marginBottom="4dp" />
 
             <Button
+                android:tag="plain"
                 android:id="@+id/btn_debug_clear_logs"
                 style="?android:attr/borderlessButtonStyle"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
+                android:minHeight="40dp"
                 android:text="@string/debug_clear_logs"
                 android:textAllCaps="false"
                 android:textColor="@color/c_danger"
                 android:textSize="14sp"
                 android:gravity="start|center_vertical"
-                android:paddingStart="4dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
                 android:layout_marginBottom="14dp" />
 
             <!-- 自动清理范围（2026-11-08）
@@ -1790,29 +1875,35 @@
                     android:layout_marginBottom="6dp" />
 
                 <Button
+                android:tag="plain"
                     android:id="@+id/btn_debug_crash"
                     style="?android:attr/borderlessButtonStyle"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
+                android:minHeight="40dp"
                     android:text="@string/debug_crash_test"
                     android:textAllCaps="false"
                     android:textColor="@color/c_danger"
                     android:textSize="14sp"
                     android:gravity="start|center_vertical"
-                    android:paddingStart="4dp" />
+                    android:paddingStart="16dp"
+                android:paddingEnd="16dp" />
 
                 <!-- 布局诊断：对比几种下拉写法，确认哪种不会被压缩 -->
                 <Button
+                android:tag="plain"
                     android:id="@+id/btn_debug_layout_probe"
                     style="?android:attr/borderlessButtonStyle"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
+                android:minHeight="40dp"
                     android:text="@string/debug_layout_probe"
                     android:textAllCaps="false"
                     android:textColor="@color/c_link_lang"
                     android:textSize="14sp"
                     android:gravity="start|center_vertical"
-                    android:paddingStart="4dp" />
+                    android:paddingStart="16dp"
+                android:paddingEnd="16dp" />
             </LinearLayout>
 
         </LinearLayout>
