@@ -300,12 +300,11 @@
                     android:layout_marginStart="8dp" />
             </LinearLayout>
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginTop="8dp"
-                android:layout_marginBottom="8dp"
-                android:background="@color/app_divider" />
+            <!--
+              这里不另加分隔线（2026-12-01 删）。
+              配色区上方本来就有一条（ColorSettingsUi 之前的那条 View），
+              再加一条会变成两条紧挨着的细线，看起来像画重了。
+            -->
 
             <!-- ═══════════════════════════════════════════════
                  配色（2026-11-02）
