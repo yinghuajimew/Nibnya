@@ -1124,4 +1124,5 @@ To keep a default-filtered tag, remove that rule and re-add the rest.</string>
     <string name="setting_button_style_desc_off">Follow the system theme. Appearance is decided by the system; text clipping is fixed.</string>
     <string name="setting_button_style_desc_on">Ignore third-party themes and restore the original Nibnya buttons.</string>
     <string name="msg_button_style_need_reopen">Saved. Reopen settings to apply.</string>
+    <string name="msg_button_style_restarting">Saved. Restarting…</string>
 </resources>

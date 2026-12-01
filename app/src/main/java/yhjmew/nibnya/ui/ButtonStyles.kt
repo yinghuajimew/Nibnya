@@ -163,11 +163,26 @@ object ButtonStyles {
         btn.stateListAnimator = null
         btn.elevation = 0f
 
-        // 纯文字按钮：左右都留内边距，否则文字贴边
-        if (!isSolid) {
-            val pad = (16 * density).toInt()
-            btn.setPadding(pad, btn.paddingTop, pad, btn.paddingBottom)
-        }
+        /*
+         * 内边距与最小高度（2026-12-01 第二次修）。
+         *
+         * ## 为什么第一次没修好
+         * 只改左右 padding 不够 —— 第三方主题同时会把按钮的**高度**压得很紧，
+         * 或者用更高的字号。固定高度 + 单行会让文字被垂直裁掉一截，
+         * 表现就是主页那几张彩色按钮里有字下半部分不见了。
+         *
+         * ## 现在
+         *   · 左右各 16dp（纯文字按钮；彩色按钮保持原样）
+         *   · 最小高度 48dp，够容纳任何常见字号的一整行
+         *   · `maxLines` 放回 Int.MAX_VALUE，宁可换行也不裁字
+         *   · 上下各留 4dp，防止文字顶到形状边缘
+         */
+        val padH = if (isSolid) btn.paddingLeft else (16 * density).toInt()
+        val padV = (4 * density).toInt()
+        btn.setPadding(padH, padV, padH, padV)
+        btn.minHeight = (48 * density).toInt()
+        btn.maxLines = Int.MAX_VALUE
+        btn.isSingleLine = false
     }
 
     /** 给按钮打上样式标记。 */

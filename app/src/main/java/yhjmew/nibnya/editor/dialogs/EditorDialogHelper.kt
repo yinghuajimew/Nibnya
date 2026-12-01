@@ -857,12 +857,23 @@ fun MainActivity.showAppInfoDialog() {
         sw?.setOnCheckedChangeListener { _, checked ->
             ButtonStyles.setForcePlain(this, checked)
             refreshDesc()
+
             /*
              * 样式是在创建 View 时定下的，没法热更新到已经画出来的按钮上。
-             * 重建整个设置弹窗代价太大（会丢滚动位置与原标签页），
-             * 所以让用户重开一次，并明确告知。
+             *
+             * 2026-12-01 用户明确要求：**直接重启进程**，不要让用户自己去
+             * 大退重进。这样开关一拨就立刻看到效果。
+             *
+             * 延迟一小会儿再退出：让 toast 有机会显示出来，
+             * 否则用户会觉得「开关一拨 App 就闪退了」。
              */
-            toast(getString(R.string.msg_button_style_need_reopen))
+            toast(getString(R.string.msg_button_style_restarting))
+            dialogView.postDelayed({
+                finishAffinity()
+                android.os.Process.killProcess(android.os.Process.myPid())
+                @Suppress("DEPRECATION")
+                System.exit(0)
+            }, 700)
         }
     }
 
@@ -1334,7 +1345,7 @@ fun MainActivity.showAppInfoDialog() {
              * 「全部」才滚到底；「仅应用」「仅系统」保持在顶部
              * （2026-12-01 用户要求）。
              */
-            scrollToBottom = curSource == 0,
+            scrollToBottom = true,
             onScrollControllerReady = { scrollTo ->
                 // 记下来，切换来源时用
                 doScrollTo = scrollTo
@@ -1364,8 +1375,15 @@ fun MainActivity.showAppInfoDialog() {
                             curSource = which
                             sourceText.text = sourceLabel(curSource)
                             tv.text = bodyFor(curLevel, curDay, curSource)
-                            // 只有「全部」滚到底，其余回顶部
-                            doScrollTo?.invoke(curSource == 0)
+                            /*
+                             * 2026-12-01 用户澄清：切到「仅应用」「仅系统」
+                             * **也要滚到底**，和「全部」一样。
+                             *
+                             * 之前理解成「只有全部才滚」是错的 ——
+                             * 日志始终是越往下越新，无论看哪个来源，
+                             * 第一眼的落点都应当是最新那条。
+                             */
+                            doScrollTo?.invoke(true)
                             d.dismiss()
                         }
                         .show()

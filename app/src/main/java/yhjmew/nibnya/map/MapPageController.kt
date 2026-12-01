@@ -379,7 +379,17 @@ class MapPageController(
      */
     private fun openWorld() {
         val f = folder ?: run {
-            setStatus(activity.getString(R.string.map_status_waiting_world))
+            /*
+             * 不调用 setStatus（2026-12-01 修）。
+             *
+             * 空态覆盖层本身已经写着「点击选择存档 / 选好后会直接打开
+             * 这个存档的地图」，再冒一个「请先在主页打开一个世界」的
+             * 气泡是自相矛盾的 —— 用户看到的是一屏两套说法，
+             * 而上面那句还暗示要回主页，实际根本不需要。
+             *
+             * 这个分支只会出现在「没有任何存档被选中」的时候，
+             * 此时覆盖层一定已经显示，不需要额外提示。
+             */
             return
         }
 
