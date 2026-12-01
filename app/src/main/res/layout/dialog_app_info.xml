@@ -1868,13 +1868,6 @@
                 android:background="@color/app_divider"
                 android:layout_marginBottom="14dp" />
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginTop="8dp"
-                android:layout_marginBottom="8dp"
-                android:background="@color/app_divider" />
-
             <!-- 测试区：整块折叠。默认收起 ——
                  崩溃测试会真的把 App 弄崩，放在外面容易被误触。 -->
             <LinearLayout
