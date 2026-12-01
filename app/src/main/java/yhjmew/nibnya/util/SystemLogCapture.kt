@@ -151,6 +151,9 @@ object SystemLogCapture {
         // 其他
         "libMEOW", "GraphicsEnvironment", "NetworkSecurityConfig",
         "ziparchive", "OneTrace", "cutils-dev",
+        // 2026-12-01 补：实测第二份日志里这些还占 15%
+        "Parcel", "IPCThreadState", "QT", "LoadedApk", "ApplicationLoaders",
+        "ScrollOptimizationHelper", "PowerHalWrapper", "hw-ProcessState", "FBI",
     )
 
     /**
@@ -238,10 +241,49 @@ object SystemLogCapture {
             repeatCounts.clear()
         }
 
-        val key = "$tag|$body"
+        /*
+         * 比对前先把「会变的片段」抹平（2026-12-01）。
+         *
+         * 典型场景：一次列出 12 个世界，每个都读 world_icon.jpeg 失败，
+         * 正文只有路径里的世界 ID 不同：
+         *   .../minecraftWorlds/-w14OU6m5Gk=/world_icon.jpeg
+         *   .../minecraftWorlds/xMuRt6SRCgk=/world_icon.jpeg
+         * 原样比对是 12 条，归一化后是 1 条 ×12。
+         */
+        val key = "$tag|${normalizeForRepeat(body)}"
         val n = (repeatCounts[key] ?: 0) + 1
         repeatCounts[key] = n
         return n > limit
+    }
+
+    /**
+     * 把正文里「每次都会变」的片段抹成 `*`，让重复计数能命中。
+     *
+     * ## 抹什么
+     *   · 路径段：`/a/b/c` 里看起来像 ID 的（长度 8~16、含大小写/数字、
+     *     以 `=` 结尾的 Bedrock 世界目录）
+     *   · 十六进制：`0x1a2b3c`
+     *   · 长数字串：`947696`、`31MB`（但**保留** `Java.java:251` 这种行号）
+     *
+     * ## 不抹什么
+     * 中文正文、英文单词、短数字。抹太狠会把不同的错误合成一条 ——
+     * 那比不合并更糟。
+     */
+    fun normalizeForRepeat(body: String): String {
+        // 先整体截断：超长正文（比如整段栈）末尾通常已经有差异，
+        // 保留前 200 字符足够判定「是不是同一条」。
+        val src = if (body.length > 200) body.substring(0, 200) else body
+
+        var s = src
+        // Bedrock 世界目录：10 位 base64-ish 且以 '=' 结尾
+        s = s.replace(Regex("""/[A-Za-z0-9_-]{8,14}=""") , "/*=")
+        // 十六进制
+        s = s.replace(Regex("""0x[0-9a-fA-F]+"""), "0x*")
+        // 括号里的字节/对象计数：947696(31MB)
+        s = s.replace(Regex("""\b\d{4,}\(\d+[KM]B\)"""), "*")
+        // 独立的 6 位以上数字（保留 xxx.java:251 这种冒号后的行号）
+        s = s.replace(Regex("""(?<![.\d:])\b\d{6,}\b"""), "*")
+        return s
     }
 
     private fun readLines(reader: BufferedReader) {
@@ -267,8 +309,20 @@ object SystemLogCapture {
 
         fun flush() {
             if (pendingTag == null) return
-            val tag = pendingTag!!
+            val rawTag = pendingTag!!
             val body = pendingBody.toString()
+
+            /*
+             * GC 日志的 tag 是我们的包名（`yhjmew.nibnya`），
+             * 因为 ART 是用进程名当 tag 的。
+             *
+             * 不改名的话有两个实际问题：
+             *   1. 看着像「应用自己写的日志」，其实是系统统计；
+             *   2. 想单独筛内存问题时无从下手。
+             *
+             * 改成 `sys:GC` 后一眼能认，且仍保留全部（用户选的方案 A）。
+             */
+            val tag = if (rawTag.contains(".") && isGcLine(body)) "GC" else rawTag
 
             val drop = isBlockedTag(tag, extra) || isRepeatSuppressed(tag, body, repeatLimit)
             if (!drop) {
@@ -295,14 +349,37 @@ object SystemLogCapture {
             val parsed = parseThreadTime(line)
             if (parsed == null) {
                 /*
-                 * 接不上格式 → 认为是上一行的续行（异常堆栈）。
+                 * 接不上 threadtime 格式。
                  *
-                 * 如果当前没有可接的行，直接丢掉：logcat 里可能残留
-                 * 别的格式（启动瞬间、别的 tag），塞进来只会制造噪音。
+                 * 这种情况很少（logcat 的续行其实**也带完整前缀**，
+                 * 见下面的 isStackContinuation）。真正会走到这里的是
+                 * `--------- beginning of main` 这类分隔行 —— 直接丢。
                  */
-                if (pendingTag != null) {
-                    pendingBody.append('\n').append(line)
-                }
+                continue
+            }
+
+            /*
+             * 栈帧归并（2026-12-01 重写）。
+             *
+             * ## 上一版为什么没生效
+             * 原先判断「解析不出 threadtime 格式 → 当作续行」。
+             * 但 logcat 的堆栈帧**每行都有完整前缀**：
+             *   `13:08:59  1234  1234 W ContentValues: 	at a.b.C(File.kt:42)`
+             * 于是每一帧都能解析成功，那个分支一次都没进过 ——
+             * 一条异常被拆成 38 条独立日志，占了整个文件的 31%。
+             *
+             * ## 现在按内容判断
+             * 正文以 `at ` / `Caused by:` / `Suppressed:` / `... N more`
+             * 开头，且 tag 与上一条相同 → 接进同一条（用换行）。
+             *
+             * ## 不做任何省略
+             * 用户明确要求完整展示：`... 29 more` 这类是**源文件里本来就写的**，
+             * 原样保留；我们不会自己补「共 N 行」或截断。
+             */
+            if (pendingTag != null && parsed.tag == pendingTag &&
+                isStackContinuation(parsed.body)
+            ) {
+                pendingBody.append('\n').append(parsed.body)
                 continue
             }
 
@@ -312,6 +389,65 @@ object SystemLogCapture {
             pendingBody.append(parsed.body)
         }
         flush()
+    }
+
+    /**
+     * 这一行是不是上一条日志的栈帧续行。
+     *
+     * logcat 里 Java 异常的每个栈帧都是独立一行、带完整前缀，
+     * 正文形如（前面的 `\t` 已被 trim）：
+     * ```
+     * at com.google.gson.Gson.fromJson(Gson.java:1227)
+     * Caused by: java.lang.NumberFormatException: ...
+     * Suppressed: java.io.IOException: ...
+     * ... 29 more
+     * ```
+     *
+     * ⚠️ 只匹配这几种开头，不要放宽到「以任意空白开头」——
+     * 很多正常日志（缩进的多行 JSON、表格）会被误吞。
+     */
+    /**
+     * 是不是 ART 的 GC 统计行。
+     *
+     * 形如：
+     * ```
+     * Background concurrent copying GC freed 947696(31MB) AllocSpace objects, ...
+     * ```
+     *
+     * 判定用「标签式」的固定词而不是「含 GC」——后者会误伤
+     * 「GC 统计」这类正常日志。
+     */
+    private fun isGcLine(body: String): Boolean =
+        body.contains("AllocSpace objects") ||
+            body.startsWith("Background concurrent copying GC") ||
+            body.startsWith("Explicit concurrent copying GC") ||
+            body.startsWith("Alloc concurrent copying GC")
+
+    private fun isStackContinuation(body: String): Boolean {
+        if (body.isEmpty()) return false
+        if (body.startsWith("... ") && body.endsWith(" more")) return true
+        if (body.startsWith("Caused by:")) return true
+        if (body.startsWith("Suppressed:")) return true
+        if (body.startsWith("at ")) return true
+        /*
+         * 异常**标题行**本身也要算（2026-12-01 补）。
+         *
+         * 一次 Log 调用里带的换行，logcat 会拆成多条独立记录，
+         * 标题行长这样、不带 at 前缀：
+         *   com.google.gson.JsonSyntaxException: java.lang.NumberFormatException: ...
+         *
+         * 不认它的话，「Failed to load ...」和下面的栈会分成两条，
+         * 用户看到的仍是断开的两块。
+         */
+        if (body.startsWith("java.") || body.startsWith("android.") ||
+            body.startsWith("kotlin.") || body.startsWith("com.") ||
+            body.startsWith("org.") || body.startsWith("yhjmew.")
+        ) {
+            // 且必须真的像个异常标题（以 Exception/Error 出现在冒号前）
+            val head = body.substringBefore(':')
+            return head.endsWith("Exception") || head.endsWith("Error")
+        }
+        return false
     }
 
     private class Parsed(val level: String, val tag: String, val body: String)

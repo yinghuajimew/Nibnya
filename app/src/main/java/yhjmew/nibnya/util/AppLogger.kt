@@ -1030,10 +1030,26 @@ object AppLogger {
 
         val body = line.substring(e + 1).trimStart()
 
+        /*
+         * 系统日志在比对前先做归一化（2026-12-01）。
+         *
+         * 典型场景：一次列 12 个世界，每个的 world_icon.jpeg 都读失败，
+         * 正文只有路径里的世界 ID 不同 —— 原样比对是 12 行，
+         * 归一化后是 1 行 ×12。
+         *
+         * ⚠️ **只对系统日志做**。应用自己的日志里「打开世界 A / 打开世界 B」
+         *    这类正文的差异是有意义的信息，抹平了就是把不同的事合并了。
+         */
+        val keyBody = if (tag.contains(SYS_TAG_PREFIX)) {
+            SystemLogCapture.normalizeForRepeat(body)
+        } else {
+            body
+        }
+
         // 分钟粒度：只用 HH:mm（H:mm 这种也统一补零对齐）
         val hm = if (time[1] == ':') "0" + time.substring(0, 1) + time.substring(1, 4)
                  else time.substring(0, 5)
-        return hm + "|" + level + "|" + tag + "|" + body
+        return hm + "|" + level + "|" + tag + "|" + keyBody
     }
 
     fun exportToFile(): File? {
