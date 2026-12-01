@@ -607,6 +607,13 @@
 
             <!-- 保存前自动备份（策略对齐草稿箱；放在草稿箱上面） -->
 
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="8dp"
+                android:background="@color/app_divider" />
+
             <!-- ===== 地图渲染 ===== -->
 
             <TextView
@@ -1013,6 +1020,13 @@
                 android:textColor="@color/app_text_secondary"
                 android:layout_marginBottom="14dp" />
 
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="8dp"
+                android:background="@color/app_divider" />
+
             <!-- 草稿箱：自动保存 -->
 
             <!-- 编辑时自动保存草稿 -->
@@ -1147,6 +1161,13 @@
                 android:textSize="12sp"
                 android:textColor="@color/app_text_secondary"
                 android:layout_marginBottom="14dp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="8dp"
+                android:background="@color/app_divider" />
 
             <!-- 回收站自动清理 -->
 
@@ -1417,6 +1438,13 @@
             <!-- 4. 权限检查：和「迁移旧数据 / 切换日夜 / 切换语言」完全同款
                  —— 带图标 + 彩色文字，一眼看得出是可点的操作，不会误认成小标题 -->
 
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="8dp"
+                android:background="@color/app_divider" />
+
             <!-- 检查权限 -->
             <Button
                 android:tag="plain"
@@ -1456,6 +1484,13 @@
                 android:layout_marginBottom="8dp" />
 
             <!-- 6. 日夜模式 -->
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="8dp"
+                android:background="@color/app_divider" />
 
             <!-- 7. 数据库引擎（2026-11-10）
                  默认 C++（JNI，快）。纯 Java 版慢一个数量级，
@@ -1716,6 +1751,13 @@
                 android:textSize="12sp"
                 android:layout_marginBottom="10dp" />
 
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="8dp"
+                android:background="@color/app_divider" />
+
             <!-- 显示日志（2026-11-08）
                  把「全部 / 仅警告 / 仅错误」三个选项收进弹窗里，
                  页面上只留一个入口，点开先选级别再看内容。 -->
@@ -1825,6 +1867,13 @@
                 android:layout_height="1dp"
                 android:background="@color/app_divider"
                 android:layout_marginBottom="14dp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="8dp"
+                android:background="@color/app_divider" />
 
             <!-- 测试区：整块折叠。默认收起 ——
                  崩溃测试会真的把 App 弄崩，放在外面容易被误触。 -->
