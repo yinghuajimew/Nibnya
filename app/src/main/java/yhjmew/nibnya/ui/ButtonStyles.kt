@@ -212,6 +212,24 @@ object ButtonStyles {
     }
 
     /**
+     * 重启应用进程。样式改动需要它才生效。
+     *
+     * 为什么不是 `recreate()`：
+     * `recreate()` 只重建 Activity，Application 与进程仍在，
+     * 而我们这个开关影响的是**所有** Activity/弹窗里创建按钮时的判断，
+     * 而且用户可能还开着别的弹窗。直接结束进程最干净。
+     */
+    fun restartApp(activity: android.app.Activity) {
+        try {
+            activity.finishAffinity()
+        } catch (_: Throwable) {
+        }
+        android.os.Process.killProcess(android.os.Process.myPid())
+        @Suppress("DEPRECATION")
+        System.exit(0)
+    }
+
+    /**
      * 先记下所有实心按钮的原色，再统一应用样式。
      *
      * 分两趟是必要的：`applyAll` 会把 `backgroundTintList` 清空，

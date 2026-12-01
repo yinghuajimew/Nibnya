@@ -202,9 +202,20 @@ fun MainActivity.showLogDialog(
      * 只能在 setOnShowListener 里用 —— show() 之前 scroll 还没有内容高度。
      */
     onScrollControllerReady?.invoke { shouldBottom ->
-        scroll.post {
-            if (shouldBottom) scroll.fullScroll(View.FOCUS_DOWN)
-            else scroll.fullScroll(View.FOCUS_UP)
+        /*
+         * 必须等一帧再滚（2026-12-01 修）。
+         *
+         * 调用方是先改 tv.text，然后立刻调进来的。此时 TextView 的文本变了，
+         * 但 ScrollView 还没重新测量 —— fullScroll 用的是旧的内容高度，
+         * 滚不到新内容的底部。
+         *
+         * 表现：切到行数更多的来源能滚，切到行数更少的来源滚不动。
+         *
+         * 用 post 会排在本帧的 measure/layout 之前，不够；
+         * postOnAnimation 排在下一次帧回调，此时测量已经完成。
+         */
+        scroll.postOnAnimation {
+            scroll.fullScroll(if (shouldBottom) View.FOCUS_DOWN else View.FOCUS_UP)
         }
     }
 

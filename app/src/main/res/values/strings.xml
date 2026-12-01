@@ -1125,4 +1125,7 @@ To keep a default-filtered tag, remove that rule and re-add the rest.</string>
     <string name="setting_button_style_desc_on">Ignore third-party themes and restore the original Nibnya buttons.</string>
     <string name="msg_button_style_need_reopen">Saved. Reopen settings to apply.</string>
     <string name="msg_button_style_restarting">Saved. Restarting…</string>
+    <string name="title_restart_needed">Restart required</string>
+    <string name="msg_restart_needed">Button style changes take effect after restarting the app.\n\nRestart now?</string>
+    <string name="btn_restart_now">Restart now</string>
 </resources>

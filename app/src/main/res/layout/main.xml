@@ -240,16 +240,14 @@
                                 <Button
                                     android:id="@+id/btn_clear_cache"
                                     android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-        android:minHeight="36dp"
+                                    android:layout_height="32dp"
                                     android:text="@string/btn_clean_cache"
                                     android:textAllCaps="false"
                                     android:textSize="11sp"
                                     android:backgroundTint="@color/c_btn_clear_cache"
                                     android:textColor="#FFFFFF"
-        android:maxLines="2"
-                                    android:paddingTop="6dp"
-                                    android:paddingBottom="6dp"
+                                    android:paddingTop="0dp"
+                                    android:paddingBottom="0dp"
                                     android:layout_marginEnd="4dp" />
                             </LinearLayout>
 
@@ -262,16 +260,14 @@
                                 <Button
                                     android:id="@+id/btn_switch_path"
                                     android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-        android:minHeight="36dp"
+                                    android:layout_height="32dp"
                                     android:text="@string/btn_switch_path"
                                     android:textAllCaps="false"
                                     android:textSize="11sp"
                                     android:textColor="#FFFFFF"
-        android:maxLines="2"
                                     android:backgroundTint="@color/c_btn_switch_path"
-                                    android:paddingTop="6dp"
-                                    android:paddingBottom="6dp"
+                                    android:paddingTop="0dp"
+                                    android:paddingBottom="0dp"
                                     android:layout_marginEnd="4dp" />
                             </LinearLayout>
                         </LinearLayout>
@@ -312,28 +308,24 @@
                             <Button
                                 android:id="@+id/btn_copy"
                                 android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-        android:minHeight="38dp"
+                                android:layout_height="42dp"
                                 android:layout_weight="1"
                                 android:text="@string/btn_load"
                                 android:textAllCaps="false"
                                 android:textSize="13sp"
                                 android:backgroundTint="@color/c_btn_copy"
                                 android:textColor="#FFFFFF"
-        android:maxLines="2"
                                 android:layout_marginEnd="4dp" />
                             <Button
                                 android:id="@+id/btn_save"
                                 android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-        android:minHeight="38dp"
+                                android:layout_height="42dp"
                                 android:layout_weight="1"
                                 android:text="@string/btn_save"
                                 android:textAllCaps="false"
                                 android:textSize="13sp"
                                 android:backgroundTint="@color/c_btn_save"
                                 android:textColor="#FFFFFF"
-        android:maxLines="2"
                                 android:layout_marginStart="4dp" />
                         </LinearLayout>
 
@@ -345,28 +337,24 @@
                             <Button
                                 android:id="@+id/btn_edit_player"
                                 android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-        android:minHeight="38dp"
+                                android:layout_height="42dp"
                                 android:layout_weight="1"
                                 android:text="@string/btn_edit_player"
                                 android:textAllCaps="false"
                                 android:textSize="13sp"
                                 android:backgroundTint="@color/c_btn_edit_player"
                                 android:textColor="#FFFFFF"
-        android:maxLines="2"
                                 android:layout_marginEnd="4dp" />
                             <Button
                                 android:id="@+id/btn_backup_history"
                                 android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-        android:minHeight="38dp"
+                                android:layout_height="42dp"
                                 android:layout_weight="1"
                                 android:text="@string/btn_restore"
                                 android:textAllCaps="false"
                                 android:textSize="13sp"
                                 android:backgroundTint="@color/c_btn_backup"
                                 android:textColor="#FFFFFF"
-        android:maxLines="2"
                                 android:layout_marginStart="4dp" />
                         </LinearLayout>
                     </LinearLayout>
@@ -375,19 +363,17 @@
                     <Button
                         android:id="@+id/btn_parse"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-        android:minHeight="36dp"
+                        android:layout_height="34dp"
                         android:text="@string/btn_reparse"
                         android:textAllCaps="false"
                         android:textSize="12sp"
                         android:backgroundTint="@color/c_btn_parse"
                         android:textColor="#FFFFFF"
-        android:maxLines="2"
                         android:layout_marginBottom="4dp"
                         android:paddingStart="8dp"
         android:paddingEnd="8dp"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp" />
+        android:paddingTop="0dp"
+        android:paddingBottom="0dp" />
 
                 </LinearLayout>
 
@@ -475,18 +461,16 @@
                     <Button
                         android:id="@+id/btn_go_fullscreen"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-        android:minHeight="36dp"
+                        android:layout_height="34dp"
                         android:text="@string/btn_fullscreen"
                         android:textAllCaps="false"
                         android:backgroundTint="@color/c_btn_fullscreen"
                         android:textColor="#FFFFFF"
-        android:maxLines="2"
                         android:textSize="10sp"
                         android:paddingStart="8dp"
         android:paddingEnd="8dp"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp" />
+        android:paddingTop="0dp"
+        android:paddingBottom="0dp" />
                 </LinearLayout>
 
                 <!-- 4. 主列表 -->

@@ -861,19 +861,22 @@ fun MainActivity.showAppInfoDialog() {
             /*
              * 样式是在创建 View 时定下的，没法热更新到已经画出来的按钮上。
              *
-             * 2026-12-01 用户明确要求：**直接重启进程**，不要让用户自己去
-             * 大退重进。这样开关一拨就立刻看到效果。
+             * 2026-12-01 用户要求：**先弹窗问**，不要默默重启。
              *
-             * 延迟一小会儿再退出：让 toast 有机会显示出来，
-             * 否则用户会觉得「开关一拨 App 就闪退了」。
+             * 为什么必须重启而不能重建弹窗：
+             * 按钮的 background 是在 View 创建时设的，重建整个设置弹窗
+             * 会丢当前标签页和滚动位置 —— 用户改的是一个开关，
+             * 却要重新翻到那一页，体验更差。
              */
-            toast(getString(R.string.msg_button_style_restarting))
-            dialogView.postDelayed({
-                finishAffinity()
-                android.os.Process.killProcess(android.os.Process.myPid())
-                @Suppress("DEPRECATION")
-                System.exit(0)
-            }, 700)
+            AlertDialog.Builder(this)
+                .setTitle(getString(R.string.title_restart_needed))
+                .setMessage(getString(R.string.msg_restart_needed))
+                .setPositiveButton(getString(R.string.btn_restart_now)) { d, _ ->
+                    d.dismiss()
+                    ButtonStyles.restartApp(this)
+                }
+                .setNegativeButton(getString(R.string.btn_later), null)
+                .show()
         }
     }
 
