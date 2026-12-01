@@ -192,7 +192,7 @@ fun MainActivity.showLogDialog(
      */
     dialog.setOnShowListener {
         if (scrollToBottom) {
-            scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+            scrollToBottomNow(scroll)
         }
     }
 
@@ -203,23 +203,67 @@ fun MainActivity.showLogDialog(
      */
     onScrollControllerReady?.invoke { shouldBottom ->
         /*
-         * 必须等一帧再滚（2026-12-01 修）。
+         * 切换来源 / 级别 / 日期后重新定位。
          *
-         * 调用方是先改 tv.text，然后立刻调进来的。此时 TextView 的文本变了，
-         * 但 ScrollView 还没重新测量 —— fullScroll 用的是旧的内容高度，
-         * 滚不到新内容的底部。
+         * ⚠️ 不能用 fullScroll()（2026-12-01 第二次修）。
          *
-         * 表现：切到行数更多的来源能滚，切到行数更少的来源滚不动。
+         * `ScrollView.fullScroll()` 内部依赖 `findFocus()`：
+         * 它先找当前聚焦的子 View，找不到就**直接 return，什么都不做**。
+         * 而日志的 TextView 虽然 `setTextIsSelectable(true)` 让它「可聚焦」，
+         * 但调用这一刻它未必持有焦点 —— 于是滚不滚成了碰运气，
+         * 表现就是「切到仅系统能滚、切到仅应用内不动」。
          *
-         * 用 post 会排在本帧的 measure/layout 之前，不够；
-         * postOnAnimation 排在下一次帧回调，此时测量已经完成。
+         * 改成直接 scrollTo(y)，不依赖任何焦点状态。
          */
-        scroll.postOnAnimation {
-            scroll.fullScroll(if (shouldBottom) View.FOCUS_DOWN else View.FOCUS_UP)
-        }
+        if (shouldBottom) scrollToBottomNow(scroll)
+        else scroll.smoothScrollTo(0, 0)
     }
 
     dialog.show()
+}
+
+/**
+ * 把 ScrollView 滚到**真正的**最底部。
+ *
+ * ## 为什么不用 ScrollView.fullScroll(View.FOCUS_DOWN)
+ * 它内部是「找聚焦的子 View → 把那个 View 滚进视野」。
+ * 没有聚焦的子 View 时它直接返回，**什么都不做**。
+ *
+ * 日志的 TextView 是可聚焦的（`setTextIsSelectable`），但调用时未必持有焦点，
+ * 所以 fullScroll 时灵时不灵。
+ *
+ * ## 为什么 postOnAnimation
+ * 调用方通常刚改过 `tv.text`，本帧的 measure/layout 还没跑。
+ * `post` 排在本帧布局**之前**，算出来的高度是旧的。
+ * `postOnAnimation` 排在下一次帧回调，此时高度已更新。
+ */
+private fun scrollToBottomNow(scroll: android.widget.ScrollView) {
+    /*
+     * 滚到底，并且「确认真的到底了」。
+     *
+     * ## 为什么要两步
+     * 调用方一般都刚改过 `tv.text`。此时：
+     *   1. 本帧的 measure/layout 还没跑 → 内容高度是旧的
+     *   2. 文本较长时，Layout 计算可能横跨两帧
+     *
+     * 只等一次 `postOnAnimation` 在多数情况下够，但长日志偶尔会差一点点。
+     * 所以再补一次校验：如果滚完后发现没到底（高度还在变），再滚一次。
+     * 两次是上限 —— 无限重试会在用户手动上翻时把人拽回去。
+     */
+    fun doScroll(attempt: Int) {
+        scroll.postOnAnimation {
+            val child = scroll.getChildAt(0) ?: return@postOnAnimation
+            val target = child.height - scroll.height
+            val want = if (target > 0) target else 0
+            scroll.scrollTo(0, want)
+
+            // 校验：滚完还差得多（>2px）说明布局又变了，补一次
+            if (attempt < 2 && scroll.scrollY < want - 2) {
+                doScroll(attempt + 1)
+            }
+        }
+    }
+    doScroll(0)
 }
 
 /**
