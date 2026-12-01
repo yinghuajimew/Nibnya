@@ -423,8 +423,21 @@ object SystemLogCapture {
             body.startsWith("Explicit concurrent copying GC") ||
             body.startsWith("Alloc concurrent copying GC")
 
-    private fun isStackContinuation(body: String): Boolean {
-        if (body.isEmpty()) return false
+    private fun isStackContinuation(rawBody: String): Boolean {
+        if (rawBody.isEmpty()) return false
+
+        /*
+         * ⚠️ 必须先去掉开头的制表符（2026-12-01 修）。
+         *
+         * logcat 的栈帧正文是「\tat com.foo.Bar(Bar.kt:1)」—— 有一个前导 tab。
+         * parseThreadTime 只切掉了 "tag: " 两个字符，tab 留着。
+         * 于是 startsWith("at ") 对每一帧都返回 false，栈永远合并不起来：
+         * 表现就是「标题行并进去了，但 37 个 at 帧各占一条」。
+         *
+         * 返回的 body 本身**不去 tab**（保留缩进，展开时更易读），
+         * 只在判断时 trim。
+         */
+        val body = rawBody.trimStart()
         if (body.startsWith("... ") && body.endsWith(" more")) return true
         if (body.startsWith("Caused by:")) return true
         if (body.startsWith("Suppressed:")) return true
