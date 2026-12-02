@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  应用选择列表的一行，支持多选（2026-12-02）。
+
+  复选框在**前面**，和批量管理保持一致：
+  勾选动作发生在阅读之前，框放右边要读完再回头找，批量勾选时很别扭。
+
+  与 item_checkbox.xml 的差别：这里的行有三行文本
+  （名称 / 包名 / 时间+状态），所以是「框 + 竖排文本」，
+  而不是「文本 + 框」的一行。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingStart="4dp"
+    android:paddingEnd="16dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp"
+    android:background="?android:attr/selectableItemBackground">
+
+    <!-- 复选框槽位：固定 40dp，隐藏时整块 GONE，文字自然靠左 -->
+    <FrameLayout
+        android:id="@+id/fl_app_check_slot"
+        android:layout_width="40dp"
+        android:layout_height="wrap_content"
+        android:visibility="gone">
+
+        <CheckBox
+            android:id="@+id/cb_app_select"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:focusable="false"
+            android:clickable="false" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tv_app_label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="15sp"
+            android:textColor="@color/app_text_primary" />
+
+        <TextView
+            android:id="@+id/tv_app_pkg"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="13sp"
+            android:textColor="@color/app_text_secondary"
+            android:paddingTop="2dp" />
+
+        <TextView
+            android:id="@+id/tv_app_meta"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="12sp"
+            android:textColor="@color/app_text_secondary"
+            android:paddingTop="2dp" />
+
+    </LinearLayout>
+
+</LinearLayout>

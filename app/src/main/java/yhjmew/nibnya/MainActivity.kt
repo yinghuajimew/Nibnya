@@ -1479,6 +1479,20 @@ class MainActivity : ComponentActivity() {
         var sortMode = SORT_NAME
         var keyword = ""
 
+        /*
+         * 多选（2026-12-02）。
+         *
+         * 交互照「地图数据」那套批量管理：
+         *   第一次点「多选」→ 进入勾选模式，复选框出现在每行**前面**
+         *   再点一次 → 把勾中的那些应用下来（成为「已选安装」）
+         *
+         * 和批量删除的差别：那里的第二个动作是删除，这里是「确定」。
+         * 所以按钮文案要跟着模式变，不能让用户点一个叫「多选」的按钮
+         * 却触发保存。
+         */
+        var multiMode = false
+        val picked = LinkedHashSet<String>()
+
         // 容器：搜索框 + 排序行 + 列表
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
@@ -1550,8 +1564,26 @@ class MainActivity : ComponentActivity() {
         val dlg = AlertDialog.Builder(this)
             .setTitle(getString(R.string.pkg_dialog_title, all.size))
             .setView(root)
+            .setNeutralButton(getString(R.string.pkg_multi_select)) { _, _ -> }
             .setNegativeButton(getString(R.string.btn_cancel)) { _, _ -> showPathSelector() }
             .create()
+
+        /*
+         * 多选按钮放在「取消」左边（用户指定）。
+         *
+         * setNeutralButton 的默认行为是点完就关窗，这里必须接管 ——
+         * 第一次点只是进入勾选模式，第二次才真正提交。
+         */
+        fun updateConfirmLabel() {
+            val btn = (dlg as? AlertDialog)?.getButton(AlertDialog.BUTTON_NEUTRAL) ?: return
+            btn.text = if (!multiMode) {
+                getString(R.string.pkg_multi_select)
+            } else if (picked.isEmpty()) {
+                getString(R.string.pkg_multi_done)
+            } else {
+                getString(R.string.pkg_multi_done_n, picked.size)
+            }
+        }
 
         fun render() {
             sortBar.text = getString(R.string.pkg_sort_label, sortLabel())
@@ -1564,11 +1596,10 @@ class MainActivity : ComponentActivity() {
                     pos: Int, convertView: android.view.View?, parent: android.view.ViewGroup?
                 ): android.view.View {
                     val c = shown[pos]
-                    val tv = (convertView as? TextView) ?: TextView(this@MainActivity).apply {
-                        setPadding(28, 22, 28, 22)
-                        textSize = 15f
-                        setLineSpacing(0f, 1.15f)
-                    }
+                    val view = convertView ?: layoutInflater.inflate(
+                        R.layout.item_app_select, parent, false
+                    )
+
                     // 第一行：名称 + 标签；第二行：包名；第三行：时间 / 验证状态
                     val tags = mutableListOf<String>()
                     if (c.isCurrent) tags.add(getString(R.string.pkg_tag_current))
@@ -1593,13 +1624,46 @@ class MainActivity : ComponentActivity() {
                         timeBits.add(getString(R.string.pkg_state_verified))
                     }
 
-                    tv.text = buildString {
-                        append(c.label).append(tagStr).append('\n')
-                        append(c.packageName)
-                        if (timeBits.isNotEmpty()) append('\n').append(timeBits.joinToString(" · "))
+                    view.findViewById<TextView>(R.id.tv_app_label).text =
+                        c.label + tagStr
+                    view.findViewById<TextView>(R.id.tv_app_pkg).text = c.packageName
+                    view.findViewById<TextView>(R.id.tv_app_meta).apply {
+                        text = timeBits.joinToString(" · ")
+                        visibility = if (timeBits.isEmpty()) View.GONE else View.VISIBLE
                     }
+
+                    /*
+                     * 多选（2026-12-02）。
+                     *
+                     * 复选框在**前面**，和批量管理一致。
+                     * 显隐控的是外层槽位（宽 40dp），不是 CheckBox 本身 ——
+                     * 这样隐藏时文字贴左，出现时整体右移，不会忽左忽右。
+                     */
+                    val slot = view.findViewById<View>(R.id.fl_app_check_slot)
+                    val cb = view.findViewById<CheckBox>(R.id.cb_app_select)
+                    slot.isVisible = multiMode
+
+                    if (multiMode) {
+                        cb.setOnCheckedChangeListener(null)
+                        cb.isChecked = picked.contains(c.packageName)
+                        cb.setOnClickListener {
+                            if (cb.isChecked) picked.add(c.packageName)
+                            else picked.remove(c.packageName)
+                            updateConfirmLabel()
+                        }
+                        /*
+                         * 点整行也切换勾选 —— 40dp 的框在手机上手感一般，
+                         * 让整行可点更省事。单选模式下这一行仍是「进入」。
+                         */
+                        view.setOnClickListener {
+                            cb.isChecked = !cb.isChecked
+                        }
+                    } else {
+                        view.setOnClickListener(null)
+                    }
+
                     // 块体函数必须显式 return —— 只有 lambda 才有「最后一行即返回值」
-                    return tv
+                    return view
                 }
             }
         }
@@ -1625,6 +1689,12 @@ class MainActivity : ComponentActivity() {
 
         lv.setOnItemClickListener { _, _, p, _ ->
             val c = currentShown().getOrNull(p) ?: return@setOnItemClickListener
+            /*
+             * 多选模式下点整行 = 切换勾选，**不能**进入该安装 ——
+             * 用户此时在挑「哪些要列出来」，不是在挑「现在用哪个」。
+             * 行内的点击已由 getView 接管，这里直接忽略。
+             */
+            if (multiMode) return@setOnItemClickListener
             applyPackage(c.packageName, rootAvailable, announce = true)
             dlg.dismiss()
         }
@@ -1658,6 +1728,50 @@ class MainActivity : ComponentActivity() {
                 .setNegativeButton(getString(R.string.btn_cancel), null)
                 .show()
             true
+        }
+
+        dlg.setOnShowListener {
+            (dlg as? AlertDialog)?.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+                if (!multiMode) {
+                    // 进入多选：把当前默认勾上，省得用户再点一次
+                    multiMode = true
+                    picked.clear()
+                    savedDefault?.let { picked.add(it) }
+                    render()
+                    updateConfirmLabel()
+                    toast(getString(R.string.pkg_multi_on))
+                    return@setOnClickListener
+                }
+
+                // 提交
+                val chosen = picked.toList()
+                if (chosen.isEmpty()) {
+                    // 一个都没选 = 退出多选，不改任何设置
+                    multiMode = false
+                    render()
+                    updateConfirmLabel()
+                    toast(getString(R.string.pkg_multi_off))
+                    return@setOnClickListener
+                }
+
+                PackagePrefs.setSelectedPackages(this, chosen)
+
+                /*
+                 * 默认包名若不在勾选里，换成第一个 ——
+                 * 否则会出现「列了三个安装，但默认指向第四个」的诡异状态，
+                 * 打开存档时的路径和列表对不上。
+                 */
+                val curDefault = PackagePrefs.defaultPackage(this)
+                if (curDefault == null || curDefault !in chosen) {
+                    PackagePrefs.setDefaultPackage(this, chosen.first())
+                }
+
+                multiMode = false
+                dlg.dismiss()
+                toast(getString(R.string.pkg_multi_saved, chosen.size))
+                // 立刻按新的多安装列表重扫
+                applyMultiPackages(rootAvailable)
+            }
         }
 
         dlg.setOnDismissListener { currentDialog = null }
@@ -1696,6 +1810,36 @@ class MainActivity : ComponentActivity() {
         }
         if (announce) toast(getString(R.string.toast_path_switched, base))
         showWorldSelector()
+    }
+
+    /**
+     * 按「已选安装」重扫存档（多开，2026-12-02）。
+     *
+     * 走 scanAllWorlds 而不是 scanWorlds：
+     * 后者只扫当前路径，多安装必须一次扫多根。
+     * 打开「显示所有」也是同一条路径 —— 它本来就支持多根合并，
+     * 这次只是把「根」的来源从「固定三条」扩成「用户勾选的安装」。
+     */
+    private fun applyMultiPackages(rootAvailable: Boolean) {
+        worldVM.safTreeUri = null
+        prefs?.edit()?.remove("saf_tree_uri")?.apply()
+        prefs?.edit()?.putBoolean("path_all_mode", true)?.apply()
+        PackagePrefs.attach(this)
+
+        /*
+         * 当前路径也要跟着默认安装走 ——
+         * 否则用户在多开里点「保存」时，目标可能是上一个安装的路径。
+         */
+        PackagePrefs.defaultPackage(this)?.let { pkg ->
+            val internal = PackagePrefs.useInternal(this) && rootAvailable
+            val base = if (internal) PackageResolver.internalBase(pkg)
+            else PackageResolver.externalBase(pkg)
+            // applyPath 内部只切路径、不重扫，随后的 scanAllWorlds 会覆盖列表
+            applyPath(base)
+        }
+
+        pendingWorldSelector = true
+        worldVM.scanAllWorlds(this, rootAvailable)
     }
 
     /** 只取到「日」的简短时间，用于列表副行 */

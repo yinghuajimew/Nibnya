@@ -498,19 +498,27 @@ private class FuzzyListAdapter(
         val view = cv ?: inflater.inflate(R.layout.item_checkbox, parent, false)
         val currentKey = displayedList[pos]
         val tv = view.findViewById<TextView>(R.id.tv_item_name)
+        val slot = view.findViewById<android.view.View>(R.id.fl_check_slot)
         val cb = view.findViewById<CheckBox>(R.id.cb_item_select)
         tv.text = currentKey
 
+        /*
+         * 复选框在**前面**（2026-12-02 用户要求）。
+         *
+         * 显隐控制的是外层槽位而不是 CheckBox 本身 ——
+         * 槽位宽 40dp，隐藏时整块 GONE，列表文字贴左；
+         * 进入批量模式时槽位出现，文字右移。为了不让列表「抖」，
+         * 切换模式后会 notifyDataSetChanged，一次性重排，不会逐行动。
+         */
+        slot.isVisible = selectionMode
+
         if (selectionMode) {
-            cb.isVisible = true
             cb.setOnCheckedChangeListener(null)
             cb.isChecked = selectedItems.contains(currentKey)
             cb.setOnClickListener {
                 if (cb.isChecked) selectedItems.add(currentKey)
                 else selectedItems.remove(currentKey)
             }
-        } else {
-            cb.isVisible = false
         }
         return view
     }

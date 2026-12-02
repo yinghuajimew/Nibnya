@@ -84,7 +84,16 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         val basePath: String = "",
 
         /** 来源标签（「标准路径」「旧版路径」「内部存储」），列表里用来区分同名存档 */
-        val rootLabel: String = ""
+        val rootLabel: String = "",
+
+        /**
+         * 这条存档属于哪个安装（包名）。空串 = 旧版路径 / 未启用多开。
+         *
+         * 多开模式下列表会把几个安装的存档混在一起显示，
+         * 必须能看出「这条是哪个我的世界的」—— 否则用户对着两个
+         * 同名 `我的生存世界 (1)` 根本不知道点哪个。
+         */
+        val ownerPackage: String = ""
     )
 
     data class CacheItem(
@@ -571,27 +580,80 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
      *
      * @param includeInternal 是否包含 /data/user/0/<pkg> 下的内部存储（仅 root）
      */
+    /**
+     * 取应用的显示名（用于多开时的来源标签）。
+     *
+     * 拿不到就退回包名 —— 列表里出现一串 `com.mojang.minecraftpe`
+     * 虽然丑，但至少能区分；显示成空或「未知」反而更糟。
+     */
+    private fun appLabelOf(context: Context, pkg: String): String = try {
+        val pm = context.packageManager
+        val info = pm.getApplicationInfo(pkg, 0)
+        pm.getApplicationLabel(info).toString()
+    } catch (_: Exception) {
+        pkg
+    }
+
     fun scanAllWorlds(context: Context, includeInternal: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
             _isLoading.value = true
             _loadingMessage.value = getString(R.string.status_scanning_all)
             try {
-                val roots = mutableListOf<Pair<String, String>>()
-                // 顺序即优先级：标准 > 旧版 > 内部（仅用于标签展示，不影响去重——不去重）
+                val roots = mutableListOf<Triple<String, String, String>>()
+                // 三元组：根路径 / 标签 / 所属包名
                 //
-                // 「标准」这条用**当前包名**，不是写死的原版包名 ——
+                // 顺序即优先级：默认安装 > 其余勾选的安装 > 旧版路径 > 内部
+                // （仅影响展示顺序，不影响去重 —— 不去重）
+                //
+                // 「默认安装」用**当前包名**，不是写死的原版包名 ——
                 // 用户切到共存版之后，这里必须跟着变。
                 val pkg = PackagePrefs.defaultPackage(context)
                     ?: PackageResolver.currentPackageName(_currentPath.value)
                     ?: MainActivity.DEFAULT_PACKAGE
-                roots.add(PackageResolver.externalBase(pkg) to getString(R.string.path_standard_short))
-                roots.add(MainActivity.PATH_LEGACY to getString(R.string.path_legacy_short))
-                if (includeInternal) {
-                    roots.add(PackageResolver.internalBase(pkg) to getString(R.string.path_internal_short))
+
+                /*
+                 * 多开（2026-12-02）：把用户勾选的每个安装都作为一根。
+                 *
+                 * 用户勾了几个就列几个；没勾过时 = 只有默认那一个，
+                 * 行为和以前完全一致。
+                 *
+                 * ⚠️ 每个包名单独一根，**不能**把路径合并 ——
+                 * 它们指向不同的 Android/data 目录，合并会让
+                 * 「这条存档属于哪个安装」彻底丢失。
+                 */
+                val activePkgs = PackagePrefs.activePackages(context).ifEmpty { listOf(pkg) }
+                val multi = activePkgs.size > 1
+                activePkgs.forEachIndexed { index, p ->
+                    val label = if (multi) {
+                        // 多开时不能只写「标准路径」—— 那样每条都长得一样
+                        appLabelOf(context, p)
+                    } else {
+                        getString(R.string.path_standard_short)
+                    }
+                    roots.add(Triple(PackageResolver.externalBase(p), label, p))
+                    /*
+                     * 非默认的安装也顺手看一眼内部存储：
+                     * 有些共存版只写了 /data/user/0 那份。
+                     * 只在 includeInternal（有 root）时才加，否则纯属噪音。
+                     */
+                    if (includeInternal) {
+                        roots.add(
+                            Triple(
+                                PackageResolver.internalBase(p),
+                                // 多开时标签形如「Minecraft · 内部」，
+                                // 单安装时仍是原有的「内部」
+                                if (multi) appLabelOf(context, p) + getString(R.string.path_internal_suffix)
+                                else getString(R.string.path_internal_short),
+                                p,
+                            )
+                        )
+                    }
                 }
+                // 旧版路径不属于任何安装
+                roots.add(Triple(MainActivity.PATH_LEGACY, getString(R.string.path_legacy_short), ""))
 
                 val merged = mutableListOf<WorldItem>()
-                for ((root, label) in roots) {
+                for ((root, label, ownerPkg) in roots) {
                     // 根目录不存在就跳过，别让一次失败拖垮整个列表
                     val exists = try {
                         File(root).let { it.exists() && it.canRead() }
@@ -611,7 +673,8 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                                 lastModified = levelDatTime(File(fullPath)),
                                 iconPath = worldIconPath(File(fullPath)),
                                 basePath = if (root.endsWith("/")) root else "$root/",
-                                rootLabel = label
+                                rootLabel = label,
+                                ownerPackage = ownerPkg,
                             )
                         )
                     }

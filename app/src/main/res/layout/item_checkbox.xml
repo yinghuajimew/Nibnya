@@ -1,11 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  批量管理模式下的列表行（2026-12-02）。
+
+  复选框在**前面**：勾选动作发生在选择之前，用户的视线从左侧开始，
+  框放在右边要先读完文本再回头找框，批量勾选时很别扭。
+
+  ⚠️ 复选框默认 GONE 时也带上 0 宽度的占位处理：
+     直接用 visibility=GONE 的话 LinearLayout 会完全跳过它，
+     文本自然贴左，看起来正常；但一旦切到多选模式，
+     复选框出现会把所有文本整体右移 —— 列表会「抖」一下。
+     这里用固定宽度的容器包住复选框，隐藏时保留宽度，
+     切换模式时文字不会跳。
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:padding="12dp"
+    android:paddingStart="4dp"
+    android:paddingEnd="12dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="12dp"
     android:background="?android:attr/selectableItemBackground">
+
+    <!--
+      复选框槽位：宽度固定 40dp（标准可点区域）。
+      visibility 由代码控制，但**不改宽度** —— 见文件头注释。
+    -->
+    <FrameLayout
+        android:id="@+id/fl_check_slot"
+        android:layout_width="40dp"
+        android:layout_height="wrap_content"
+        android:visibility="gone">
+
+        <!-- 设置 focusable=false 只是为了不抢占点击事件 -->
+        <CheckBox
+            android:id="@+id/cb_item_select"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:focusable="false"
+            android:clickable="false" />
+    </FrameLayout>
 
     <!-- 数据名称 -->
     <TextView
@@ -17,12 +53,11 @@
         android:textSize="16sp"
         android:textColor="@color/app_text_primary" />
 
-    <!-- 复选框 (设置 focusable=false 只要为了防止抢占点击事件) -->
-    <CheckBox
-        android:id="@+id/cb_item_select"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:focusable="false"
-        android:clickable="false" />
+    <!--
+      右侧预留 4dp：没有复选框时，文本右边不要太贴边。
+    -->
+    <View
+        android:layout_width="4dp"
+        android:layout_height="1dp" />
 
 </LinearLayout>

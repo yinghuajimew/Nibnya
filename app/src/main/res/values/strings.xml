@@ -1150,4 +1150,11 @@ To keep a default-filtered tag, remove that rule and re-add the rest.</string>
     <string name="msg_merge_defaults">Only appends new entries. Nothing you already have is removed or overwritten.</string>
     <string name="btn_merge">Merge</string>
     <string name="msg_blocklist_merged">Merged %1$d new rules</string>
+    <string name="path_internal_suffix"> · internal</string>
+    <string name="pkg_multi_select">Multi</string>
+    <string name="pkg_multi_done">Done</string>
+    <string name="pkg_multi_done_n">Done (%1$d)</string>
+    <string name="pkg_multi_on">Multi-select: tick the installs to show together</string>
+    <string name="pkg_multi_off">Exited multi-select</string>
+    <string name="pkg_multi_saved">%1$d installs selected</string>
 </resources>
