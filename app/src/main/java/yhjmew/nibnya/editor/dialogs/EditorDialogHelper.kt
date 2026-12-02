@@ -1331,12 +1331,52 @@ fun MainActivity.showAppInfoDialog() {
         }
         val (sourceChip, sourceText) = makeChip(sourceLabel(curSource))
 
+        /*
+         * 搜索（2026-12-02）。
+         *
+         * 放在标题栏最下面一行，和三个筛选项同一列 ——
+         * 它也是一个「筛选正文」的动作，语义上是一路的。
+         */
+        val (searchChip, searchText) = makeChip(getString(R.string.log_search_hint))
+        searchText.setTextColor(ContextCompat.getColor(act, R.color.app_text_secondary))
+
+        /*
+         * 搜索状态要跨三个回调共享（extraBar 建按钮 / tv 建搜索器 / chip 触发搜索），
+         * 所以提到这里声明。null 表示正文还没挂上，此时点搜索什么也不做。
+         */
+        var logSearch: LogSearch? = null
+        var searchExtraBar: LinearLayout? = null
+        var searchCountTv: TextView? = null
+
+        fun refreshSearchCount() {
+            val s = logSearch ?: return
+            val tv = searchCountTv ?: return
+            tv.text = if (s.total() == 0) ""
+            else getString(R.string.log_search_counter, s.current(), s.total())
+        }
+
+        fun clearSearch() {
+            /*
+             * 顺序很重要：先清掉高亮（setKeyword("") 会把 tv.text 还原成
+             * **旧的** original），再 refresh 抓新正文。
+             *
+             * 如果不先 setKeyword，refresh 抓到的正是带高亮的 Spannable，
+             * 之后再搜就是在高亮文本上再叠一层。
+             */
+            logSearch?.setKeyword("")
+            logSearch?.refresh()
+            searchExtraBar?.visibility = View.GONE
+            searchText.text = getString(R.string.log_search_hint)
+            refreshSearchCount()
+        }
+
         val trailing = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             gravity = android.view.Gravity.END
             addView(levelChip)
             addView(dayChip)
             addView(sourceChip)
+            addView(searchChip)
         }
 
         showLogDialog(
@@ -1353,7 +1393,118 @@ fun MainActivity.showAppInfoDialog() {
                 // 记下来，切换来源时用
                 doScrollTo = scrollTo
             },
-            onContentTextView = { tv ->
+            onExtraBarReady = { extraBar ->
+                /*
+                 * 上一条 / 下一条（2026-12-02）。
+                 *
+                 * 和 MT 管理器一样：反复点不关窗，当前命中深色高亮，
+                 * 到末尾回环到第一条。
+                 *
+                 * 这条边栏默认 GONE —— 只有搜到东西才显示，
+                 * 不搜索时不该白白占掉一行高度。
+                 */
+                val dp = act.resources.displayMetrics.density
+                fun mkBtn(label: String, onClick: () -> Unit) =
+                    android.widget.Button(act, null, android.R.attr.borderlessButtonStyle).apply {
+                        text = label
+                        isAllCaps = false
+                        textSize = 13f
+                        setPadding((16 * dp).toInt(), paddingTop, (16 * dp).toInt(), paddingBottom)
+                        setOnClickListener { onClick() }
+                    }
+
+                searchCountTv = android.widget.TextView(act).apply {
+                    textSize = 12f
+                    setTextColor(ContextCompat.getColor(act, R.color.app_text_secondary))
+                }
+
+                extraBar.apply {
+                    addView(
+                        searchCountTv,
+                        LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                    )
+                    addView(mkBtn(getString(R.string.log_search_prev)) {
+                        logSearch?.prev()
+                        refreshSearchCount()
+                    })
+                    addView(mkBtn(getString(R.string.log_search_next)) {
+                        logSearch?.next()
+                        refreshSearchCount()
+                    })
+                }
+                searchExtraBar = extraBar
+            },
+            onTextViewReady = { tv, sv ->
+                val search = LogSearch(tv, sv)
+                logSearch = search
+                logSearch = search
+
+                /*
+                 * 输入框：用 AlertDialog + EditText 而不是在标题栏内联。
+                 *
+                 * 内联输入框会把标题栏挤成一个很窄的条，而且键盘弹出时
+                 * 弹窗会被顶上去，日志正文跟着跳 —— 很晃。
+                 */
+                fun askKeyword(current: String) {
+                    val ctx: android.content.Context = act
+                    val edit = android.widget.EditText(ctx).apply {
+                        setText(current)
+                        hint = getString(R.string.log_search_hint)
+                        setSingleLine()
+                        setSelection(text.length)
+                    }
+                    val pad = (16 * act.resources.displayMetrics.density).toInt()
+                    val wrap = android.widget.FrameLayout(ctx).apply {
+                        setPadding(pad, pad / 2, pad, 0)
+                        addView(edit)
+                    }
+                    val dlg = AlertDialog.Builder(act)
+                        .setTitle(getString(R.string.log_search))
+                        .setView(wrap)
+                        .setPositiveButton(getString(R.string.btn_search), null)
+                        .setNegativeButton(getString(R.string.btn_cancel), null)
+                        .setNeutralButton(getString(R.string.log_search_clear), null)
+                        .create()
+
+                    /*
+                     * 不用 setPositiveButton 的默认行为：默认点完就关窗，
+                     * 但用户很可能想「搜一个新的词」而不是清掉。
+                     * 这里手动接管，让按「搜索」后能立刻看到命中数。
+                     */
+                    dlg.setOnShowListener {
+                        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                            val kw = edit.text.toString()
+                            search.setKeyword(kw)
+                            searchText.text = if (kw.isBlank()) {
+                                getString(R.string.log_search_hint)
+                            } else {
+                                getString(R.string.log_search_result, search.total())
+                            }
+                            /*
+                             * 有命中才把「上一条 / 下一条」露出来。
+                             * 搜到 0 条时显示两个按不动的按钮只会让人困惑。
+                             */
+                            searchExtraBar?.visibility =
+                                if (search.total() > 0) View.VISIBLE else View.GONE
+                            if (search.total() > 0) {
+                                search.next()
+                            }
+                            refreshSearchCount()
+                            dlg.dismiss()
+                        }
+                        dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                            search.setKeyword("")
+                            searchText.text = getString(R.string.log_search_hint)
+                            searchExtraBar?.visibility = View.GONE
+                            edit.setText("")
+                            dlg.dismiss()
+                        }
+                    }
+                    dlg.show()
+                }
+
+                searchChip.setOnClickListener { askKeyword("") }
+
                 levelChip.setOnClickListener {
                     val all = arrayOf("ALL", "WARN", "ERROR")
                     val labels = all.map { levelLabel(it) }.toTypedArray()
@@ -1363,6 +1514,8 @@ fun MainActivity.showAppInfoDialog() {
                             prefs?.edit()?.putString("debug_log_level", curLevel)?.apply()
                             levelText.text = levelLabel(curLevel)
                             tv.text = bodyFor(curLevel, curDay, curSource)
+                            // 正文换了，旧的命中位置全部失效
+                            clearSearch()
                             d.dismiss()
                         }
                         .show()
@@ -1378,6 +1531,8 @@ fun MainActivity.showAppInfoDialog() {
                             curSource = which
                             sourceText.text = sourceLabel(curSource)
                             tv.text = bodyFor(curLevel, curDay, curSource)
+                            // 正文换了，旧的命中位置全部失效
+                            clearSearch()
                             /*
                              * 2026-12-01 用户澄清：切到「仅应用」「仅系统」
                              * **也要滚到底**，和「全部」一样。
@@ -1400,6 +1555,8 @@ fun MainActivity.showAppInfoDialog() {
                                 curDay = days[which]
                                 dayText.text = dayLabel(curDay!!)
                                 tv.text = bodyFor(curLevel, curDay, curSource)
+                                // 正文换了，旧的命中位置全部失效
+                                clearSearch()
                                 d.dismiss()
                             }
                             .show()
@@ -2729,19 +2886,71 @@ internal fun MainActivity.showSystemLogFilterDialog() {
         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
     ).apply { bottomMargin = dp(12) })
 
-    // 默认规则（只读，便于用户对照）
+    /*
+     * 默认名单：默认**只读**，点「修改默认规则」才展开编辑
+     * （2026-12-02 用户要求）。
+     *
+     * 为什么要多一道门：
+     * 这份名单是「实测挑出来的噪音比例最高的一批 tag」，
+     * 随手删掉一条可能就把真正的报错一起丢了，而用户往往
+     * 是在排查问题时才发现 —— 那时损失已经发生。
+     */
     root.addView(TextView(ctx).apply {
         text = getString(R.string.label_sys_log_filter_default)
         textSize = 13f
         setTextColor(ContextCompat.getColor(ctx, R.color.app_text_primary))
         setTypeface(typeface, android.graphics.Typeface.BOLD)
     })
-    root.addView(TextView(ctx).apply {
-        text = SystemLogCapture.defaultBlocklist().joinToString("  ")
+
+    val defaultView = TextView(ctx).apply {
+        text = SystemLogCapture.effectiveDefaultBlocklist(ctx).joinToString("  ")
         textSize = 11f
         setTextColor(ContextCompat.getColor(ctx, R.color.app_text_secondary))
-        setPadding(0, dp(2), 0, dp(12))
-    })
+        setPadding(0, dp(2), 0, dp(6))
+    }
+    root.addView(defaultView)
+
+    // 默认名单的编辑框：初始 GONE，点按钮才出现
+    val defaultInput = android.widget.EditText(ctx).apply {
+        inputType = android.text.InputType.TYPE_CLASS_TEXT or
+            android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        gravity = android.view.Gravity.TOP or android.view.Gravity.START
+        minLines = 4
+        maxLines = 8
+        hint = getString(R.string.hint_sys_log_filter_default)
+        setText(SystemLogCapture.effectiveDefaultBlocklist(ctx).joinToString("\n"))
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        visibility = android.view.View.GONE
+    }
+    root.addView(defaultInput, LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT, dp(120)
+    ))
+
+    val editDefaultBtn = Button(ctx, null, android.R.attr.borderlessButtonStyle).apply {
+        text = getString(R.string.btn_edit_default_blocklist)
+        isAllCaps = false
+        textSize = 13f
+        setTextColor(ContextCompat.getColor(ctx, R.color.c_link_lang))
+        setPadding(dp(4), dp(6), dp(4), dp(6))
+        gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
+    }
+    root.addView(editDefaultBtn)
+
+    // 「恢复内置默认」只在用户改过之后才有意义
+    val resetDefaultBtn = Button(ctx, null, android.R.attr.borderlessButtonStyle).apply {
+        text = getString(R.string.btn_reset_default_blocklist)
+        isAllCaps = false
+        textSize = 13f
+        setTextColor(ContextCompat.getColor(ctx, R.color.app_text_secondary))
+        setPadding(dp(4), dp(6), dp(4), dp(12))
+        gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
+        visibility = if (SystemLogCapture.hasCustomDefaultBlocklist(ctx)) {
+            android.view.View.VISIBLE
+        } else {
+            android.view.View.GONE
+        }
+    }
+    root.addView(resetDefaultBtn)
 
     // 追加规则
     root.addView(TextView(ctx).apply {
@@ -2766,18 +2975,113 @@ internal fun MainActivity.showSystemLogFilterDialog() {
         LinearLayout.LayoutParams.MATCH_PARENT, dp(120)
     ))
 
+    /*
+     * 内置规则有更新时，先问一句「要不要合并」。
+     *
+     * 只在「用户改过默认名单」且「我们升过版本」时出现一次 ——
+     * 没改过的人本来就用最新的内置名单，不需要任何提示。
+     */
+    if (SystemLogCapture.isDefaultBlocklistOutdated(ctx)) {
+        root.addView(TextView(ctx).apply {
+            text = getString(R.string.msg_blocklist_update_hint)
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(ctx, R.color.app_text_primary))
+            setPadding(0, dp(4), 0, dp(8))
+        })
+        root.addView(Button(ctx, null, android.R.attr.borderlessButtonStyle).apply {
+            text = getString(R.string.btn_merge_new_defaults)
+            isAllCaps = false
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(ctx, R.color.c_link_lang))
+            setPadding(dp(4), dp(6), dp(4), dp(12))
+            gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
+            setOnClickListener {
+                AlertDialog.Builder(ctx)
+                    .setTitle(getString(R.string.title_merge_defaults))
+                    .setMessage(getString(R.string.msg_merge_defaults))
+                    .setPositiveButton(getString(R.string.btn_merge)) { _, _ ->
+                        val n = SystemLogCapture.mergeNewDefaults(ctx)
+                        defaultView.text = SystemLogCapture
+                            .effectiveDefaultBlocklist(ctx).joinToString("  ")
+                        defaultInput.setText(
+                            SystemLogCapture.effectiveDefaultBlocklist(ctx).joinToString("\n")
+                        )
+                        resetDefaultBtn.visibility = android.view.View.VISIBLE
+                        SystemLogCapture.stop()
+                        SystemLogCapture.start(ctx)
+                        toast(getString(R.string.msg_blocklist_merged, n))
+                    }
+                    .setNegativeButton(getString(R.string.btn_cancel), null)
+                    .show()
+            }
+        })
+    }
+
     val scroll = android.widget.ScrollView(ctx).apply { addView(root) }
+
+    editDefaultBtn.setOnClickListener {
+        /*
+         * 第一次点「修改默认规则」时弹二次确认。
+         *
+         * 这是一次性的「你确定要动这个吗」—— 展开之后再点不重复问，
+         * 否则改一条规则要确认三遍就没法用了。
+         */
+        if (defaultInput.visibility != android.view.View.VISIBLE) {
+            AlertDialog.Builder(ctx)
+                .setTitle(getString(R.string.title_edit_default_blocklist))
+                .setMessage(getString(R.string.msg_edit_default_blocklist))
+                .setPositiveButton(getString(R.string.btn_confirm)) { _, _ ->
+                    defaultInput.visibility = android.view.View.VISIBLE
+                    defaultView.visibility = android.view.View.GONE
+                    editDefaultBtn.text = getString(R.string.btn_hide_default_blocklist)
+                }
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .show()
+        } else {
+            defaultInput.visibility = android.view.View.GONE
+            defaultView.visibility = android.view.View.VISIBLE
+            editDefaultBtn.text = getString(R.string.btn_edit_default_blocklist)
+        }
+    }
+
+    resetDefaultBtn.setOnClickListener {
+        AlertDialog.Builder(ctx)
+            .setTitle(getString(R.string.title_reset_default_blocklist))
+            .setMessage(getString(R.string.msg_reset_default_blocklist))
+            .setPositiveButton(getString(R.string.btn_confirm)) { _, _ ->
+                SystemLogCapture.resetDefaultBlocklist(ctx)
+                defaultView.text = SystemLogCapture.defaultBlocklist().joinToString("  ")
+                defaultInput.setText(SystemLogCapture.defaultBlocklist().joinToString("\n"))
+                resetDefaultBtn.visibility = android.view.View.GONE
+                SystemLogCapture.stop()
+                SystemLogCapture.start(ctx)
+                toast(getString(R.string.msg_sys_log_filter_saved))
+            }
+            .setNegativeButton(getString(R.string.btn_cancel), null)
+            .show()
+    }
 
     AlertDialog.Builder(this)
         .setTitle(getString(R.string.title_sys_log_filter))
         .setView(scroll)
         .setPositiveButton(getString(R.string.btn_confirm)) { _, _ ->
+            /* 默认名单：只有展开编辑过才写回，否则保持用户原有设置 */
+            if (defaultInput.visibility == android.view.View.VISIBLE) {
+                val defaults = defaultInput.text.toString()
+                    .lineSequence()
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .toList()
+                SystemLogCapture.setCustomDefaultBlocklist(ctx, defaults)
+            }
+
             val lines = input.text.toString()
                 .lineSequence()
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
                 .toList()
             SystemLogCapture.setExtraBlocklist(ctx, lines)
+
             // 采集线程会话开始时缓存过滤规则，重启让它读到新值
             SystemLogCapture.stop()
             SystemLogCapture.start(ctx)
@@ -2786,4 +3090,3 @@ internal fun MainActivity.showSystemLogFilterDialog() {
         .setNegativeButton(getString(R.string.btn_cancel), null)
         .show()
 }
-

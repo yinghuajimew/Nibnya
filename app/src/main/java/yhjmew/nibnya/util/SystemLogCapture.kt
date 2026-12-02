@@ -165,6 +165,113 @@ object SystemLogCapture {
      */
     fun defaultBlocklist(): List<String> = DEFAULT_TAG_BLOCKLIST
 
+    // ============================================
+    // 用户改过的默认名单（2026-12-02）
+    // ============================================
+
+    /**
+     * 默认名单的**版本号**。
+     *
+     * 每次我们增删 [DEFAULT_TAG_BLOCKLIST] 里的条目，就把它 +1。
+     * 用户改过默认名单之后，如果这个号变了，说明内置规则更新了 ——
+     * 要问用户「要不要合并」。
+     *
+     * 为什么要版本号而不是比对内容：
+     * 用户可能只是删了一条、又加回来，内容看起来一样，
+     * 但他确实动过手 —— 这时不该再弹合并提示。
+     * 版本号只在我们改代码时才变，语义精确。
+     */
+    const val DEFAULT_BLOCKLIST_VERSION = 1
+
+    const val KEY_BLOCKLIST_CUSTOM = "log_sys_tag_blocklist_custom"
+    const val KEY_BLOCKLIST_BASE_VERSION = "log_sys_tag_blocklist_ver"
+
+    /**
+     * 当前生效的默认名单。
+     *
+     * 用户没改过 → 用代码里的 [DEFAULT_TAG_BLOCKLIST]。
+     * 改过 → 用用户那份，**但仍然以代码这份为「新版本」的来源**。
+     */
+    fun effectiveDefaultBlocklist(context: Context): List<String> {
+        val custom = context.getSharedPreferences("nbt_config", Context.MODE_PRIVATE)
+            .getString(KEY_BLOCKLIST_CUSTOM, null)
+        if (custom == null) return DEFAULT_TAG_BLOCKLIST
+        return custom.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+    }
+
+    /** 用户是否改过默认名单。 */
+    fun hasCustomDefaultBlocklist(context: Context): Boolean =
+        context.getSharedPreferences("nbt_config", Context.MODE_PRIVATE)
+            .contains(KEY_BLOCKLIST_CUSTOM)
+
+    /**
+     * 保存用户改过的默认名单。
+     *
+     * 同时记下**当时**的版本号：这样以后我们升级规则时，
+     * 能判断「用户是基于哪一版改的」。
+     */
+    fun setCustomDefaultBlocklist(context: Context, lines: List<String>) {
+        try {
+            context.getSharedPreferences("nbt_config", Context.MODE_PRIVATE)
+                .edit()
+                .putString(
+                    KEY_BLOCKLIST_CUSTOM,
+                    lines.map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n"),
+                )
+                .putInt(KEY_BLOCKLIST_BASE_VERSION, DEFAULT_BLOCKLIST_VERSION)
+                .apply()
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** 恢复成代码内置的默认名单。 */
+    fun resetDefaultBlocklist(context: Context) {
+        try {
+            context.getSharedPreferences("nbt_config", Context.MODE_PRIVATE)
+                .edit()
+                .remove(KEY_BLOCKLIST_CUSTOM)
+                .remove(KEY_BLOCKLIST_BASE_VERSION)
+                .apply()
+        } catch (_: Throwable) {
+        }
+    }
+
+    /**
+     * 用户改过的默认名单所基于的版本，是否落后于当前代码版本。
+     *
+     * @return 需要提示「内置规则已更新」时返回 true
+     */
+    fun isDefaultBlocklistOutdated(context: Context): Boolean {
+        if (!hasCustomDefaultBlocklist(context)) return false
+        val base = context.getSharedPreferences("nbt_config", Context.MODE_PRIVATE)
+            .getInt(KEY_BLOCKLIST_BASE_VERSION, 0)
+        return base < DEFAULT_BLOCKLIST_VERSION
+    }
+
+    /**
+     * 把升级后新增的默认规则**并进**用户那份，保留用户删掉/加上的条目。
+     *
+     * 规则：用户那份原样保留（顺序也不动），只在末尾补上
+     * 「新默认名单里有、用户那份里没有」的条目。
+     *
+     * 为什么不是反过来（以代码为准再删用户的）：
+     * 用户删掉某条多半是因为那条对他有用 —— 那正是他要排查的日志。
+     * 合并时永远偏向「多留」，宁可吵一点也不能丢证据。
+     */
+    fun mergeNewDefaults(context: Context): Int {
+        val mine = effectiveDefaultBlocklist(context).toMutableList()
+        val lower = mine.map { it.lowercase() }.toSet()
+        var added = 0
+        DEFAULT_TAG_BLOCKLIST.forEach { d ->
+            if (d.lowercase() !in lower) {
+                mine.add(d)
+                added++
+            }
+        }
+        setCustomDefaultBlocklist(context, mine)
+        return added
+    }
+
     /**
      * 追加的过滤规则（用户在设置里写的）。
      *
@@ -210,8 +317,8 @@ object SystemLogCapture {
      * 而用户写的 `Foo` 也希望命中 `FooBar`。宁可比用户预期的多丢一点 ——
      * 反正设置里能关、能加。
      */
-    private fun isBlockedTag(tag: String, extra: List<String>): Boolean {
-        DEFAULT_TAG_BLOCKLIST.forEach { if (tag.contains(it, ignoreCase = true)) return true }
+    private fun isBlockedTag(tag: String, extra: List<String>, defaults: List<String>): Boolean {
+        defaults.forEach { if (tag.contains(it, ignoreCase = true)) return true }
         extra.forEach { if (tag.contains(it, ignoreCase = true)) return true }
         return false
     }
@@ -300,6 +407,8 @@ object SystemLogCapture {
          * 所以这里缓存整个会话是安全的。
          */
         val extra = ctx?.let { extraBlocklist(it) } ?: emptyList()
+        // 默认名单也可能是用户改过的，同样只读一次
+        val defaults = ctx?.let { effectiveDefaultBlocklist(it) } ?: DEFAULT_TAG_BLOCKLIST
         val repeatLimit = try {
             ctx?.getSharedPreferences("nbt_config", android.content.Context.MODE_PRIVATE)
                 ?.getInt(KEY_REPEAT_LIMIT, REPEAT_LIMIT_DEFAULT) ?: REPEAT_LIMIT_DEFAULT
@@ -324,7 +433,8 @@ object SystemLogCapture {
              */
             val tag = if (rawTag.contains(".") && isGcLine(body)) "GC" else rawTag
 
-            val drop = isBlockedTag(tag, extra) || isRepeatSuppressed(tag, body, repeatLimit)
+            val drop = isBlockedTag(tag, extra, defaults) ||
+                isRepeatSuppressed(tag, body, repeatLimit)
             if (!drop) {
                 AppLogger.systemLine(
                     level = pendingLevel ?: "INFO",

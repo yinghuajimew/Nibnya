@@ -1131,4 +1131,26 @@ ID：%3$s
     <string name="title_restart_needed">需要重启</string>
     <string name="msg_restart_needed">按钮样式的改动要重启应用后才生效。\n\n现在重启吗？</string>
     <string name="btn_restart_now">立即重启</string>
+    <string name="log_search_hint">搜索日志</string>
+    <string name="log_search">搜索</string>
+    <string name="btn_search">搜索</string>
+    <string name="log_search_clear">清除</string>
+    <string name="log_search_result">找到 %1$d 处</string>
+    <string name="log_search_counter">%1$d / %2$d</string>
+    <string name="log_search_prev">上一条</string>
+    <string name="log_search_next">下一条</string>
+    <string name="btn_edit_default_blocklist">修改默认规则</string>
+    <string name="btn_hide_default_blocklist">收起默认规则</string>
+    <string name="btn_reset_default_blocklist">恢复内置默认</string>
+    <string name="hint_sys_log_filter_default">一行一条</string>
+    <string name="title_edit_default_blocklist">修改默认规则</string>
+    <string name="msg_edit_default_blocklist">这些规则是实测挑出来的噪音比例最高的 tag。\n\n删掉一条，对应的日志就会重新出现（多半是刷屏的）。如果你正在排查某个 tag 的问题、想看到它，可以在这里删。\n\n确定要修改吗？</string>
+    <string name="title_reset_default_blocklist">恢复内置默认</string>
+    <string name="msg_reset_default_blocklist">会丢弃你对默认规则的所有修改，恢复成当前版本内置的那份。追加规则不受影响。</string>
+    <string name="msg_blocklist_update_hint">内置过滤规则有更新。可以把新增的条目合并进你改过的那份（你自己的删改都会保留）。</string>
+    <string name="btn_merge_new_defaults">合并新增规则</string>
+    <string name="title_merge_defaults">合并新增规则</string>
+    <string name="msg_merge_defaults">只会往你的名单里补上新增的条目，不会删除或覆盖你已有的任何一条。</string>
+    <string name="btn_merge">合并</string>
+    <string name="msg_blocklist_merged">已合并 %1$d 条新增规则</string>
 </resources>

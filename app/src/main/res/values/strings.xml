@@ -1128,4 +1128,26 @@ To keep a default-filtered tag, remove that rule and re-add the rest.</string>
     <string name="title_restart_needed">Restart required</string>
     <string name="msg_restart_needed">Button style changes take effect after restarting the app.\n\nRestart now?</string>
     <string name="btn_restart_now">Restart now</string>
+    <string name="log_search_hint">Search logs</string>
+    <string name="log_search">Search</string>
+    <string name="btn_search">Search</string>
+    <string name="log_search_clear">Clear</string>
+    <string name="log_search_result">%1$d found</string>
+    <string name="log_search_counter">%1$d / %2$d</string>
+    <string name="log_search_prev">Previous</string>
+    <string name="log_search_next">Next</string>
+    <string name="btn_edit_default_blocklist">Edit default rules</string>
+    <string name="btn_hide_default_blocklist">Collapse default rules</string>
+    <string name="btn_reset_default_blocklist">Restore built-in defaults</string>
+    <string name="hint_sys_log_filter_default">One per line</string>
+    <string name="title_edit_default_blocklist">Edit default rules</string>
+    <string name="msg_edit_default_blocklist">These are the noisiest tags picked from real measurements.\n\nDelete one and its logs come back (usually spammy). If you are debugging a specific tag, remove it here.\n\nEdit anyway?</string>
+    <string name="title_reset_default_blocklist">Restore built-in defaults</string>
+    <string name="msg_reset_default_blocklist">This discards all your edits to the default list and restores the current built-in one. Extra rules are not affected.</string>
+    <string name="msg_blocklist_update_hint">The built-in filter rules have been updated. New entries can be merged into your edited list (your own changes are kept).</string>
+    <string name="btn_merge_new_defaults">Merge new rules</string>
+    <string name="title_merge_defaults">Merge new rules</string>
+    <string name="msg_merge_defaults">Only appends new entries. Nothing you already have is removed or overwritten.</string>
+    <string name="btn_merge">Merge</string>
+    <string name="msg_blocklist_merged">Merged %1$d new rules</string>
 </resources>

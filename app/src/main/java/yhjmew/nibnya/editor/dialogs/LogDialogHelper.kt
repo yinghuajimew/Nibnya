@@ -71,6 +71,20 @@ fun MainActivity.showLogDialog(
     scrollToBottom: Boolean = true,
     /** 拿到一个「滚到顶/底」的控制器，用于切换来源后重新定位。 */
     onScrollControllerReady: ((scrollTo: (Boolean) -> Unit) -> Unit)? = null,
+    /**
+     * 拿到正文 TextView 与它所在的 ScrollView，供调用方做「搜索定位」。
+     *
+     * 传出去而不是在内部实现搜索：搜索的 UI（输入框、上一条/下一条按钮）
+     * 属于调用方那一屏，塞进这个通用弹窗会让它变成日志专用组件。
+     */
+    onTextViewReady: ((TextView, android.widget.ScrollView) -> Unit)? = null,
+    /**
+     * 拿到一条**空的可显隐按钮栏**（默认 GONE），供调用方塞自己的按钮。
+     *
+     * 底栏 [addButton] 的按钮点了会关窗，而搜索的「上一条 / 下一条」
+     * 需要反复点、不关窗，所以要另起一行。
+     */
+    onExtraBarReady: ((LinearLayout) -> Unit)? = null,
 ) {
     val body = detail.ifBlank { getString(R.string.label_sub_unknown) }
 
@@ -103,6 +117,18 @@ fun MainActivity.showLogDialog(
         gravity = Gravity.END
         setPadding(16, 0, 16, 12)
     }
+    /*
+     * 附加按钮栏（2026-12-02）：给搜索的「上一条 / 下一条」用。
+     *
+     * 默认 GONE —— 没有搜索时它不该占任何空间。
+     */
+    val extraBar = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.END
+        setPadding(16, 0, 16, 0)
+        visibility = View.GONE
+    }
+
     fun addButton(label: String, onClick: () -> Unit) {
         Button(this, null, android.R.attr.borderlessButtonStyle).apply {
             text = label
@@ -169,6 +195,9 @@ fun MainActivity.showLogDialog(
         addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
+        addView(extraBar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         addView(bar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
@@ -218,6 +247,9 @@ fun MainActivity.showLogDialog(
         if (shouldBottom) scrollToBottomNow(scroll)
         else scroll.smoothScrollTo(0, 0)
     }
+
+    onTextViewReady?.invoke(tv, scroll)
+    onExtraBarReady?.invoke(extraBar)
 
     dialog.show()
 }
