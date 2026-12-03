@@ -1647,21 +1647,37 @@ class MainActivity : ComponentActivity() {
                     slot.isVisible = multiMode
 
                     if (multiMode) {
+                        /*
+                         * ⚠️ 必须用 OnCheckedChangeListener，不能用 OnClickListener
+                         * （2026-12-03 修）。
+                         *
+                         * 原来的写法是两条独立的路：
+                         *   · 点 CheckBox 本身 → OnClickListener → 改 picked
+                         *   · 点整行         → 只改 cb.isChecked，**picked 不变**
+                         *
+                         * 于是点整行时框被勾上了，但 picked 里没有它 ——
+                         * 「完成 (1)」永远不变，提交时也只保存了那一个。
+                         * 提交后 activePackages 只剩一个，多开标签就退回
+                         * 「标准 / 旧版」，看起来像多开没生效。
+                         *
+                         * 现在统一成一条：谁改 isChecked，谁就触发同一个回调。
+                         */
                         cb.setOnCheckedChangeListener(null)
                         cb.isChecked = picked.contains(c.packageName)
-                        cb.setOnClickListener {
-                            if (cb.isChecked) picked.add(c.packageName)
+                        cb.setOnCheckedChangeListener { _, checked ->
+                            if (checked) picked.add(c.packageName)
                             else picked.remove(c.packageName)
                             updateConfirmLabel()
                         }
                         /*
-                         * 点整行也切换勾选 —— 40dp 的框在手机上手感一般，
-                         * 让整行可点更省事。单选模式下这一行仍是「进入」。
+                         * 点整行 = 切换勾选。40dp 的框在手机上手感一般，
+                         * 整行可点更省事。单选模式下这一行仍是「进入」。
                          */
                         view.setOnClickListener {
                             cb.isChecked = !cb.isChecked
                         }
                     } else {
+                        cb.setOnCheckedChangeListener(null)
                         view.setOnClickListener(null)
                     }
 
