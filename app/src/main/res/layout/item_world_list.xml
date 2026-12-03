@@ -70,7 +70,24 @@
             android:maxLines="1"
             android:ellipsize="middle" />
 
-        <!-- ③ 最后游玩时间：单独一行，绝不被上面两行挤掉 -->
+        <!--
+          ③ 所属安装（多开时才显示，2026-12-03）。
+          单安装模式下整行 GONE，不占高度。
+          显示的是**完整包名**：上面「· Minecraft (pe)」已经给了简称，
+          这里给全的，方便用户对照开发者/文件管理器里的路径。
+        -->
+        <TextView
+            android:id="@+id/tv_world_pkg"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="10sp"
+            android:textColor="@color/app_text_tertiary"
+            android:layout_marginTop="1dp"
+            android:maxLines="1"
+            android:ellipsize="middle"
+            android:visibility="gone" />
+
+        <!-- ④ 最后游玩时间：单独一行，绝不被上面几行挤掉 -->
         <TextView
             android:id="@+id/tv_world_time"
             android:layout_width="match_parent"

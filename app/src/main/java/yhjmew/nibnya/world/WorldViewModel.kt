@@ -581,17 +581,31 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
      * @param includeInternal 是否包含 /data/user/0/<pkg> 下的内部存储（仅 root）
      */
     /**
-     * 取应用的显示名（用于多开时的来源标签）。
+     * 多开时用的来源标签：`显示名 (包名尾段)`。
      *
-     * 拿不到就退回包名 —— 列表里出现一串 `com.mojang.minecraftpe`
-     * 虽然丑，但至少能区分；显示成空或「未知」反而更糟。
+     * ## 为什么必须带包名尾段
+     * 国际版和网易版的显示名**都叫**「Minecraft」；两个共存版更是
+     * 一模一样。只显示名字，用户面对两行「Minecraft」无从选择。
+     *
+     * 包名才是唯一标识：`com.mojang.minecraftpe` / `com.mojang.minecraftpo`
+     * 最后一段 `pe` / `po` 就足以区分，而且极短，不挤占布局。
+     *
+     * ## 取尾段的规则
+     * 按 `.` 切，取最后一段；单段包名（极少见）就原样用。
+     * 截到 6 个字符 —— 再长就没有「短」的意义了。
+     *
+     * 显示名拿不到时只返回尾段，绝不留空：
+     * 标签空着等于把两条存档混成一模一样的两行。
      */
-    private fun appLabelOf(context: Context, pkg: String): String = try {
-        val pm = context.packageManager
-        val info = pm.getApplicationInfo(pkg, 0)
-        pm.getApplicationLabel(info).toString()
-    } catch (_: Exception) {
-        pkg
+    private fun shortPkgLabel(context: Context, pkg: String): String {
+        val tail = pkg.substringAfterLast('.').take(6).ifBlank { pkg.take(6) }
+        val name = try {
+            val pm = context.packageManager
+            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+        } catch (_: Exception) {
+            ""
+        }
+        return if (name.isBlank()) tail else "$name ($tail)"
     }
 
     fun scanAllWorlds(context: Context, includeInternal: Boolean) {
@@ -624,9 +638,22 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                 val activePkgs = PackagePrefs.activePackages(context).ifEmpty { listOf(pkg) }
                 val multi = activePkgs.size > 1
                 activePkgs.forEachIndexed { index, p ->
+                    /*
+                     * 多开时的标签必须带**包名**（2026-12-03）。
+                     *
+                     * 只写应用显示名不够用：国际版和网易版的显示名都叫
+                     * 「Minecraft」，两个共存版更是完全一样。用户看到两行
+                     * 「Minecraft」，根本不知道该点哪个。
+                     *
+                     * 包名是唯一不会重复的标识：
+                     *   com.mojang.minecraftpe / com.mojang.minecraftpo
+                     * 后缀 pe/po 正好能一眼分开。
+                     *
+                     * 用 shortPkgLabel() 而不是完整包名 ——
+                     * 完整包名太长会把「· 内部存储」挤到第二行。
+                     */
                     val label = if (multi) {
-                        // 多开时不能只写「标准路径」—— 那样每条都长得一样
-                        appLabelOf(context, p)
+                        shortPkgLabel(context, p)
                     } else {
                         getString(R.string.path_standard_short)
                     }
@@ -640,9 +667,9 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                         roots.add(
                             Triple(
                                 PackageResolver.internalBase(p),
-                                // 多开时标签形如「Minecraft · 内部」，
+                                // 多开时标签形如「Minecraft (pe) · 内部」，
                                 // 单安装时仍是原有的「内部」
-                                if (multi) appLabelOf(context, p) + getString(R.string.path_internal_suffix)
+                                if (multi) shortPkgLabel(context, p) + getString(R.string.path_internal_suffix)
                                 else getString(R.string.path_internal_short),
                                 p,
                             )

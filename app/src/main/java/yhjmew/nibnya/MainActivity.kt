@@ -1932,6 +1932,7 @@ class MainActivity : ComponentActivity() {
                 val tvTitle = v.findViewById<android.widget.TextView?>(R.id.tv_world_title)
                 val tvFolder = v.findViewById<android.widget.TextView?>(R.id.tv_world_folder)
                 val tvTime = v.findViewById<android.widget.TextView?>(R.id.tv_world_time)
+                val tvPkg = v.findViewById<android.widget.TextView?>(R.id.tv_world_pkg)
 
                 // 三行分开显示，各占一行、互不挤压：
                 //   ① 世界名（长了换行，最多 3 行）
@@ -1945,6 +1946,23 @@ class MainActivity : ComponentActivity() {
                     android.view.View.GONE else android.view.View.VISIBLE
                 tvTime?.text = if (w.lastModified > 0) fullTimeOf(w.lastModified)
                                else getString(R.string.time_unknown)
+
+                /*
+                 * 所属安装（2026-12-03）。
+                 *
+                 * 只在多开时显示：单安装时这一行是纯噪音，
+                 * 而且会白占一行高度。
+                 *
+                 * 上面标题已经带了「· Minecraft (pe)」这种简称，
+                 * 这里补完整包名 —— 两个共存版简称可能一样时（比如都叫
+                 * Minecraft 且包名尾段也撞），完整包名是最后的判据。
+                 */
+                val owner = w.ownerPackage
+                tvPkg?.apply {
+                    visibility = if (owner.isBlank()) android.view.View.GONE
+                                 else android.view.View.VISIBLE
+                    text = owner
+                }
 
                 // 缩略图：后台解码 + 内存缓存
                 val path = w.iconPath
