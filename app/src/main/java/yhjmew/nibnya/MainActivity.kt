@@ -1386,18 +1386,21 @@ class MainActivity : ComponentActivity() {
     /**
      * 「按应用选择」：列出本机上确实带存档目录的应用，让用户点选。
      *
-     * 交互规则（按用户确认的方案）：
-     *   · 有默认包名 → 直接用，不再弹列表
-     *   · 只有一个候选 → 直接用，也不弹
-     *   · 多个且无默认 → 弹列表
+     * ## 2026-12-03 修：**永远弹列表**
+     *
+     * 以前这里有两条「聪明」的捷径：
+     *   · 有默认包名 → 直接应用，不弹列表
+     *   · 只有一个候选 → 直接应用，不弹列表
+     *
+     * 两条都是错的。用户点了「按应用选择」，期望的是**看到选择**；
+     * 结果直接被切到某个安装，看起来就像「按钮点了没反应」——
+     * 而且因为已经设过默认，他再也没有机会改。
+     * 实际反馈：「点击按应用选择，没有办法再去调整了，而不是展示应用列表」。
+     *
+     * 现在一律扫描并弹列表，当前默认在列表里打「默认」标签，
+     * 用户随时可以改。少一次自动跳转，换掉「永远改不回来」这个死结。
      */
     private fun showAppPicker(rootAvailable: Boolean) {
-        val savedDefault = PackagePrefs.defaultPackage(this)
-        if (savedDefault != null) {
-            applyPackage(savedDefault, rootAvailable, announce = true)
-            return
-        }
-
         toast(getString(R.string.pkg_scanning))
         Thread {
             // 有提权就精确验证；没有就退回「疑似游戏应用」列表。
@@ -1411,18 +1414,18 @@ class MainActivity : ComponentActivity() {
             )
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                when {
-                    list.isEmpty() -> showAppPickerEmpty()
-                    // 只有一个「已确认」的候选时才自动进入。
-                    // 若那唯一一个是「未验证」的，说明列表可能不完整
-                    // （无 root 时只能按「疑似游戏」粗筛），
-                    // 自动跳过去会让用户以为已经找到了，实际可能是错的。
-                    list.size == 1 &&
-                        list[0].worldState == PackageResolver.WorldState.VERIFIED -> {
-                        applyPackage(list[0].packageName, rootAvailable, announce = true)
-                    }
-                    else -> showAppListDialog(list, rootAvailable)
-                }
+                /*
+                 * 一律弹列表（2026-12-03）。
+                 *
+                 * 原来的「只有一个候选就直接进」看着贴心，实际和
+                 * 「有默认就直接进」是同一个毛病：用户点了「按应用选择」，
+                 * 结果什么都没看到就被切走了，还以为按钮坏了。
+                 *
+                 * 扫描本身已经弹过 toast，用户知道在等什么；
+                 * 多一步点选换来「看得见、改得动」，值得。
+                 */
+                if (list.isEmpty()) showAppPickerEmpty()
+                else showAppListDialog(list, rootAvailable)
             }
         }.start()
     }
@@ -3276,6 +3279,34 @@ class MainActivity : ComponentActivity() {
     private fun ensureDbLoaded(task: Runnable) {
         if (worldVM.currentWorkingDbPath != null && File(worldVM.currentWorkingDbPath!!).exists()) {
             task.run()
+            return
+        }
+
+        /*
+         * 主页已经选好存档时，**不要再弹选择器**（2026-12-03 修）。
+         *
+         * 用户反馈：主页明明选了存档，从侧边栏点「联机玩家 / 地图数据」，
+         * 还是会跳出一个存档选择框 —— 等于每次都要重选一遍，
+         * 而且他刚在主页做的选择被无视了。
+         *
+         * 这里只判断「主页有没有选档」，不判断「玩家数据开没开」：
+         * 后者是 currentWorkingDbPath，它为空才走到这儿；
+         * 前者由输入框里的存档名体现。
+         */
+        val pickedFolder = etWorldName?.text?.toString().orEmpty()
+        val noPick = pickedFolder.isEmpty() || pickedFolder == getString(R.string.hint_select_world)
+        if (!noPick) {
+            /*
+             * 已选档 → 直接开库，不再问。
+             *
+             * ⚠️ 路径必须用**这条存档自己的根目录**。
+             * 多开 / 「显示所有」模式下列表混着几个安装的存档，
+             * 若按当前路径拼，会打开另一个安装里同名的那份。
+             * onShortClick 在选中时已经调过 setCurrentWorldBase，
+             * 这里直接沿用即可。
+             */
+            val f = pickedFolder
+            worldVM.openPlayerData(this, f, task)
             return
         }
 
