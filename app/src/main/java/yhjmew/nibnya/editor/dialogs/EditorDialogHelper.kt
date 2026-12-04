@@ -33,6 +33,7 @@ import yhjmew.nibnya.nbt.NbtTranslator.getString
 import yhjmew.nibnya.util.AppLogger
 import yhjmew.nibnya.util.SystemLogCapture
 import yhjmew.nibnya.ui.ButtonStyles
+import yhjmew.nibnya.world.SessionPrefs
 import yhjmew.nibnya.util.BackupSettings
 import yhjmew.nibnya.util.DraftAutoSaver
 import yhjmew.nibnya.util.DraftStore
@@ -837,6 +838,91 @@ fun MainActivity.showAppInfoDialog() {
         // 提示位置 / 停留时间同理：只是控件的 LayoutParams 与延迟，
         // 不需要重建 session。之前漏了这一句，改完必须退出 App 才生效。
         mapPage?.applyStatusSettings()
+    }
+
+    // ---- 会话保留（2026-12-03）----
+    run {
+        val cb = dialogView.findViewById<android.widget.CheckBox?>(R.id.cb_keep_session)
+        cb?.isChecked = SessionPrefs.keepSession(this)
+        cb?.setOnCheckedChangeListener { _, checked ->
+            SessionPrefs.setKeepSession(this, checked)
+            /*
+             * 关掉时顺手清一次已保留的副本。
+             *
+             * 不这么做的话，用户关掉开关后那些副本还会躺在 Works 里，
+             * 一直到下次启动才被清理 —— 而「关掉」的直觉含义是
+             * 「不要再占我的空间了」。
+             */
+            if (!checked) {
+                worldVM.cleanUpOldSessions(this)
+                toast(getString(R.string.toast_session_cleared))
+            }
+        }
+    }
+
+    // ---- 直接编辑（A1，2026-12-04）----
+    run {
+        val cb = dialogView.findViewById<android.widget.CheckBox?>(R.id.cb_direct_edit)
+        cb?.isChecked = SessionPrefs.directEdit(this)
+
+        /*
+         * ⚠️ 不能直接 setOnCheckedChangeListener 保存。
+         *
+         * 这个开关会让编辑器**直接写游戏目录里的 db**，没有任何副本缓冲。
+         * 用户必须读到完整风险说明才能开启 —— 所以点「开」时先弹窗，
+         * 确认之后才把 isChecked 真正设成 true。
+         *
+         * 用 OnClickListener 而不是 OnCheckedChangeListener：
+         * 后者在代码里改 isChecked 时也会触发，会跟弹窗互相打架。
+         */
+        cb?.setOnClickListener { view ->
+            val checkBox = view as android.widget.CheckBox
+            if (!checkBox.isChecked) {
+                // 关闭：不需要确认
+                SessionPrefs.setDirectEdit(this, false)
+                return@setOnClickListener
+            }
+
+            // 打开：先把框还原，等确认后再勾
+            checkBox.isChecked = false
+
+            val canPrivileged = worldVM.canReadRestrictedDirs()
+
+            AlertDialog.Builder(this)
+                .setTitle(getString(R.string.title_direct_edit_warning))
+                .setMessage(
+                    buildString {
+                        append(getString(R.string.msg_direct_edit_warning))
+                        append("\n\n")
+                        if (canPrivileged) {
+                            append(getString(R.string.msg_direct_edit_priv_ok))
+                        } else {
+                            /*
+                             * 没有 Shizuku/root 时这个开关根本不可用 ——
+                             * Android 11+ 下普通应用写不进 Android/data。
+                             * 与其让用户打开后保存失败，不如现在就说清楚。
+                             */
+                            append(getString(R.string.msg_direct_edit_no_priv))
+                        }
+                    }
+                )
+                .setPositiveButton(getString(R.string.btn_enable_direct_edit)) { _, _ ->
+                    if (!canPrivileged) {
+                        toast(getString(R.string.toast_direct_edit_needs_priv))
+                        return@setPositiveButton
+                    }
+                    SessionPrefs.setDirectEdit(this, true)
+                    checkBox.isChecked = true
+                    toast(getString(R.string.toast_direct_edit_on))
+                }
+                .setNegativeButton(getString(R.string.btn_cancel)) { _, _ ->
+                    checkBox.isChecked = false
+                }
+                .setOnCancelListener {
+                    checkBox.isChecked = false
+                }
+                .show()
+        }
     }
 
     // ---- 按钮样式（2026-12-01）----

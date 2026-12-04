@@ -1160,4 +1160,34 @@ ID：%3$s
     <string name="pkg_multi_on">已进入多选：勾选要一起显示的安装</string>
     <string name="pkg_multi_off">已退出多选</string>
     <string name="pkg_multi_saved">已选 %1$d 个安装</string>
+    <string name="title_world_changed">这个存档在游戏里被改过</string>
+    <string name="msg_world_changed">你打开编辑器之后，这个存档在 Minecraft 里又被玩过/改过。\n\n现在写回会用编辑器里的版本覆盖掉那些进度，而且无法撤销。\n\n建议先取消，重新加载这个存档再改。</string>
+    <string name="btn_save_anyway">仍然写回</string>
+    <string name="toast_save_cancelled">已取消保存</string>
+    <string name="debug_keep_session">保留工作副本</string>
+    <string name="debug_keep_session_desc">打开后，编辑中的存档副本会跨会话保留，下次打开同一存档可直接接着改，省去几十 MB 的复制。默认关闭。</string>
+    <string name="direct_edit_label">直接编辑存档（实验）</string>
+    <string name="direct_edit_desc">不复制工作副本，改动直接写进游戏目录。省掉两次整库拷贝，但存档没有任何缓冲。需要 Shizuku 或 root。</string>
+    <string name="title_direct_edit_warning">直接编辑的风险</string>
+    <string name="msg_direct_edit_warning">平时编辑器会先把整个存档的 db 复制一份到自己的目录，改的都是副本 ——
+所以改坏了、崩了，游戏里的存档一点没动。
+
+打开这个功能后，编辑器直接读写游戏目录里的 db：
+· 每一次写入都直接落到存档上
+· 中途崩溃 / 断电 / 被系统杀掉 → 存档可能半写，游戏可能打不开
+· 没有副本可以回退，只剩备份
+
+使用前请确认游戏已完全退出，否则会和游戏抢同一个数据库。
+
+换来的是省掉打开和保存各一次整库拷贝，几百 MB 的存档能快几十秒。</string>
+    <string name="msg_direct_edit_priv_ok">检测到你有 Shizuku 或 root，这个功能可以正常使用。
+建议先手动备份一次这个存档。</string>
+    <string name="msg_direct_edit_no_priv">但没有检测到 Shizuku 或 root。
+Android 11 以上，普通应用无法写入 Android/data 下的游戏目录，这个功能会退回到普通复制模式 —— 也就是说开了也不会生效。</string>
+    <string name="btn_enable_direct_edit">我已了解，启用</string>
+    <string name="toast_direct_edit_on">直接编辑已启用</string>
+    <string name="toast_direct_edit_needs_priv">需要 Shizuku 或 root 才能使用</string>
+    <string name="toast_direct_edit_loaded">已直接打开存档（无副本）</string>
+    <string name="toast_direct_edit_saved">已直接写入存档</string>
+    <string name="toast_session_cleared">已清理保留的工作副本</string>
 </resources>

@@ -690,7 +690,7 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                                 iconPath = worldIconPath(File(fullPath)),
                                 basePath = if (root.endsWith("/")) root else "$root/",
                                 rootLabel = label,
-                                ownerPackage = ownerPkg,
+                                ownerPackage = ownerPkg.orEmpty(),
                             )
                         )
                     }
@@ -1568,6 +1568,109 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         }
     }
 
+    /**
+     * 保存前的「存档被外部改过吗」检查（2026-12-03）。
+     *
+     * ## 为什么要在写回前再查一次
+     * 打开存档时查过，但用户完全可能：
+     *   打开编辑器 → 切到游戏玩了一会儿 → 切回来点保存
+     * 此时手里的副本已经落后，直接写回会**覆盖掉游戏里的进度**。
+     * 那一步不可逆 —— 所以宁可多问一句。
+     *
+     * ## 为什么用 suspend
+     * 要算指纹（读几个文件），不能在主线程做；
+     * 但调用方是 UI 层，需要结果才能弹窗。suspend 正好两边都满足。
+     *
+     * @return true = 游戏侧确实改过；false = 没改过，或者无法判断
+     */
+    suspend fun isWorldChangedSinceSession(context: Context, folder: String): Boolean {
+        if (!SessionPrefs.keepSession(context)) return false
+
+        val dbPath = currentWorkingDbPath ?: return false
+        val workName = File(dbPath).name
+        val meta = SessionStore.read(worksDir(context), workName) ?: return false
+
+        // 元数据里记了这条副本属于哪个存档；对不上说明当前编辑的不是它
+        if (meta.worldFolder != folder) return false
+
+        return withContext(Dispatchers.IO) {
+            val worldDir = File(resolveWorldPath(folder))
+            SessionChecker.check(context, worldDir, meta) is SessionChecker.Result.Changed
+        }
+    }
+
+    /**
+     * 尝试复用已有的工作副本（2026-12-03）。
+     *
+     * ## 为什么要复用
+     * 每次打开存档都要把整个 `db/` 复制一遍 —— 几十 MB 到几百 MB，
+     * 走 Shizuku 时还要等一次远程进程。保留会话的意义就在于省掉这一步：
+     * 上次的副本还在，直接接着改。
+     *
+     * ## 什么时候不能复用
+     * 1. 开关没开 → 不查
+     * 2. 找不到匹配的副本 → 没有可复用的
+     * 3. 副本目录不完整（没有 CURRENT）→ 上一个会话写到一半崩了
+     *
+     * ## 复用时必须做的检查
+     * 游戏可能在我们离开的这段时间里写了这个存档。
+     * 直接复用会拿到过期数据，所以要先 `SessionChecker.check`。
+     * 判定结果**不在这里弹窗** —— 后台线程不碰 UI，
+     * 把结论返回给调用方（Activity）去问用户。
+     *
+     * @return 可复用的副本；null 表示需要重新复制
+     */
+    private fun findReusableSession(
+        context: Context,
+        worldFolder: String,
+        basePath: String,
+    ): Pair<File, SessionStore.SessionMeta>? {
+        if (!SessionPrefs.keepSession(context)) return null
+
+        val works = worksDir(context)
+        val hit = SessionStore.findForWorld(works, worldFolder, basePath) ?: return null
+        val (dir, meta) = hit
+
+        // 副本必须看起来是个完整的 LevelDB：至少要有 CURRENT
+        if (!File(dir, "CURRENT").exists()) {
+            AppLogger.warn("Session", "副本不完整（缺 CURRENT），丢弃：${dir.name}")
+            deleteRecursive(dir)
+            SessionStore.delete(works, dir.name)
+            return null
+        }
+
+        AppLogger.info("Session", "复用工作副本：${dir.name}（$worldFolder @ $basePath）")
+        return dir to meta
+    }
+
+    /**
+     * 给刚建好的工作副本写元数据。
+     *
+     * baseline 取的是**游戏侧当前**的指纹（不是副本的）——
+     * 因为要回答的是「游戏在之后有没有动过」，基准当然是打开的那一刻。
+     */
+    private fun writeSessionMeta(
+        context: Context,
+        workDir: File,
+        worldFolder: String,
+        worldName: String,
+        basePath: String,
+        ownerPackage: String,
+        worldDir: File,
+    ) {
+        val snap = SessionChecker.snapshot(context, worldDir)
+        SessionStore.write(
+            worksDir = worksDir(context),
+            workDirName = workDir.name,
+            worldFolder = worldFolder,
+            worldName = worldName,
+            basePath = basePath,
+            ownerPackage = ownerPackage,
+            baselineQuick = snap.quick,
+            baselineDeep = snap.deep,
+        )
+    }
+
     fun loadPlayerData(context: Context, folder: String) {
         val evm = editorVM ?: return
         evm.saveSession(currentWorkingDbPath)
@@ -1608,6 +1711,146 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                     }
                 } catch (_: Exception) {}
 
+                /*
+                 * ── 会话保留：优先复用上次的工作副本（2026-12-03）──
+                 *
+                 * 开关打开且找到匹配副本时，跳过下面几十 MB 的复制。
+                 *
+                 * 复用条件除了「同一个存档」，还要求**游戏侧没有改过**。
+                 * 判定不通过时不做任何决定 —— 交给 UI 去问用户
+                 * （后台线程不能弹窗）。这里先把结论记下来，
+                 * 后续流程照常走「复制一份新的」，最坏情况只是多拷一次。
+                 */
+                val worldBase = currentWorldBase()
+                val rootPath = resolveWorldPath(folder)
+                val worldFolderName = folder
+                val ownerPkg = PackageResolver.packageOfPath(rootPath)
+
+                /*
+                 * ── 直接编辑模式（A1，2026-12-04）──
+                 *
+                 * 不复制任何东西：把 currentWorkingDbPath 直接指到
+                 * 游戏目录里的 db/，后面所有读写都作用在存档本身上。
+                 *
+                 * ## 为什么只在有提权时生效
+                 * Android 11+ 下普通应用**根本没有写权限**写
+                 * Android/data/<游戏包名>/。如果硬把路径指过去，
+                 * 读能读到（有时），写一定失败 —— 那比不做还糟：
+                 * 用户以为在编辑，其实什么都存不进去。
+                 * 所以这里先确认通道可用，不可用就**静默退回复制模式**，
+                 * 让功能至少还能用。
+                 *
+                 * ## 为什么先修归属 + 删 LOCK
+                 * 和复制模式一样：老版本可能留下 root:root 的坏档，
+                 * LOCK 是上次游戏没退干净留下的锁文件。
+                 */
+                if (SessionPrefs.directEdit(context) && canReadRestrictedDirs()) {
+                    var directReady = false
+                    try {
+                        repairWorldOwnership(srcPath)
+                        // 删 LOCK：游戏崩溃后常残留，打开时会挡住写入
+                        runShizukuCmd(arrayOf("sh", "-c", "rm -f \"$srcPath/LOCK\"")).waitFor()
+                        directReady = true
+                    } catch (e: Exception) {
+                        AppLogger.warn("DirectEdit", "准备直连目录失败：${e.message}")
+                    }
+
+                    if (directReady) {
+                        currentWorkingDbPath = srcPath
+                        AppLogger.info("DirectEdit", "直接编辑模式：$srcPath")
+
+                        /*
+                         * ⚠️ 这里**不写 session.json**。
+                         *
+                         * 直接编辑时没有「副本」这个概念 —— 用户改的就是
+                         * 游戏存档本身，不存在「副本落后于游戏」的问题，
+                         * 所以也不需要变更检测。写一份元数据反而会让
+                         * 清理逻辑误以为 Works 里有这个会话的副本。
+                         */
+
+                        val dbManager = PlayerDbManager(srcPath)
+                        val data = dbManager.readLocalPlayer()
+                        dbManager.close()
+
+                        val playerDataObj = BedrockParser.parseBytes(data)
+                        evm.setEditingPlayer(true)
+                        evm.setTargetKey("~local_player")
+                        evm.setRawNbtData(playerDataObj)
+                        evm.nbtDataCache["~local_player"] = playerDataObj
+                        evm.navigationStack.clear()
+                        evm.pathStack.clear()
+                        evm.scrollPositionStack.clear()
+                        evm.updatePathTitle()
+                        onEditStarted(context, "~local_player", playerDataObj)
+
+                        _currentWorldFolder.value = folder
+                        _isLoading.value = false
+                        _toastMessage.value = getString(R.string.toast_direct_edit_loaded)
+                        return@launch
+                    } else {
+                        AppLogger.warn("DirectEdit", "直连不可用，退回复制模式")
+                    }
+                }
+
+                val reusable = findReusableSession(context, worldFolderName, worldBase)
+                if (reusable != null) {
+                    val (dir, meta) = reusable
+                    val state = SessionChecker.check(context, worldDir, meta)
+                    when (state) {
+                        is SessionChecker.Result.Unchanged -> {
+                            /*
+                             * 直接复用：把 currentWorkingDbPath 指过去，
+                             * 后面读库的代码一行都不用改。
+                             *
+                             * 仍然要 cleanLevelDbMeta —— 上个会话可能留下了
+                             * LOCK / LOG 这类不该被打开的元数据。
+                             */
+                            cleanLevelDbMeta(dir)
+                            currentWorkingDbPath = dir.absolutePath
+                            AppLogger.info("Session", "复用会话，跳过 db 复制：${dir.name}")
+
+                            // 复用后立刻走「读出玩家数据」那一段
+                            val dbManager = PlayerDbManager(dir.absolutePath)
+                            val data = dbManager.readLocalPlayer()
+                            dbManager.close()
+
+                            val playerDataObj = BedrockParser.parseBytes(data)
+                            evm.setEditingPlayer(true)
+                            evm.setTargetKey("~local_player")
+                            evm.setRawNbtData(playerDataObj)
+                            evm.nbtDataCache["~local_player"] = playerDataObj
+                            evm.navigationStack.clear()
+                            evm.pathStack.clear()
+                            evm.scrollPositionStack.clear()
+                            evm.updatePathTitle()
+                            onEditStarted(context, "~local_player", playerDataObj)
+
+                            _currentWorldFolder.value = folder
+                            _isLoading.value = false
+                            _toastMessage.value = getString(R.string.toast_player_loaded_success)
+                            return@launch
+                        }
+
+                        is SessionChecker.Result.Changed -> {
+                            /*
+                             * 游戏侧改过 —— 放弃这份旧副本，重新复制。
+                             *
+                             * 为什么不在这里问用户：
+                             * 问需要弹窗，必须回到主线程；而「问完再继续」
+                             * 会让整个加载流程停住。折中做法是**先用新的**，
+                             * 由 UI 在加载完成后提示「检测到游戏里更新过，
+                             * 已为你重新读取」。
+                             *
+                             * 这样至少不会用过期数据覆盖游戏进度 ——
+                             * 那是不可逆的。
+                             */
+                            AppLogger.info("Session", "副本已过期（游戏改动过），重新复制")
+                            deleteRecursive(dir)
+                            SessionStore.delete(worksDir(context), dir.name)
+                        }
+                    }
+                }
+
                 val uniqueId = System.currentTimeMillis().toString()
                 val workDir = File(worksDir(context), "working_db_$uniqueId")
                 val appPrivatePath = workDir.absolutePath
@@ -1641,6 +1884,23 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                 cleanLevelDbMeta(workDir)
 
                 currentWorkingDbPath = appPrivatePath
+
+                /*
+                 * 写会话元数据（2026-12-03）。
+                 *
+                 * 放在「复制完成、读库之前」：
+                 * baseline 必须是游戏侧此刻的状态，晚于此点算出来的
+                 * 基准会被我们自己的写入污染。
+                 */
+                writeSessionMeta(
+                    context = context,
+                    workDir = workDir,
+                    worldFolder = worldFolderName,
+                    worldName = worldFolderName,
+                    basePath = worldBase,
+                    ownerPackage = ownerPkg.orEmpty(),
+                    worldDir = worldDir,
+                )
 
                 val dbManager = PlayerDbManager(appPrivatePath)
                 val data = dbManager.readLocalPlayer()
@@ -1767,6 +2027,74 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                     val dbPath = currentWorkingDbPath ?: throw Exception(getString(R.string.text_db_path_is_null))
                     val oldWorkDir = File(dbPath)
                     if (!oldWorkDir.exists()) throw Exception(getString(R.string.label_sub_workdir_lost))
+
+                    /*
+                     * ── 直接编辑模式（A1，2026-12-04）──
+                     *
+                     * 存档就在 oldWorkDir 里（打开时 currentWorkingDbPath
+                     * 直接指向了游戏目录的 db/），所以**不建新副本、
+                     * 不做整体覆盖**，把改动原地写进去就完事。
+                     *
+                     * 判据用「路径是否在 Works 下」而不是设置项：
+                     * 用户完全可能在打开存档之后才去把开关关掉，
+                     * 那时手里拿的已经是游戏目录了，仍必须走这条分支 ——
+                     * 若按设置项判断，会把游戏目录当成副本再「覆盖」一遍，
+                     * 等于自己覆盖自己，纯属浪费且更危险。
+                     */
+                    val isDirectEdit = !oldWorkDir.absolutePath.startsWith(
+                        worksDir(context).absolutePath
+                    )
+
+                    if (isDirectEdit) {
+                        AppLogger.info("DirectEdit", "原地写入：${oldWorkDir.absolutePath}")
+
+                        val currentKey = evm.currentTargetKey.value
+                        if (currentKey != null && dataToSave != null) {
+                            evm.nbtDataCache[currentKey] = dataToSave
+                        }
+
+                        val db = PlayerDbManager(oldWorkDir.absolutePath)
+                        try {
+                            val allKeys = mutableSetOf<String>()
+                            allKeys.addAll(evm.nbtDataCache.keys.filterNotNull())
+                            try {
+                                allKeys.addAll(db.listMapKeys())
+                                allKeys.addAll(db.listVillageKeys())
+                                allKeys.addAll(db.listPlayerKeys())
+                            } catch (e: Exception) {
+                                AppLogger.warn("DirectEdit", "列举键失败：${e.message}")
+                            }
+
+                            for (key in allKeys) {
+                                val data = evm.nbtDataCache[key] ?: continue
+                                db.writeSpecificKey(key, BedrockParser.writeToBytes(data))
+                            }
+                            for ((key, data) in evm.nbtDataCache) {
+                                if (key != null && data != null) {
+                                    db.writeSpecificKey(key, BedrockParser.writeToBytes(data))
+                                }
+                            }
+                        } finally {
+                            try {
+                                db.close()
+                            } catch (_: Exception) {
+                            }
+                        }
+
+                        /*
+                         * 直接编辑不产生新副本，所以不需要清理旧副本。
+                         * 但**必须**把归属修回去：Shizuku 以 shell/root 身份
+                         * 打开过这个库，可能留下属主不对的文件，
+                         * 导致游戏自己进不去。
+                         */
+                        repairWorldOwnership(oldWorkDir.absolutePath)
+
+                        _progressMessage.value = getString(R.string.status_backup_save, 100)
+                        _isLoading.value = false
+                        onSavedSuccessfully(context, evm.currentTargetKey.value)
+                        _toastMessage.value = getString(R.string.toast_direct_edit_saved)
+                        return@launch
+                    }
 
                     val uniqueId = System.currentTimeMillis().toString()
                     val newWorkDir = File(worksDir(context), "working_db_$uniqueId")
@@ -2684,10 +3012,14 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
     // 清理旧会话
     // ============================================
     fun cleanUpOldSessions(context: Context) {
+        val keep = SessionPrefs.keepSession(context)
+        if (keep) {
+            AppLogger.info("Session", "会话保留已开启：带元数据的工作副本不会被清理")
+        }
         val privateWorks = File(context.getExternalFilesDir(null), "Works")
-        cleanDirContent(privateWorks)
+        cleanDirContent(privateWorks, keep, context)
         val publicWorks = AppDirs.works()
-        cleanDirContent(publicWorks)
+        cleanDirContent(publicWorks, keep, context)
         val bridgeDir = File(MainActivity.BRIDGE_ROOT)
         if (bridgeDir.exists()) {
             createNoMedia()
@@ -2700,8 +3032,30 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         }
     }
 
-    private fun cleanDirContent(dir: File) {
+    /**
+     * 清理工作目录。
+     *
+     * @param keepSession 是否保留带元数据的工作副本（设置项，默认 false）
+     */
+    private fun cleanDirContent(dir: File, keepSession: Boolean = false, context: Context) {
         if (!dir.exists()) return
+
+        val maxAgeMs = SessionPrefs.maxAgeDays(context).toLong() * 24L * 60L * 60L * 1000L
+        val now = System.currentTimeMillis()
+
+        /*
+         * 先收集「有元数据的工作副本」目录名。
+         *
+         * 留着的判据是「Works/ 下有同名 .session.json」——
+         * 只认元数据，不认目录名：旧版本留下的 working_db_* 没有元数据，
+         * 说明它属于「还没实现保留功能时的残渣」，照旧清掉。
+         */
+        val keptNames: Set<String> = if (keepSession) {
+            SessionStore.allWorkDirs(dir).toSet()
+        } else {
+            emptySet()
+        }
+
         dir.listFiles()?.forEach {
             /*
              * ⚠️ `map_db_` 必须在这里清。
@@ -2712,14 +3066,46 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
              * 用户在文件管理器里看得见，观感很差。
              *
              * 地图是只读预览，没有「没保存的编辑」会丢，重启时直接删是安全的。
+             * 它**不参与**会话保留。
              */
-            if ((it.isDirectory && (
-                    it.name.startsWith("working_db_") ||
-                        it.name.startsWith("db_restore_") ||
-                        it.name.startsWith("map_db_")
-                    ))
-                || (it.isFile && it.name == MainActivity.LEVEL_DAT_NAME)
-            ) deleteRecursive(it)
+            if (it.isDirectory && it.name.startsWith("map_db_")) {
+                deleteRecursive(it)
+                return@forEach
+            }
+
+            if (it.isDirectory && it.name.startsWith("working_db_")) {
+                if (keepSession && it.name in keptNames) {
+                    /*
+                     * 保留，但要有上限。
+                     *
+                     * 开关忘了关、或者用户几个月没打开这个存档，
+                     * 副本会一直躺在 Works 里占几百 MB。
+                     * 超过 N 天（默认 7）就强制清掉 —— 那份副本已经
+                     * 落后游戏太远，留着也没有继续编辑的价值。
+                     */
+                    val meta = SessionStore.read(dir, it.name)
+                    val born = meta?.createdAt ?: it.lastModified()
+                    if (born > 0 && now - born > maxAgeMs) {
+                        AppLogger.info(
+                            "Session",
+                            "清理过期工作副本（${(now - born) / 86400000} 天）：${it.name}"
+                        )
+                        deleteRecursive(it)
+                        SessionStore.delete(dir, it.name)
+                    }
+                    return@forEach
+                }
+                // 没开保留，或这个副本没有元数据 → 照旧删
+                deleteRecursive(it)
+                SessionStore.delete(dir, it.name)
+                return@forEach
+            }
+
+            if ((it.isDirectory && it.name.startsWith("db_restore_")) ||
+                (it.isFile && it.name == MainActivity.LEVEL_DAT_NAME)
+            ) {
+                deleteRecursive(it)
+            }
         }
     }
 

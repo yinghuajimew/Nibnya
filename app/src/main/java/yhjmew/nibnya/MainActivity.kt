@@ -3168,7 +3168,55 @@ class MainActivity : ComponentActivity() {
         // 保存前确认为什么要「所有文件访问」权限
         // （而不是在启动时不分青红皂白地跳设置）
         if (!askAllFilesPermission(getString(R.string.msg_perm_needed_for_save))) return false
-        worldVM.saveAndPushBack(this, d, f)
+
+        /*
+         * 写回前的二次校验（2026-12-03）。
+         *
+         * 打开存档时查过一次，但用户可能中途进游戏玩了一会儿再回来存 ——
+         * 这时手里的副本已经落后，直接写回会盖掉那段进度，而且不可逆。
+         *
+         * 检查要读文件，所以放到协程里；确认框必须回到主线程。
+         * 用户选「仍然写回」才继续，否则本次保存整体取消。
+         */
+        lifecycleScope.launch {
+            val changed = try {
+                worldVM.isWorldChangedSinceSession(this@MainActivity, f)
+            } catch (_: Exception) {
+                false   // 查不了就不拦，保持旧行为
+            }
+
+            if (!changed) {
+                worldVM.saveAndPushBack(this@MainActivity, d, f)
+                return@launch
+            }
+
+            /*
+             * 检测到改动，问用户。
+             *
+             * ⚠️ 两个分支都要恢复保存按钮。
+             *
+             * 调用方在点击时把 btn_save 置灰了，原本指望
+             * 「isLoading 变回 false」时恢复 —— 但那个观察者只管
+             * sidebarTask，不管按钮。所以这里必须自己恢复，
+             * 否则用户一取消，保存键就永久灰着，只能重启 App。
+             */
+            val saveBtn = findViewById<Button?>(R.id.btn_save)
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle(getString(R.string.title_world_changed))
+                .setMessage(getString(R.string.msg_world_changed))
+                .setPositiveButton(getString(R.string.btn_save_anyway)) { _, _ ->
+                    worldVM.saveAndPushBack(this@MainActivity, d, f)
+                }
+                .setNegativeButton(getString(R.string.btn_cancel)) { _, _ ->
+                    saveBtn?.isEnabled = true
+                    toast(getString(R.string.toast_save_cancelled))
+                }
+                .setOnCancelListener {
+                    // 点外部/返回键关闭也要恢复
+                    saveBtn?.isEnabled = true
+                }
+                .show()
+        }
         return true
     }
 

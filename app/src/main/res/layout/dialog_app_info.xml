@@ -892,6 +892,51 @@
             android:paddingTop="12dp"
             android:visibility="gone">
 
+            <!--
+              会话保留（2026-12-03）
+
+              放在数据页最前面：它决定「打开存档时要不要重新复制」，
+              是整页所有备份/草稿策略的前提。
+            -->
+            <CheckBox
+                android:id="@+id/cb_keep_session"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/debug_keep_session"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/debug_keep_session_desc"
+                android:textSize="12sp"
+                android:textColor="@color/app_text_secondary"
+                android:layout_marginBottom="14dp" />
+
+            <!--
+              直接编辑（A1，2026-12-04）
+
+              ⚠️ 危险开关。打开后编辑器直接读写游戏目录里的 db/，
+              不再复制工作副本 —— 省掉两次整库拷贝，但存档没有任何缓冲：
+              崩在任何一步都可能让它打不开。
+
+              点击时必须先过一遍风险说明弹窗（见 EditorDialogHelper）。
+            -->
+            <CheckBox
+                android:id="@+id/cb_direct_edit"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/direct_edit_label"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/direct_edit_desc"
+                android:textSize="12sp"
+                android:textColor="@color/app_text_secondary"
+                android:layout_marginBottom="14dp" />
+
             <!-- 保存前自动备份 -->
             <CheckBox
                 android:id="@+id/cb_backup_auto"
