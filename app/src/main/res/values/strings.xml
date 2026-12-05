@@ -1163,29 +1163,5 @@ To keep a default-filtered tag, remove that rule and re-add the rest.</string>
     <string name="toast_save_cancelled">Save cancelled</string>
     <string name="debug_keep_session">Keep working copy</string>
     <string name="debug_keep_session_desc">When on, the working copy of a world survives app restarts so you can continue where you left off without copying tens of MB. Off by default.</string>
-    <string name="direct_edit_label">Edit world directly (experimental)</string>
-    <string name="direct_edit_desc">Skip the working copy and write changes straight into the game folder. Saves two full DB copies, but there is no buffer. Requires Shizuku or root.</string>
-    <string name="title_direct_edit_warning">Risks of direct editing</string>
-    <string name="msg_direct_edit_warning">Normally the editor copies the whole world db into its own folder and edits that copy, so a crash or a bad edit leaves your world untouched.
-
-With this enabled, the editor reads and writes the game world db directly:
-- every write lands on the real world
-- a crash, power loss or being killed mid-write can leave it half-written
-- there is no copy to roll back to, only backups
-
-Make sure Minecraft is fully closed first, or you will fight over the same database.
-
-In exchange you skip one full DB copy when opening and one when saving.</string>
-    <string name="msg_direct_edit_priv_ok">Shizuku or root detected, so this can work.
-Back up the world once before trying it.</string>
-    <string name="msg_direct_edit_no_priv">No Shizuku or root detected.
-On Android 11+ a normal app cannot write into Android/data, so this option will fall back to the normal copy mode and will not take effect.</string>
-    <string name="btn_enable_direct_edit">I understand, enable</string>
-    <string name="toast_direct_edit_on">Direct editing enabled</string>
-    <string name="toast_direct_edit_needs_priv">Requires Shizuku or root</string>
-    <string name="toast_direct_edit_loaded">Opened world directly (no copy)</string>
-    <string name="toast_direct_edit_saved">Written directly to world</string>
     <string name="toast_session_cleared">Kept working copies cleared</string>
-    <string name="toast_direct_edit_fallback">Direct editing unavailable (%1$s), using copy mode</string>
-    <string name="toast_direct_edit_save_fallback">Direct write failed (%1$s), saved via copy mode</string>
 </resources>

@@ -44,71 +44,19 @@ object SessionPrefs {
     fun maxAgeDays(context: Context): Int =
         prefs(context).getInt(KEY_MAX_AGE_DAYS, DEFAULT_MAX_AGE_DAYS)
 
-    // ============================================
-    // 保存方式
-    // ============================================
 
-    /**
-     * 写回方式。
+    /*
+     * 说明（2026-12-05）：
      *
-     * - [SAVE_VIA_COPY]（默认）：先在工作副本改，再整体覆盖回存档。
-     *   多一次拷贝，但过程中失败不影响原存档 —— 就是现在的行为。
-     * - [SAVE_DIRECT]：直接写原存档的 db/。快，省一次拷贝，
-     *   但中途失败会让存档处于「半新半旧」状态 —— 只有备份能救。
+     * 这里原本还有「保存方式」与「直接编辑存档」两组设置。
+     * 实测发现：Shizuku 的权限属于它自己的进程，而 LevelDB 是在
+     * 我们的进程里用 JNI 打开的 —— 也就是说哪怕命令通道打得通，
+     * 本进程对 Android/data 下的文件依然没有读写权限。
+     * 直连方案因此不可行，两组设置一并移除。
+     *
+     * 现在保存固定走「先复制工作副本、再覆盖回存档」这一条路。
      */
-    const val SAVE_VIA_COPY = 0
-    const val SAVE_DIRECT = 1
 
-    const val KEY_SAVE_MODE = "save_mode_direct"
-
-    /** 是否已经提醒过「直接写回有风险」，提醒过一次就不再弹。 */
-    const val KEY_SAVE_MODE_WARNED = "save_mode_direct_warned"
-
-    fun saveMode(context: Context): Int =
-        prefs(context).getInt(KEY_SAVE_MODE, SAVE_VIA_COPY)
-
-    fun setSaveMode(context: Context, mode: Int) {
-        prefs(context).edit().putInt(KEY_SAVE_MODE, mode).apply()
-    }
-
-    fun hasWarnedDirectSave(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_SAVE_MODE_WARNED, false)
-
-    fun setWarnedDirectSave(context: Context, warned: Boolean) {
-        prefs(context).edit().putBoolean(KEY_SAVE_MODE_WARNED, warned).apply()
-    }
-
-    // ============================================
-    // 直接编辑（A1，2026-12-04）
-    // ============================================
-
-    /**
-     * 直接编辑模式：**不复制工作副本**，编辑器直接读写游戏目录里的 `db/`。
-     *
-     * ## 为什么这个开关需要郑重警告
-     * 平时我们先把整个 `db/` 复制到 `Works/working_db_*`，改的都是副本 ——
-     * 所以哪怕改坏了、App 崩了，游戏里的存档**一点没动**。
-     *
-     * 打开这个开关后，编辑器手里拿的就是游戏目录本身：
-     *   · 任何一次写入都直接落到存档上
-     *   · 中途崩溃 / 断电 / 杀进程 → 存档可能处于半写状态，游戏可能打不开
-     *   · 没有「副本」可以回退，只剩备份
-     *
-     * 换来的好处是省掉两次整库拷贝（打开时一次、保存时一次），
-     * 几百 MB 的存档能快几十秒。
-     *
-     * ## 前提
-     * 必须有 Shizuku 或 root —— 因为 `Android/data/<游戏包名>/` 下
-     * 普通应用**根本写不进去**。没有提权时这个开关会被自动忽略。
-     */
-    const val KEY_DIRECT_EDIT = "direct_edit_mode"
-
-    fun directEdit(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_DIRECT_EDIT, false)
-
-    fun setDirectEdit(context: Context, on: Boolean) {
-        prefs(context).edit().putBoolean(KEY_DIRECT_EDIT, on).apply()
-    }
 }
 
 /**
