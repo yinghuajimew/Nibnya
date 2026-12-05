@@ -1190,4 +1190,6 @@ Android 11 以上，普通应用无法写入 Android/data 下的游戏目录，�
     <string name="toast_direct_edit_loaded">已直接打开存档（无副本）</string>
     <string name="toast_direct_edit_saved">已直接写入存档</string>
     <string name="toast_session_cleared">已清理保留的工作副本</string>
+    <string name="toast_direct_edit_fallback">直接编辑不可用（%1$s），已改用复制模式</string>
+    <string name="toast_direct_edit_save_fallback">原地写入失败（%1$s），已改用复制模式保存</string>
 </resources>

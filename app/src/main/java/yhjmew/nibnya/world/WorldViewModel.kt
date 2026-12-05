@@ -1745,19 +1745,92 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                  * LOCK 是上次游戏没退干净留下的锁文件。
                  */
                 if (SessionPrefs.directEdit(context) && canReadRestrictedDirs()) {
-                    var directReady = false
+                    /*
+                     * ⚠️ 每一步都必须**独立**判定成败（2026-12-04 修）。
+                     *
+                     * 原来的写法把「修归属 + 删 LOCK」塞进同一个 try，
+                     * 删 LOCK 被安全策略拒绝就整个 catch 掉，
+                     * 于是 directReady 停在 false，直连彻底不可用 ——
+                     * 但删 LOCK 只是**清理残留**，不是打开库的前提。
+                     *
+                     * 真机日志：
+                     *   refused command (rm target outside allowed area: .../db/LOCK)
+                     *   → 准备直连目录失败 → 直连不可用，退回复制模式
+                     *
+                     * 也就是说「因为没能删掉一个可选的锁文件，整个功能用不了」。
+                     */
                     try {
                         repairWorldOwnership(srcPath)
-                        // 删 LOCK：游戏崩溃后常残留，打开时会挡住写入
-                        runShizukuCmd(arrayOf("sh", "-c", "rm -f \"$srcPath/LOCK\"")).waitFor()
-                        directReady = true
                     } catch (e: Exception) {
-                        AppLogger.warn("DirectEdit", "准备直连目录失败：${e.message}")
+                        AppLogger.warn("DirectEdit", "修复归属失败（继续）：${e.message}")
+                    }
+
+                    /*
+                     * LOCK / LOG 是 LevelDB 的临时文件，`PlayerDbManager`
+                     * 构造时自己会再删一次（见其 init）。这里删不掉不要紧 ——
+                     * 它是「尽力而为」，删失败只是留给下层处理。
+                     *
+                     * 用 File API 直删，不走 Shizuku：
+                     *   · 有 Shizuku 时，我们的进程本身仍然**读不到**也写不了
+                     *     Android/data（提权命令是另一条通道，不代表本进程有权限）
+                     *   · 走 Shizuku 删又会被安全策略按设计拒绝（rm 只允许碰 Bridge）
+                     * 所以这里干脆只做「顺手试试」，失败就静默。
+                     */
+                    try {
+                        File(srcPath, "LOCK").takeIf { it.exists() }?.delete()
+                        File(srcPath, "LOG").takeIf { it.exists() }?.delete()
+                    } catch (_: Exception) {
+                        // 预期内：本进程通常没有 Android/data 的写权限
+                    }
+
+                    /*
+                     * ── 实际试一次（2026-12-05 方案 A）──
+                     *
+                     * 前面的清理都是「尽力而为」，到这里才真正验证：
+                     * 本进程能不能用 JNI 打开这个目录里的 LevelDB。
+                     *
+                     * ⚠️ 这是**唯一**有意义的判据。
+                     *    Shizuku 的权限是它自己进程的，帮不到我们 ——
+                     *    `PlayerDbManager` 在本进程里跑，拿的是本进程的 uid。
+                     *    Android 11+ 下普通应用对 Android/data 下的文件
+                     *    通常连读都读不了，所以这一步很可能抛异常。
+                     *
+                     * 失败时**完整回滚**：把 currentWorkingDbPath 清掉，
+                     * 让后面的复制流程照常走。用户看到的只是「慢一点」，
+                     * 而不是「存档打不开」。
+                     */
+                    var directReady = false
+                    var directError: String? = null
+
+                    try {
+                        val probe = PlayerDbManager(srcPath)
+                        try {
+                            // 真读一次，确认不是「能打开但读不出来」
+                            probe.readLocalPlayer()
+                        } finally {
+                            try {
+                                probe.close()
+                            } catch (_: Exception) {
+                            }
+                        }
+                        directReady = true
+                    } catch (e: Throwable) {
+                        /*
+                         * catch Throwable 而不是 Exception：
+                         * JNI 层的 UnsatisfiedLinkError / OutOfMemoryError
+                         * 都不是 Exception —— 用 Exception 接不住，
+                         * 会直接把整个协程打挂，界面上什么都不显示。
+                         */
+                        directError = e.message ?: e.javaClass.simpleName
+                        AppLogger.warn(
+                            "DirectEdit",
+                            "直连失败（$directError），回退到复制模式"
+                        )
                     }
 
                     if (directReady) {
                         currentWorkingDbPath = srcPath
-                        AppLogger.info("DirectEdit", "直接编辑模式：$srcPath")
+                        AppLogger.info("DirectEdit", "直接编辑模式已就绪：$srcPath")
 
                         /*
                          * ⚠️ 这里**不写 session.json**。
@@ -1788,7 +1861,19 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                         _toastMessage.value = getString(R.string.toast_direct_edit_loaded)
                         return@launch
                     } else {
+                        /*
+                         * 用户明确开了「直接编辑」，结果这台设备做不到。
+                         *
+                         * 必须**说出来**，不能静默退回 ——
+                         * 否则用户会以为直连生效了，测了半天一直在走复制，
+                         * 得不到任何结论。把失败原因也带上，便于判断
+                         * 是权限问题还是库损坏。
+                         */
                         AppLogger.warn("DirectEdit", "直连不可用，退回复制模式")
+                        _toastMessage.value = getString(
+                            R.string.toast_direct_edit_fallback,
+                            directError ?: "unknown",
+                        )
                     }
                 }
 
@@ -2053,47 +2138,87 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                             evm.nbtDataCache[currentKey] = dataToSave
                         }
 
-                        val db = PlayerDbManager(oldWorkDir.absolutePath)
-                        try {
-                            val allKeys = mutableSetOf<String>()
-                            allKeys.addAll(evm.nbtDataCache.keys.filterNotNull())
-                            try {
-                                allKeys.addAll(db.listMapKeys())
-                                allKeys.addAll(db.listVillageKeys())
-                                allKeys.addAll(db.listPlayerKeys())
-                            } catch (e: Exception) {
-                                AppLogger.warn("DirectEdit", "列举键失败：${e.message}")
-                            }
+                        /*
+                         * 原地写入也要能失败（2026-12-05 方案 A）。
+                         *
+                         * 打开时试过一次，但那时只验证了「能读」；
+                         * 真正写的时候可能因为只读挂载、属主不对、
+                         * 空间不足等原因抛错。失败必须能落到常规路径，
+                         * 否则用户看到的就是「保存失败，数据没写进去」。
+                         */
+                        var directSaved = false
+                        var directError: String? = null
 
-                            for (key in allKeys) {
-                                val data = evm.nbtDataCache[key] ?: continue
-                                db.writeSpecificKey(key, BedrockParser.writeToBytes(data))
-                            }
-                            for ((key, data) in evm.nbtDataCache) {
-                                if (key != null && data != null) {
+                        try {
+                            val db = PlayerDbManager(oldWorkDir.absolutePath)
+                            try {
+                                val allKeys = mutableSetOf<String>()
+                                allKeys.addAll(evm.nbtDataCache.keys.filterNotNull())
+                                try {
+                                    allKeys.addAll(db.listMapKeys())
+                                    allKeys.addAll(db.listVillageKeys())
+                                    allKeys.addAll(db.listPlayerKeys())
+                                } catch (e: Exception) {
+                                    AppLogger.warn("DirectEdit", "列举键失败：${e.message}")
+                                }
+
+                                for (key in allKeys) {
+                                    val data = evm.nbtDataCache[key] ?: continue
                                     db.writeSpecificKey(key, BedrockParser.writeToBytes(data))
                                 }
+                                for ((key, data) in evm.nbtDataCache) {
+                                    if (key != null && data != null) {
+                                        db.writeSpecificKey(key, BedrockParser.writeToBytes(data))
+                                    }
+                                }
+                                directSaved = true
+                            } finally {
+                                try {
+                                    db.close()
+                                } catch (_: Exception) {
+                                }
                             }
-                        } finally {
-                            try {
-                                db.close()
-                            } catch (_: Exception) {
-                            }
+                        } catch (e: Throwable) {
+                            directError = e.message ?: e.javaClass.simpleName
+                            AppLogger.warn("DirectEdit", "原地写入失败（$directError）")
+                        }
+
+                        if (directSaved) {
+                            /*
+                             * 直接编辑不产生新副本，所以不需要清理旧副本。
+                             * 但**必须**把归属修回去：Shizuku 以 shell/root 身份
+                             * 打开过这个库，可能留下属主不对的文件，
+                             * 导致游戏自己进不去。
+                             */
+                            repairWorldOwnership(oldWorkDir.absolutePath)
+
+                            _progressMessage.value = getString(R.string.status_backup_save, 100)
+                            _isLoading.value = false
+                            onSavedSuccessfully(context, evm.currentTargetKey.value)
+                            _toastMessage.value = getString(R.string.toast_direct_edit_saved)
+                            return@launch
                         }
 
                         /*
-                         * 直接编辑不产生新副本，所以不需要清理旧副本。
-                         * 但**必须**把归属修回去：Shizuku 以 shell/root 身份
-                         * 打开过这个库，可能留下属主不对的文件，
-                         * 导致游戏自己进不去。
+                         * 原地写失败 —— 但**不能让数据丢在编辑器的内存里**。
+                         *
+                         * 这里不能直接抛错：用户改了半天的东西还没落地，
+                         * 抛出去等于白改。正确做法是退回常规路径：
+                         * 把游戏目录当成「源」，复制一份到 Works，
+                         * 再把改动写进副本、覆盖回存档。
+                         *
+                         * 直连本来就是为了省这一次拷贝，失败了多拷一次
+                         * 总比丢数据好。
                          */
-                        repairWorldOwnership(oldWorkDir.absolutePath)
-
-                        _progressMessage.value = getString(R.string.status_backup_save, 100)
-                        _isLoading.value = false
-                        onSavedSuccessfully(context, evm.currentTargetKey.value)
-                        _toastMessage.value = getString(R.string.toast_direct_edit_saved)
-                        return@launch
+                        AppLogger.warn(
+                            "DirectEdit",
+                            "原地写入不可用（$directError），改用复制模式保存"
+                        )
+                        _toastMessage.value = getString(
+                            R.string.toast_direct_edit_save_fallback,
+                            directError ?: "unknown",
+                        )
+                        // 不 return，继续往下走常规路径
                     }
 
                     val uniqueId = System.currentTimeMillis().toString()
