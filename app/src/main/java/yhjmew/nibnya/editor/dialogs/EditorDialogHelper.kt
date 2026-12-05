@@ -32,6 +32,7 @@ import yhjmew.nibnya.nbt.NbtTranslator
 import yhjmew.nibnya.nbt.NbtTranslator.getString
 import yhjmew.nibnya.util.AppLogger
 import yhjmew.nibnya.util.SystemLogCapture
+import yhjmew.nibnya.util.AuditLog
 import yhjmew.nibnya.ui.ButtonStyles
 import yhjmew.nibnya.world.SessionPrefs
 import yhjmew.nibnya.util.BackupSettings
@@ -838,6 +839,76 @@ fun MainActivity.showAppInfoDialog() {
         // 提示位置 / 停留时间同理：只是控件的 LayoutParams 与延迟，
         // 不需要重建 session。之前漏了这一句，改完必须退出 App 才生效。
         mapPage?.applyStatusSettings()
+    }
+
+    // ---- 操作记录（U8，2026-12-05）----
+    run {
+        val act = this@showAppInfoDialog
+        val sw = dialogView.findViewById<android.widget.Switch?>(R.id.sw_audit_enabled)
+        val tvSize = dialogView.findViewById<TextView?>(R.id.tv_audit_size)
+
+        /** 把当前占用刷到描述行。 */
+        fun refreshSize() {
+            val bytes = AuditLog.sizeBytes()
+            tvSize?.text = getString(R.string.audit_size, formatBytesForAudit(bytes))
+        }
+
+        sw?.isChecked = AuditLog.isEnabled(act)
+        refreshSize()
+
+        sw?.setOnCheckedChangeListener { _, checked ->
+            AuditLog.setEnabled(act, checked)
+            /*
+             * 打开后**立刻记一笔**。
+             *
+             * 理由：用户看到「已打开」，但接下来什么操作都没做就去反馈问题，
+             * 打开时那份空的记录会让人以为功能坏了。留一行标记，
+             * 也能在报告里看出「记录是从这个时刻开始的」。
+             */
+            if (checked) {
+                AuditLog.record(act, getString(R.string.audit_enabled_mark))
+            }
+            refreshSize()
+        }
+
+        dialogView.findViewById<Button?>(R.id.btn_audit_view)?.setOnClickListener {
+            val body = AuditLog.readAll()
+            if (body.isBlank()) {
+                toast(getString(R.string.msg_audit_empty))
+                return@setOnClickListener
+            }
+            /*
+             * 复用日志弹窗：它已经有滚动到底、搜索、上一条/下一条、
+             * 底栏保存 —— 再写一个专用查看器纯属重复。
+             */
+            showLogDialog(
+                title = getString(R.string.title_audit_view),
+                detail = body,
+                cancelText = getString(R.string.btn_close),
+            )
+        }
+
+        dialogView.findViewById<Button?>(R.id.btn_audit_export)?.setOnClickListener {
+            val body = AuditLog.readAll()
+            if (body.isBlank()) {
+                toast(getString(R.string.msg_audit_empty))
+                return@setOnClickListener
+            }
+            showSaveLogsDialog(logsProvider = { AuditLog.readAll() })
+        }
+
+        dialogView.findViewById<Button?>(R.id.btn_audit_clear)?.setOnClickListener {
+            AlertDialog.Builder(act)
+                .setTitle(getString(R.string.title_audit_clear))
+                .setMessage(getString(R.string.msg_audit_clear))
+                .setPositiveButton(getString(R.string.btn_delete)) { _, _ ->
+                    AuditLog.clear()
+                    refreshSize()
+                    toast(getString(R.string.toast_audit_cleared))
+                }
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .show()
+        }
     }
 
     // ---- 会话保留（2026-12-03）----
@@ -3110,4 +3181,19 @@ internal fun MainActivity.showSystemLogFilterDialog() {
         }
         .setNegativeButton(getString(R.string.btn_cancel), null)
         .show()
+}
+
+/**
+ * 把字节数格式化成「123 B / 45.6 KB / 1.2 MB」。
+ *
+ * 审计区的占用显示用，不需要精确到个位 —— 用户关心的是「这东西占不占地方」。
+ */
+internal fun formatBytesForAudit(bytes: Long): String {
+    if (bytes <= 0) return "0 B"
+    val kb = 1024.0
+    return when {
+        bytes < kb -> "$bytes B"
+        bytes < kb * kb -> String.format(java.util.Locale.US, "%.1f KB", bytes / kb)
+        else -> String.format(java.util.Locale.US, "%.1f MB", bytes / (kb * kb))
+    }
 }

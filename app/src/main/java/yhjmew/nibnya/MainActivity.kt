@@ -28,6 +28,7 @@ import rikka.shizuku.Shizuku
 import java.io.*
 import java.util.*
 import yhjmew.nibnya.editor.dialogs.*
+import yhjmew.nibnya.editor.dialogs.formatBytesForAudit
 import yhjmew.nibnya.editor.EditorViewModel
 import yhjmew.nibnya.world.PackageResolver
 import yhjmew.nibnya.world.PackagePrefs
@@ -1963,8 +1964,23 @@ class MainActivity : ComponentActivity() {
                 tvFolder?.text = w.folderName
                 tvFolder?.visibility = if (w.displayName.isNullOrBlank() || w.displayName == w.folderName)
                     android.view.View.GONE else android.view.View.VISIBLE
-                tvTime?.text = if (w.lastModified > 0) fullTimeOf(w.lastModified)
-                               else getString(R.string.time_unknown)
+                /*
+                 * 时间行补上「多久之前」（2026-12-06）。
+                 *
+                 * 同名存档最直接的区分是**什么时候玩的**：
+                 * 两个「我的生存世界 (1)」，一个 19 天前、一个刚刚，
+                 * 用户扫一眼就知道该点哪个。绝对时间要自己换算，
+                 * 相对时间不用。
+                 *
+                 * 顺序按「越精确越靠前」排：先绝对（可对照），后相对（可速读）。
+                 */
+                tvTime?.text = if (w.lastModified > 0) {
+                    val abs = fullTimeOf(w.lastModified)
+                    val ago = agoTextOfMillis(w.lastModified)
+                    if (ago.isBlank()) abs else "$abs  ·  $ago"
+                } else {
+                    getString(R.string.time_unknown)
+                }
 
                 /*
                  * 所属安装（2026-12-03）。
@@ -2525,10 +2541,25 @@ class MainActivity : ComponentActivity() {
             items = list,
             tabOf = { backupTabOf(it) },
             linesOf = { b ->
-                val line1 = listTitleLine(worldName, folderId)
+                /*
+                 * 2026-12-05 改：不再每行重复存档名和 ID。
+                 *
+                 * 原来每一行都是
+                 *   「我的世界的拷贝 (1)  AqGvgllQHqs=」
+                 *   「[本地玩家] 2026-11-13 16:25:47  19天前」
+                 * 列表标题已经写了是哪个存档，20 行就重复 20 遍同一个串，
+                 * 把真正有区分度的时间挤到第二行。用户原话：
+                 * 「不知道哪个存档是哪个版本」。
+                 *
+                 * 现在主行 = 类型 + 时间（真正用来区分版本的信息），
+                 * 副行 = 相对时间 + 大小（大小能直接看出是整库还是单个文件）。
+                 */
                 val type = if (b.isPlayerData) getString(R.string.label_sub_local_player)
                            else getString(R.string.label_sub_world_data)
-                "$line1\n" + listSubLine(type, b.time, agoTextOfMillis(b.timestamp))
+                val ago = agoTextOfMillis(b.timestamp)
+                val size = sizeTextOf(b.file)
+                val sub = if (size.isEmpty()) ago else "$ago  ·  $size"
+                "${listSubLine(type, b.time, "")}\n$sub"
             },
             onShortClick = { worldVM.restoreBackup(this, it) },
             onLongClick = { showBackupManageMenu(it) },
@@ -2926,6 +2957,22 @@ class MainActivity : ComponentActivity() {
     private fun listSubLine(typeLabel: String, timeText: String, agoText: String): String =
         "[$typeLabel]  $timeText  $agoText"
 
+    /**
+     * 备份文件/目录的大小文案（空串 = 算不出来）。
+     *
+     * 目录要递归累加 —— 玩家数据备份是一个完整的 LevelDB 目录。
+     * 这里不追求精确，给个量级就够用户判断「这个是整库还是单个文件」。
+     */
+    private fun sizeTextOf(f: File): String {
+        return try {
+            val bytes = if (f.isDirectory) f.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+                        else f.length()
+            if (bytes <= 0) "" else formatBytesForAudit(bytes)
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     /** 从 timestamp 算出「多久之前」的文案 */
     private fun agoTextOfMillis(millis: Long): String {
         if (millis <= 0) return ""
@@ -3003,11 +3050,27 @@ class MainActivity : ComponentActivity() {
             items = drafts,
             tabOf = { draftTabOf(it) },
             linesOf = { d ->
-                val line1 = listTitleLine(d.worldName, d.folderId())
+                /*
+                 * 2026-12-05 改：不再每行重复存档名和 ID。
+                 *
+                 * 和备份列表同一个问题 —— 标题已经写了是哪个存档，
+                 * 每行再重复一遍纯属浪费，还挤掉了真正有用的信息。
+                 *
+                 * 现在主行 = 类型 + 时间，副行 = 相对时间 + 是否有原始数据。
+                 * 「有原始数据可对比」是草稿箱最有价值的信息（能看出这份草稿
+                 * 改了什么），所以单独留在副行，不跟时间挤。
+                 *
+                 * 「查看全部」模式下列表混着多个存档的草稿，那时仍补一行来源。
+                 */
                 val type = draftTypeLabel(d)
                 val orig = if (d.hasOriginal()) " · ${getString(R.string.draft_has_original)}" else ""
-                val line2 = listSubLine(type, fullTimeOf(d.savedAt), agoTextOf(d.minutesAgo())) + orig
-                "$line1\n$line2"
+                val who = if (viewAll) {
+                    val name = d.worldName?.takeIf { it.isNotBlank() } ?: d.folderId()
+                    "\n$name"
+                } else ""
+                val line1 = listSubLine(type, fullTimeOf(d.savedAt), "")
+                val line2 = agoTextOf(d.minutesAgo()) + orig
+                "$line1\n$line2$who"
             },
             onShortClick = { worldVM.restoreDraft(this, it) },
             onLongClick = { showDraftManageMenu(it) },

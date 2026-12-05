@@ -43,6 +43,7 @@ import yhjmew.nibnya.nbt.NbtTranslator.getString
 import yhjmew.nibnya.util.AppDirs
 import yhjmew.nibnya.util.PrivilegedExec
 import yhjmew.nibnya.util.AppLogger
+import yhjmew.nibnya.util.AuditLog
 import yhjmew.nibnya.util.BackupSettings
 import yhjmew.nibnya.util.DraftAutoSaver
 import yhjmew.nibnya.util.DraftStore
@@ -1416,12 +1417,14 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
 
     /** 打开世界数据（level.dat）：SAF 模式走 DocumentFile，否则走 File */
     fun openLevelDat(context: Context, folder: String) {
+        AuditLog.record(context, getString(R.string.audit_open_world), folder)
         if (isSafMode()) loadLevelDatViaSaf(context, folder)
         else loadLevelDat(context, folder)
     }
 
     /** 打开玩家数据（db/）：SAF 模式走 DocumentFile，否则走 File */
     fun openPlayerData(context: Context, folder: String, onSuccess: Runnable? = null) {
+        AuditLog.record(context, getString(R.string.audit_open_player), folder)
         when {
             isSafMode() -> loadPlayerDataViaSaf(context, folder, onSuccess)
             onSuccess == null -> loadPlayerData(context, folder)
@@ -1945,6 +1948,7 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
     // 保存
     // ============================================
     fun saveAndPushBack(context: Context, dataToSave: JsonObject?, folder: String) {
+        AuditLog.record(context, getString(R.string.audit_save_world), folder)
         viewModelScope.launch(Dispatchers.IO) {
             _isLoading.value = true
             _loadingMessage.value = getString(R.string.status_saving)
@@ -2430,6 +2434,12 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
 
             // 超出上限就删最旧（按类型分别计数）
             BackupSettings.prune(context, folderName, isPlayer)
+            AuditLog.record(
+                context,
+                getString(R.string.audit_backup_created),
+                folderName,
+                if (isPlayer) "db_$ts" else "level_$ts.dat",
+            )
             return true
         } catch (e: Exception) {
             Log.e("WorldVM", "Backup failed", e)
@@ -2460,11 +2470,13 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         }
     }
 
-    fun deleteCacheItem(item: CacheItem) {
+    fun deleteCacheItem(item: CacheItem, context: Context? = null) {
+        context?.let { AuditLog.record(it, getString(R.string.audit_delete_cache), item.name) }
         deleteRecursive(item.file)
     }
 
     fun clearAllCache(context: Context) {
+        AuditLog.record(context, getString(R.string.audit_clear_cache))
         val dir = worksDir(context)
         dir.listFiles()?.forEach { deleteRecursive(it) }
         currentWorkingDbPath = null
@@ -2533,6 +2545,7 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
     }
 
     fun restoreBackup(context: Context, backupItem: BackupItem) {
+        AuditLog.record(context, getString(R.string.audit_restore_backup), backupItem.name)
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val evm = editorVM ?: return@launch
@@ -2594,7 +2607,8 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         }
     }
 
-    fun deleteBackup(item: BackupItem) {
+    fun deleteBackup(item: BackupItem, context: Context? = null) {
+        context?.let { AuditLog.record(it, getString(R.string.audit_delete_backup), item.name) }
         deleteRecursive(item.file)
     }
 
@@ -2621,6 +2635,16 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         alsoBackups: Boolean,
         alsoDrafts: Boolean
     ): Pair<Boolean, String?> {
+        AuditLog.record(
+            context,
+            getString(R.string.audit_move_to_trash),
+            worldName ?: folder,
+            buildString {
+                append(folder)
+                if (alsoBackups) append(" · 同时删备份")
+                if (alsoDrafts) append(" · 同时删草稿")
+            },
+        )
         // SAF 模式：源是 content:// 路径，File.exists() 恒为 false，必须走 DocumentFile。
         // 顺序很重要：**先完整复制成功，才允许删源**；复制失败绝不动源目录。
         if (isSafMode()) {

@@ -1833,6 +1833,116 @@
                 android:paddingEnd="16dp"
                 android:layout_marginBottom="14dp" />
 
+            <!--
+              操作记录（U8，2026-12-05）
+
+              和上面的日志是两回事：
+                · 日志 = 软件自己说发生了什么（调试用，默认开）
+                · 操作记录 = 用户视角的「我点了什么」（复现问题用，默认关）
+
+              放在日志下面，因为用户找它的心智模型是「跟日志有关的」。
+            -->
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/app_divider"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="10dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/audit_section"
+                android:textColor="@color/app_text_primary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginTop="4dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:text="@string/audit_enabled"
+                    android:textColor="@color/app_text_primary"
+                    android:textSize="14sp" />
+
+                <Switch
+                    android:id="@+id/sw_audit_enabled"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/audit_enabled_desc"
+                android:textSize="12sp"
+                android:textColor="@color/app_text_secondary"
+                android:layout_marginBottom="4dp" />
+
+            <TextView
+                android:id="@+id/tv_audit_size"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="12sp"
+                android:textColor="@color/app_text_tertiary"
+                android:layout_marginBottom="6dp" />
+
+            <Button
+                android:tag="plain"
+                android:id="@+id/btn_audit_view"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="40dp"
+                android:text="@string/audit_btn_view"
+                android:textAllCaps="false"
+                android:textColor="@color/c_link_lang"
+                android:textSize="14sp"
+                android:gravity="start|center_vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:layout_marginBottom="4dp" />
+
+            <Button
+                android:tag="plain"
+                android:id="@+id/btn_audit_export"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="40dp"
+                android:text="@string/audit_btn_export"
+                android:textAllCaps="false"
+                android:textColor="@color/c_link_lang"
+                android:textSize="14sp"
+                android:gravity="start|center_vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:layout_marginBottom="4dp" />
+
+            <Button
+                android:tag="plain"
+                android:id="@+id/btn_audit_clear"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="40dp"
+                android:text="@string/audit_btn_clear"
+                android:textAllCaps="false"
+                android:textColor="@color/c_danger"
+                android:textSize="14sp"
+                android:gravity="start|center_vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:layout_marginBottom="14dp" />
+
             <!-- 自动清理范围（2026-11-08）
                  放在「清理日志…」下方：上面是「现在做什么」，
                  这里是「以后怎么管」，语义顺序才对。
