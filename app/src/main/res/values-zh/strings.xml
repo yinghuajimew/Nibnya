@@ -1201,4 +1201,12 @@ ID：%3$s
     <string name="audit_delete_key">删除项</string>
     <string name="audit_paste_key">粘贴覆盖</string>
     <string name="audit_rename_key">重命名项</string>
+    <string name="font_label">字体</string>
+    <string name="font_system">跟随系统</string>
+    <string name="font_current_custom">当前自定义字体</string>
+    <string name="font_import">导入字体文件…</string>
+    <string name="font_remove">移除自定义字体</string>
+    <string name="font_applied">已应用，正在重新加载界面…</string>
+    <string name="font_import_failed">导入失败，请换一个文件试试</string>
+    <string name="font_invalid">这个文件不是有效的字体</string>
 </resources>

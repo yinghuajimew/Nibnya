@@ -254,6 +254,62 @@
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp" />
 
+            <!--
+              字体（U7，2026-12-06）
+
+              默认「跟随系统」= 什么都不设，保持系统默认字体。
+
+              为什么要有这个：用户装了花哨的系统字体后，NBT 里的
+              英文键名、数字、等宽内容会挤在一起看不清。允许在这里
+              换回一个稳的字体，或者导入自己的。
+            -->
+            <LinearLayout
+                android:id="@+id/layout_app_font"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginTop="8dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/font_label"
+                        android:textColor="@color/app_text_primary"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/tv_app_font_value"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/font_system"
+                        android:textColor="@color/app_text_secondary"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text=" ▾"
+                    android:textSize="14sp"
+                    android:textColor="@color/c_link_lang" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/app_divider"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="10dp" />
+
             <!-- ═══════════════════════════════════════════════
                  按钮样式（2026-12-01）
                  第三方系统主题会把系统的 borderlessButtonStyle / btn_default

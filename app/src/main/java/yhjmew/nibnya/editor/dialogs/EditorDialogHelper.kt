@@ -33,6 +33,7 @@ import yhjmew.nibnya.nbt.NbtTranslator.getString
 import yhjmew.nibnya.util.AppLogger
 import yhjmew.nibnya.util.SystemLogCapture
 import yhjmew.nibnya.util.AuditLog
+import yhjmew.nibnya.util.AppFont
 import yhjmew.nibnya.ui.ButtonStyles
 import yhjmew.nibnya.world.SessionPrefs
 import yhjmew.nibnya.util.BackupSettings
@@ -980,6 +981,63 @@ fun MainActivity.showAppInfoDialog() {
                 worldVM.cleanUpOldSessions(this)
                 toast(getString(R.string.toast_session_cleared))
             }
+        }
+    }
+
+    // ---- 字体（U7，2026-12-06）----
+    run {
+        val act = this@showAppInfoDialog
+        val row = dialogView.findViewById<android.view.View?>(R.id.layout_app_font)
+        val tvValue = dialogView.findViewById<TextView?>(R.id.tv_app_font_value)
+
+        /** 把当前字体名刷到副标题。 */
+        fun refreshFontValue() {
+            val id = AppFont.selectedId(act)
+            tvValue?.text = when (id) {
+                AppFont.FONT_SYSTEM -> getString(R.string.font_system)
+                else -> {
+                    val p = AppFont.customPath(act)
+                    if (p.isNotBlank()) java.io.File(p).name
+                    else getString(R.string.font_system)
+                }
+            }
+        }
+        refreshFontValue()
+
+        row?.setOnClickListener {
+            val hasCustom = AppFont.customPath(act).isNotBlank()
+            val items = mutableListOf<String>()
+            items.add(getString(R.string.font_system))
+            if (hasCustom) items.add(getString(R.string.font_current_custom))
+            items.add(getString(R.string.font_import))
+            if (hasCustom) items.add(getString(R.string.font_remove))
+
+            AlertDialog.Builder(act)
+                .setTitle(getString(R.string.font_label))
+                .setItems(items.toTypedArray()) { d, which ->
+                    when {
+                        // 0 = 跟随系统
+                        which == 0 -> {
+                            AppFont.setSelectedId(act, AppFont.FONT_SYSTEM)
+                            AppFont.setCustomPath(act, "")
+                            refreshFontValue()
+                            toast(getString(R.string.font_applied))
+                        }
+                        // 「当前自定义」是只读展示项，点了什么都不做
+                        hasCustom && which == 1 -> Unit
+                        hasCustom && which == 2 -> fontPickLauncher.launch(arrayOf("*/*"))
+                        !hasCustom && which == 1 -> fontPickLauncher.launch(arrayOf("*/*"))
+                        hasCustom && which == 3 -> {
+                            AppFont.setCustomPath(act, "")
+                            AppFont.setSelectedId(act, AppFont.FONT_SYSTEM)
+                            refreshFontValue()
+                            toast(getString(R.string.font_applied))
+                        }
+                    }
+                    d.dismiss()
+                }
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .show()
         }
     }
 

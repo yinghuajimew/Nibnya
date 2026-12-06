@@ -40,6 +40,8 @@ import yhjmew.nibnya.mapart.MapArtViewModel
 import yhjmew.nibnya.mapart.MapArtViewModel.InventorySlotInfo
 import yhjmew.nibnya.mapart.showSlotGrid
 import yhjmew.nibnya.ui.ButtonStyles
+import yhjmew.nibnya.util.AppFont
+import yhjmew.nibnya.util.FontFactory
 import yhjmew.nibnya.util.AuditLog
 import yhjmew.nibnya.mapart.showPuzzlePreview
 import yhjmew.nibnya.nbt.BedrockParser
@@ -160,6 +162,76 @@ class MainActivity : ComponentActivity() {
     /** 待导出的内容（用户选目录期间暂存） */
     internal var pendingExportContent: String? = null
     internal var pendingExportName: String? = null
+
+    /**
+     * 字体文件选择（U7，2026-12-06）。
+     *
+     * 用 `OpenDocument` 而不是 `GetContent`：前者拿到的 Uri 有持久
+     * 读权限，用户重装/重启后仍能打开；后者只有一次性权限，
+     * 下次启动字体就失效了。
+     */
+    internal val fontPickLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            /*
+             * 复制到应用私有目录再加载。
+             *
+             * 不直接用 uri：Typeface.createFromFile 只认文件路径，
+             * content:// 读不了；而且外部文件随时可能被删。
+             * 复制一份到 filesDir/fonts/ 最稳，也就几十 KB 到几 MB。
+             */
+            val dir = java.io.File(filesDir, "fonts")
+            if (!dir.exists()) dir.mkdirs()
+            val dst = java.io.File(dir, "custom_font.ttf")
+
+            contentResolver.openInputStream(uri)?.use { ins ->
+                dst.outputStream().use { out -> ins.copyTo(out) }
+            }
+
+            if (!dst.exists() || dst.length() == 0L) {
+                toast(getString(R.string.font_import_failed))
+                return@registerForActivityResult
+            }
+
+            /*
+             * 先验证能不能解析 —— 用户可能选了个不是字体的文件
+             * （.ttf 后缀但内容是别的，或者是 .zip）。
+             * 解析失败就明确拒绝，别等到整个界面字体变回默认才让人困惑。
+             */
+            try {
+                android.graphics.Typeface.createFromFile(dst)
+            } catch (e: Throwable) {
+                dst.delete()
+                toast(getString(R.string.font_invalid))
+                return@registerForActivityResult
+            }
+
+            AppFont.setCustomPath(this, dst.absolutePath)
+            AppFont.setSelectedId(this, AppFont.FONT_CUSTOM)
+            toast(getString(R.string.font_applied))
+            recreateForFont()
+        } catch (e: Throwable) {
+            AppLogger.warn("Font", "导入字体失败：${e.message}")
+            toast(getString(R.string.font_import_failed))
+        }
+    }
+
+    /**
+     * 换字体后重建界面。
+     *
+     * 字体是在 View 创建时设的，已经画出来的控件没法热更新
+     * （除非遍历整棵树重设，但那样 LayoutParams、选中状态都得重算）。
+     * `recreate()` 会重建 Activity，比让用户手动大退轻一点。
+     */
+    internal fun recreateForFont() {
+        try {
+            recreate()
+        } catch (e: Throwable) {
+            AppLogger.warn("Font", "重建界面失败：${e.message}")
+        }
+    }
 
     private val exportDirLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -491,8 +563,31 @@ class MainActivity : ComponentActivity() {
         }
 
         requestWindowFeature(Window.FEATURE_NO_TITLE)
+
+        /*
+         * 全局字体（U7，2026-12-06）。
+         *
+         * ⚠️ 必须在 setContentView **之前**装。
+         *    Factory 只在「inflate 的这一刻」起作用，
+         *    装晚了这一屏的所有控件都已经用默认字体建好了。
+         *
+         * 之后再 applyToTree 扫一遍，兜住 Factory 拦不到的那部分
+         * （代码里直接 new 的 TextView、以及已经在别处建好的）。
+         */
+        try {
+            layoutInflater.factory2 = FontFactory()
+        } catch (e: Throwable) {
+            /*
+             * 装不上就算了 —— 宁可字体不生效，也不能让首页起不来。
+             * 常见原因：某个自定义 View 的构造器签名特殊，反射建不出来。
+             * 那种情况 Factory 会返回 null 退回系统默认创建，不影响功能。
+             */
+            AppLogger.warn("Font", "字体 Factory 安装失败：${e.message}")
+        }
+
         setContentView(R.layout.main)
         initViews()
+        AppFont.applyToTree(window?.decorView)
         applyTheme()
 
         worldVM.editorVM = editorVM

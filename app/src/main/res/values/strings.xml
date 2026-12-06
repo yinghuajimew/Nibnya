@@ -1198,4 +1198,12 @@ To keep a default-filtered tag, remove that rule and re-add the rest.</string>
     <string name="audit_delete_key">Delete item</string>
     <string name="audit_paste_key">Paste over</string>
     <string name="audit_rename_key">Rename item</string>
+    <string name="font_label">Font</string>
+    <string name="font_system">Follow system</string>
+    <string name="font_current_custom">Current custom font</string>
+    <string name="font_import">Import font file...</string>
+    <string name="font_remove">Remove custom font</string>
+    <string name="font_applied">Applied, reloading UI...</string>
+    <string name="font_import_failed">Import failed, try another file</string>
+    <string name="font_invalid">That file is not a valid font</string>
 </resources>
