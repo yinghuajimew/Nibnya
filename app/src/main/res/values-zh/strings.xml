@@ -1209,4 +1209,8 @@ ID：%3$s
     <string name="font_applied">已应用，正在重新加载界面…</string>
     <string name="font_import_failed">导入失败，请换一个文件试试</string>
     <string name="font_invalid">这个文件不是有效的字体</string>
+    <string name="font_delete_short">删除</string>
+    <string name="font_delete_files">删除字体文件…</string>
+    <string name="font_delete_title">删除字体文件</string>
+    <string name="font_deleted">已删除 %1$d 个字体文件</string>
 </resources>

@@ -1206,4 +1206,8 @@ To keep a default-filtered tag, remove that rule and re-add the rest.</string>
     <string name="font_applied">Applied, reloading UI...</string>
     <string name="font_import_failed">Import failed, try another file</string>
     <string name="font_invalid">That file is not a valid font</string>
+    <string name="font_delete_short">Delete</string>
+    <string name="font_delete_files">Delete font files...</string>
+    <string name="font_delete_title">Delete font files</string>
+    <string name="font_deleted">Deleted %1$d font file(s)</string>
 </resources>

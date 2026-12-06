@@ -303,6 +303,23 @@
                     android:textColor="@color/c_link_lang" />
             </LinearLayout>
 
+            <!--
+              字体列表：点开「字体」后在这里行内展开（2026-12-07）。
+
+              为什么不用弹窗：
+               1. 用户明确要求「像多线程那样」的展开式
+               2. 弹窗自己的 inflater 不受 FontFactory 管，
+                  列表项会显示成系统字体 —— 挑字体时看到的不是字体本身，
+                  这就没有意义了
+               3. 卸载 / 切换后要立刻看到效果，弹窗套弹窗的刷新链路太长
+            -->
+            <LinearLayout
+                android:id="@+id/layout_font_list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone" />
+
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"

@@ -984,60 +984,152 @@ fun MainActivity.showAppInfoDialog() {
         }
     }
 
-    // ---- 字体（U7，2026-12-06）----
+    // ---- 字体（U7，2026-12-07 改为行内展开）----
     run {
         val act = this@showAppInfoDialog
         val row = dialogView.findViewById<android.view.View?>(R.id.layout_app_font)
         val tvValue = dialogView.findViewById<TextView?>(R.id.tv_app_font_value)
+        val listBox = dialogView.findViewById<LinearLayout?>(R.id.layout_font_list)
 
-        /** 把当前字体名刷到副标题。 */
-        fun refreshFontValue() {
+        fun currentLabel(): String {
             val id = AppFont.selectedId(act)
-            tvValue?.text = when (id) {
-                AppFont.FONT_SYSTEM -> getString(R.string.font_system)
-                else -> {
-                    val p = AppFont.customPath(act)
-                    if (p.isNotBlank()) java.io.File(p).name
-                    else getString(R.string.font_system)
+            if (id == AppFont.FONT_SYSTEM) return getString(R.string.font_system)
+            val p = AppFont.customPath(act)
+            return if (p.isNotBlank()) java.io.File(p).nameWithoutExtension
+                   else getString(R.string.font_system)
+        }
+
+        fun refreshFontValue() {
+            tvValue?.text = currentLabel()
+        }
+
+        /**
+         * 重建展开区。
+         *
+         * ## 为什么要「整块重建」而不是原地改状态
+         * 切换 / 卸载字体后，每一行的「✓」位置、颜色、可用状态都可能变。
+         * 逐个控件去同步既啰嗦又容易漏（这正是之前「卸载后有的地方
+         * 还显示旧字体」的根因之一 —— 状态没刷全）。
+         * 直接 removeAllViews 重来，状态一定是对的。
+         */
+        fun rebuildList() {
+            val box = listBox ?: return
+            box.removeAllViews()
+
+            val density = act.resources.displayMetrics.density
+            fun dp(v: Int) = (v * density).toInt()
+
+            val installed = AppFont.installedFonts(act)
+            val currentPath = AppFont.customPath(act)
+            val currentId = AppFont.selectedId(act)
+
+            /** 加一行可选/可点项目。 */
+            fun addRow(
+                label: String,
+                selected: Boolean,
+                trailing: String? = null,
+                onClick: () -> Unit,
+            ) {
+                val ctx: android.content.Context = act
+                val line = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(dp(8), dp(10), dp(8), dp(10))
+                }
+                line.addView(TextView(ctx).apply {
+                    text = if (selected) "✓" else ""
+                    textSize = 14f
+                    setTextColor(ContextCompat.getColor(ctx, R.color.c_accent))
+                    setPadding(0, 0, dp(6), 0)
+                })
+                line.addView(TextView(ctx).apply {
+                    text = label
+                    textSize = 14f
+                    setTextColor(
+                        ContextCompat.getColor(
+                            ctx,
+                            if (selected) R.color.c_accent else R.color.app_text_primary
+                        )
+                    )
+                    layoutParams = LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                if (trailing != null) {
+                    line.addView(TextView(ctx).apply {
+                        text = trailing
+                        textSize = 12f
+                        setTextColor(ContextCompat.getColor(ctx, R.color.c_danger))
+                        setPadding(dp(8), 0, 0, 0)
+                    })
+                }
+                line.setOnClickListener { onClick() }
+                box.addView(line)
+            }
+
+            // ① 跟随系统
+            addRow(getString(R.string.font_system), currentId == AppFont.FONT_SYSTEM) {
+                /*
+                 * 只清「选择」，**不删文件**（2026-12-07）。
+                 * 用户可能只是暂时想回到系统字体，过两天又想换回来。
+                 * 删文件是不可逆的，不该替他做这个决定。
+                 */
+                AppFont.setSelectedId(act, AppFont.FONT_SYSTEM)
+                AppFont.invalidateCache()
+                refreshFontValue()
+                rebuildList()
+                toast(getString(R.string.font_applied))
+                act.recreateForFont()
+            }
+
+            // ② 每个已导入的字体
+            installed.forEach { f ->
+                val isCurrent = currentId != AppFont.FONT_SYSTEM &&
+                    currentPath == f.absolutePath
+                addRow(
+                    label = AppFont.displayNameOf(f),
+                    selected = isCurrent,
+                    trailing = getString(R.string.font_delete_short),
+                ) {
+                    /*
+                     * 点行尾的「删除」区域不好判定，所以整行点击 = 选中；
+                     * 删除放在下面单独一行，避免误触。
+                     */
+                    AppFont.setSelectedId(act, AppFont.FONT_CUSTOM)
+                    AppFont.setCustomPath(act, f.absolutePath)
+                    refreshFontValue()
+                    rebuildList()
+                    toast(getString(R.string.font_applied))
+                    act.recreateForFont()
+                }
+            }
+
+            // ③ 导入
+            addRow(getString(R.string.font_import), false) {
+                fontPickLauncher.launch(arrayOf("*/*"))
+            }
+
+            // ④ 删除已导入的文件（有才显示）
+            if (installed.isNotEmpty()) {
+                addRow(getString(R.string.font_delete_files), false) {
+                    showFontDeleteDialog(installed) {
+                        // 删完后重建：当前选中的可能刚被删掉
+                        AppFont.invalidateCache()
+                        refreshFontValue()
+                        rebuildList()
+                    }
                 }
             }
         }
+
         refreshFontValue()
 
         row?.setOnClickListener {
-            val hasCustom = AppFont.customPath(act).isNotBlank()
-            val items = mutableListOf<String>()
-            items.add(getString(R.string.font_system))
-            if (hasCustom) items.add(getString(R.string.font_current_custom))
-            items.add(getString(R.string.font_import))
-            if (hasCustom) items.add(getString(R.string.font_remove))
-
-            AlertDialog.Builder(act)
-                .setTitle(getString(R.string.font_label))
-                .setItems(items.toTypedArray()) { d, which ->
-                    when {
-                        // 0 = 跟随系统
-                        which == 0 -> {
-                            AppFont.setSelectedId(act, AppFont.FONT_SYSTEM)
-                            AppFont.setCustomPath(act, "")
-                            refreshFontValue()
-                            toast(getString(R.string.font_applied))
-                        }
-                        // 「当前自定义」是只读展示项，点了什么都不做
-                        hasCustom && which == 1 -> Unit
-                        hasCustom && which == 2 -> fontPickLauncher.launch(arrayOf("*/*"))
-                        !hasCustom && which == 1 -> fontPickLauncher.launch(arrayOf("*/*"))
-                        hasCustom && which == 3 -> {
-                            AppFont.setCustomPath(act, "")
-                            AppFont.setSelectedId(act, AppFont.FONT_SYSTEM)
-                            refreshFontValue()
-                            toast(getString(R.string.font_applied))
-                        }
-                    }
-                    d.dismiss()
-                }
-                .setNegativeButton(getString(R.string.btn_cancel), null)
-                .show()
+            val box = listBox ?: return@setOnClickListener
+            if (box.visibility == android.view.View.VISIBLE) {
+                box.visibility = android.view.View.GONE
+            } else {
+                rebuildList()
+                box.visibility = android.view.View.VISIBLE
+            }
         }
     }
 
@@ -3306,4 +3398,46 @@ internal fun formatBytesForAudit(bytes: Long): String {
         bytes < kb * kb -> String.format(java.util.Locale.US, "%.1f KB", bytes / kb)
         else -> String.format(java.util.Locale.US, "%.1f MB", bytes / (kb * kb))
     }
+}
+
+/**
+ * 删除已导入的字体文件（U7，2026-12-07）。
+ *
+ * 和「切回系统字体」是两件事：那个只是不用，这个才是真删。
+ * 分成两步是因为删文件不可逆 —— 用户可能只是暂时不想用。
+ */
+fun MainActivity.showFontDeleteDialog(
+    files: List<java.io.File>,
+    onDone: () -> Unit = {},
+) {
+    val labels = files.map { it.nameWithoutExtension }.toTypedArray()
+    val checked = BooleanArray(files.size)
+    AlertDialog.Builder(this)
+        .setTitle(getString(R.string.font_delete_title))
+        .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+            checked[which] = isChecked
+        }
+        .setPositiveButton(getString(R.string.btn_delete)) { _, _ ->
+            var n = 0
+            files.forEachIndexed { idx, f ->
+                if (!checked[idx]) return@forEachIndexed
+                val wasCurrent = AppFont.customPath(this) == f.absolutePath
+                if (f.delete()) n++
+                if (wasCurrent) {
+                    // 删的正是当前用的 → 退回系统字体
+                    AppFont.setSelectedId(this, AppFont.FONT_SYSTEM)
+                    AppFont.setCustomPath(this, "")
+                }
+            }
+            AppFont.invalidateCache()
+            toast(getString(R.string.font_deleted, n))
+            onDone()
+            /*
+             * 删掉的是当前字体时，已经画出来的控件还带着旧字体的
+             * Typeface 引用 —— 必须重建界面才能清干净。
+             */
+            if (n > 0) recreateForFont()
+        }
+        .setNegativeButton(getString(R.string.btn_cancel), null)
+        .show()
 }

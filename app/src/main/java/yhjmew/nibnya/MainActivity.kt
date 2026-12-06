@@ -42,6 +42,7 @@ import yhjmew.nibnya.mapart.showSlotGrid
 import yhjmew.nibnya.ui.ButtonStyles
 import yhjmew.nibnya.util.AppFont
 import yhjmew.nibnya.util.FontFactory
+import yhjmew.nibnya.util.FontDialogHook
 import yhjmew.nibnya.util.AuditLog
 import yhjmew.nibnya.mapart.showPuzzlePreview
 import yhjmew.nibnya.nbt.BedrockParser
@@ -182,9 +183,17 @@ class MainActivity : ComponentActivity() {
              * content:// 读不了；而且外部文件随时可能被删。
              * 复制一份到 filesDir/fonts/ 最稳，也就几十 KB 到几 MB。
              */
-            val dir = java.io.File(filesDir, "fonts")
+            val dir = AppFont.fontDir(this)
             if (!dir.exists()) dir.mkdirs()
-            val dst = java.io.File(dir, "custom_font.ttf")
+
+            /*
+             * 文件名必须唯一（2026-12-07 修）。
+             *
+             * 之前固定叫 `custom_font.ttf`，导第二个就把第一个覆盖了 ——
+             * 用户想换回以前的字体时发现没了。
+             * 这里用时间戳，每导入一次都是一个独立文件。
+             */
+            val dst = java.io.File(dir, "font_${System.currentTimeMillis()}.ttf")
 
             contentResolver.openInputStream(uri)?.use { ins ->
                 dst.outputStream().use { out -> ins.copyTo(out) }
@@ -3389,6 +3398,26 @@ class MainActivity : ComponentActivity() {
         }
         return true
     }
+
+    /**
+     * 显示弹窗并套用全局字体（U7，2026-12-07）。
+     *
+     * ## 为什么需要它
+     * `AlertDialog` 用的是它自己 Context 的 inflater，
+     * 我们装在 Activity 上的 `FontFactory` 拦不到 ——
+     * 弹窗里的标题、按钮、列表项全是系统字体。
+     *
+     * 所以每个弹窗显示时都要额外扫一遍。新代码请用这个入口，
+     * 别再直接 `.show()`。
+     */
+    internal fun AlertDialog.showWithFont(): AlertDialog {
+        show()
+        FontDialogHook.attach(this)
+        return this
+    }
+
+    internal fun AlertDialog.Builder.showWithFont(): AlertDialog =
+        create().showWithFont()
 
     // ============================================
     // 结果处理

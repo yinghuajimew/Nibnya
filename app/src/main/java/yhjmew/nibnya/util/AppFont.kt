@@ -89,6 +89,37 @@ object AppFont {
     }
 
     // ============================================
+    // 已导入字体清单（2026-12-07）
+    // ============================================
+
+    /**
+     * 用户导入过的所有字体（文件名列表）。
+     *
+     * ## 为什么需要保留清单
+     * 之前只有一个 `custom_font.ttf` 固定文件名，导第二个就覆盖第一个。
+     * 用户「切回默认」之后再也找不回之前导的那个 —— 文件可能还在，
+     * 但界面上没有任何入口，等于丢了。
+     *
+     * 而且卸载时**只清设置、不删文件**：用户可能只是暂时想回到系统字体，
+     * 过两天又想换回来。删文件是不可逆的，没必要替他做这个决定。
+     * 真占空间了就几十 KB 到几 MB，可以接受。
+     */
+    fun fontDir(context: Context): File = File(context.filesDir, "fonts")
+
+    /** 磁盘上实际存在的字体文件（按名字排序）。 */
+    fun installedFonts(context: Context): List<File> = try {
+        fontDir(context).listFiles()
+            ?.filter { it.isFile && it.length() > 0 }
+            ?.sortedBy { it.name }
+            ?: emptyList()
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    /** 用户给某个字体文件起的显示名（默认为文件名）。 */
+    fun displayNameOf(f: File): String = f.nameWithoutExtension
+
+    // ============================================
     // 加载
     // ============================================
 
@@ -151,6 +182,32 @@ object AppFont {
         } ?: return
         tv.typeface = face
     }
+
+    /**
+     * 给一个已经建好的弹窗套用字体（2026-12-07）。
+     *
+     * ## 为什么需要这个
+     * `LayoutInflater.Factory` 只拦 Activity 的 inflater。
+     * `AlertDialog.Builder(this).show()` 内部用的是**另一套**
+     * inflater（dialog 自己的 Context 里新建的），我们的 Factory
+     * 根本管不到 —— 于是弹窗里的标题、按钮、列表项全是系统字体。
+     *
+     * 用户看到的就是「有的地方换了、有的地方没换」。
+     *
+     * 解法：在每个弹窗 `show()` 之后调一次这里，遍历它的窗口内容。
+     * 这是唯一能覆盖系统弹窗的办法（不改 AlertDialog 的源码）。
+     */
+    fun applyToDialog(dialog: android.app.Dialog?) {
+        val d = dialog ?: return
+        try {
+            val window = d.window ?: return
+            applyToTree(window.decorView)
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** 给 PopupWindow / PopupMenu 之类（它们同样不走 Activity 的 inflater）。 */
+    fun applyToPopup(root: View?) = applyToTree(root)
 
     /**
      * 给整棵视图树应用字体。
