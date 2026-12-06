@@ -1188,4 +1188,14 @@ To keep a default-filtered tag, remove that rule and re-add the rest.</string>
     <string name="toast_audit_cleared">Activity log cleared</string>
     <string name="msg_audit_export_hint">Send this to the developer so the exact order of actions can be replayed.</string>
     <string name="audit_enabled_mark">Recording started</string>
+    <string name="audit_edit_value">Edit field</string>
+    <string name="audit_open_list">Open list</string>
+    <string name="audit_list_player">Players</string>
+    <string name="audit_list_map">Maps</string>
+    <string name="audit_list_village">Villages</string>
+    <string name="audit_list_global">Global data</string>
+    <string name="audit_open_settings">Open settings</string>
+    <string name="audit_delete_key">Delete item</string>
+    <string name="audit_paste_key">Paste over</string>
+    <string name="audit_rename_key">Rename item</string>
 </resources>

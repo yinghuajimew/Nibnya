@@ -40,6 +40,7 @@ import yhjmew.nibnya.mapart.MapArtViewModel
 import yhjmew.nibnya.mapart.MapArtViewModel.InventorySlotInfo
 import yhjmew.nibnya.mapart.showSlotGrid
 import yhjmew.nibnya.ui.ButtonStyles
+import yhjmew.nibnya.util.AuditLog
 import yhjmew.nibnya.mapart.showPuzzlePreview
 import yhjmew.nibnya.nbt.BedrockParser
 import yhjmew.nibnya.nbt.NbtTranslator
@@ -848,16 +849,27 @@ class MainActivity : ComponentActivity() {
         // 边缘滑动在 dispatchTouchEvent 里统一处理（见 handleEdgeSwipe）
 
         // 侧边栏按钮
+        /*
+         * 这几条都记一笔审计（2026-12-06）。
+         *
+         * 用户要复现的往往不是「打开了什么」，而是**顺序**：
+         * 「先点联机玩家改了玩家名 → 再点村庄改了村庄名 → 保存」。
+         * 缺了导航这一步，记录看着就像凭空多出两处修改。
+         */
         findViewById<View?>(R.id.btn_online_players)?.setOnClickListener {
+            AuditLog.record(this, getString(R.string.audit_open_list), getString(R.string.audit_list_player))
             sc?.isVisible = false; ensureDbLoaded { showMultiPlayerDialog() }
         }
         findViewById<View?>(R.id.btn_map_nbt)?.setOnClickListener {
+            AuditLog.record(this, getString(R.string.audit_open_list), getString(R.string.audit_list_map))
             sc?.isVisible = false; ensureDbLoaded { showMapListDialog() }
         }
         findViewById<View?>(R.id.btn_village_nbt)?.setOnClickListener {
+            AuditLog.record(this, getString(R.string.audit_open_list), getString(R.string.audit_list_village))
             sc?.isVisible = false; ensureDbLoaded { showVillageListDialog() }
         }
         findViewById<View?>(R.id.btn_global_nbt)?.setOnClickListener {
+            AuditLog.record(this, getString(R.string.audit_open_list), getString(R.string.audit_list_global))
             sc?.isVisible = false; ensureDbLoaded { showGlobalDataDialog() }
         }
         findViewById<View?>(R.id.btn_search_nbt)?.setOnClickListener {

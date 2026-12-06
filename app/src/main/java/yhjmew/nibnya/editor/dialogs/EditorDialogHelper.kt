@@ -472,11 +472,21 @@ fun MainActivity.showEditValueDialog(key: String, item: JsonObject, listElementI
     val type = item.get("t").asInt
     if (type == 9 || type == 10) { toast(getString(R.string.toast_click_detail)); return }
 
-    val input = EditText(this)
-    if (item.has("v")) {
+    /*
+     * 记下旧值，供审计用（2026-12-06）。
+     *
+     * 只记「改了 GameType」没有用 —— 用户要复现的是
+     * 「把 GameType 从 1 改成 0」这个具体动作。
+     */
+    val oldValue = if (item.has("v")) {
         val v = item.get("v")
-        input.setText(if (v.isJsonArray) v.toString() else v.asString)
+        if (v.isJsonArray) v.toString() else v.asString
+    } else {
+        ""
     }
+
+    val input = EditText(this)
+    input.setText(oldValue)
 
     var showAutocomplete = false
     var detectedType = "all"
@@ -541,6 +551,39 @@ fun MainActivity.showEditValueDialog(key: String, item: JsonObject, listElementI
                     arr.set(idx, newV)
                 }
             }
+
+            /*
+             * 审计：记「改了什么」（2026-12-06）。
+             *
+             * 除了字段名，还要带上**在哪个路径下**：
+             * 同一个 key 在 level.dat 里可能出现很多次（比如玩家物品里的
+             * `Name`、村庄里的 `Name`），只写字段名用户根本认不出是哪一个。
+             *
+             * 路径取 editorVM.pathStack —— 它是「用户当前所在的那一层」，
+             * 比自己去翻 JSON 树可靠。
+             */
+            run {
+                val path = buildList {
+                    addAll(editorVM.pathStack)
+                }.filterNotNull().filter { it.isNotBlank() }.joinToString(" / ")
+                val newValue = item.get("v")?.let {
+                    if (it.isJsonArray) it.toString() else it.asString
+                } ?: ""
+                val where = listOfNotNull(
+                    editorVM.currentTargetKey.value?.takeIf { it.isNotBlank() },
+                    path.takeIf { it.isNotBlank() },
+                ).joinToString(" · ")
+                AuditLog.record(
+                    this,
+                    getString(R.string.audit_edit_value),
+                    key,
+                    buildString {
+                        append(oldValue).append(" → ").append(newValue)
+                        if (where.isNotBlank()) append("  @ ").append(where)
+                    },
+                )
+            }
+
             refreshAfterEdit()
         } catch (e: Exception) { toast(getString(R.string.err_save_failed, e.message)) }
     }.show()
@@ -810,6 +853,15 @@ fun MainActivity.showAppInfoDialog() {
             // 高度按当前页重算：外观只有两项、编辑器很长，不重算会留一大块空白
             remeasure()
         }
+
+        /*
+         * 记录「打开了设置」（2026-12-06）。
+         *
+         * 只记打开，不记每个标签的切换：
+         * 用户翻标签找东西很频繁，逐条记会把真正有价值的
+         * 「改了什么」淹掉。审计的价值在信噪比，不在覆盖率。
+         */
+        AuditLog.record(this, getString(R.string.audit_open_settings))
 
         // 默认停在「外观」
         var currentTab = tabs.first()

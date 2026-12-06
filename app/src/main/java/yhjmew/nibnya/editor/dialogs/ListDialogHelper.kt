@@ -1,5 +1,6 @@
 package yhjmew.nibnya.editor.dialogs
 
+import yhjmew.nibnya.util.AuditLog
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.ClipData
@@ -300,6 +301,7 @@ private fun MainActivity.copyPlayerJson(key: String) {
 }
 
 private fun MainActivity.pastePlayerJson(targetKey: String, onSuccess: Runnable?) {
+    AuditLog.record(this, getString(R.string.audit_paste_key), targetKey)
     val clipEl = getPasteSource()
     if (clipEl == null) { toast(getString(R.string.toast_clipboard_empty)); return }
 
@@ -325,6 +327,7 @@ private fun MainActivity.pastePlayerJson(targetKey: String, onSuccess: Runnable?
 }
 
 private fun MainActivity.deletePlayerKey(key: String, onSuccess: Runnable?) {
+    AuditLog.record(this, getString(R.string.audit_delete_key), key)
     AlertDialog.Builder(this)
         .setTitle(getString(R.string.title_remove_warning))
         .setMessage(getString(R.string.msg_delete_confirm, key))
@@ -342,6 +345,7 @@ private fun MainActivity.deletePlayerKey(key: String, onSuccess: Runnable?) {
 private fun MainActivity.renamePlayerKey(
     oldKey: String, type: Int, onSuccess: Runnable?
 ) {
+    AuditLog.record(this, getString(R.string.audit_rename_key), oldKey)
     val input = EditText(this).apply { setText(oldKey) }
     AlertDialog.Builder(this)
         .setTitle(getString(R.string.title_rename_key))

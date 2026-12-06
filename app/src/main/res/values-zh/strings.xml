@@ -1191,4 +1191,14 @@ ID：%3$s
     <string name="toast_audit_cleared">操作记录已清空</string>
     <string name="msg_audit_export_hint">把这份内容发给开发者，能帮你还原当时的操作顺序。</string>
     <string name="audit_enabled_mark">已开始记录</string>
+    <string name="audit_edit_value">修改字段</string>
+    <string name="audit_open_list">打开列表</string>
+    <string name="audit_list_player">联机玩家</string>
+    <string name="audit_list_map">地图数据</string>
+    <string name="audit_list_village">村庄数据</string>
+    <string name="audit_list_global">全局数据</string>
+    <string name="audit_open_settings">打开设置</string>
+    <string name="audit_delete_key">删除项</string>
+    <string name="audit_paste_key">粘贴覆盖</string>
+    <string name="audit_rename_key">重命名项</string>
 </resources>
