@@ -1,5 +1,6 @@
 package yhjmew.nibnya
 
+import yhjmew.nibnya.util.AppFont.tf
 import yhjmew.nibnya.util.FontAlertDialog
 import android.annotation.SuppressLint
 import androidx.activity.ComponentActivity
@@ -1654,6 +1655,7 @@ class MainActivity : ComponentActivity() {
                 textSize = 12f
                 setPadding(28, 20, 28, 12)
                 setLineSpacing(0f, 1.25f)
+                tf()
             }
             root.addView(hint)
         }
@@ -1662,12 +1664,18 @@ class MainActivity : ComponentActivity() {
             hint = getString(R.string.pkg_search_hint)
             setSingleLine()
             setPadding(28, 20, 28, 20)
+            /*
+             * hint 与正文都用同一个 Typeface，所以这一行两者都覆盖到了。
+             * 之前漏掉这里，表现就是「搜索名称 / 包名」是系统字体。
+             */
+            tf()
         }
         root.addView(search)
 
         val sortBar = TextView(this).apply {
             setPadding(28, 14, 28, 14)
             textSize = 13f
+            tf()
         }
         root.addView(sortBar)
 
@@ -1678,6 +1686,7 @@ class MainActivity : ComponentActivity() {
                 isChecked = PackagePrefs.useInternal(this@MainActivity)
                 setPadding(28, 10, 28, 10)
                 textSize = 13f
+                tf()
                 setOnCheckedChangeListener { _, checked ->
                     PackagePrefs.setUseInternal(this@MainActivity, checked)
                 }

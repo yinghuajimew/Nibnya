@@ -202,6 +202,26 @@ object AppFont {
         }
     }
 
+    /**
+     * 给「代码里直接 new 出来的」控件套字体（2026-12-07）。
+     *
+     * Factory 只拦 LayoutInflater。项目里大量地方是
+     * `TextView(ctx).apply { ... }`，那些 View 完全绕过 Factory，
+     * 表现就是「这个弹窗里有的字换了、有的没换」。
+     *
+     * 用法：`TextView(ctx).apply { tf() }` —— 只加一行，读起来也不打断。
+     *
+     * 名字取 `tf` 而不是 `applyFont`：这些地方往往是长链式调用，
+     * 短名字更不碍事（项目里到处都是 apply{}）。
+     */
+    fun TextView.tf() {
+        try {
+            val face = current(context) ?: return
+            typeface = face
+        } catch (_: Throwable) {
+        }
+    }
+
     /** 给单个 View 应用字体（只处理 TextView 及其子类）。 */
     fun apply(view: View) {
         val tv = view as? TextView ?: return

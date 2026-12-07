@@ -1,5 +1,6 @@
 package yhjmew.nibnya.editor.dialogs
 
+import yhjmew.nibnya.util.AppFont.tf
 import yhjmew.nibnya.util.FontAlertDialog
 import android.app.AlertDialog
 import android.content.Context
@@ -1613,6 +1614,7 @@ fun MainActivity.showAppInfoDialog() {
                 textSize = 14f
                 setTextColor(ContextCompat.getColor(ctx, R.color.c_link_lang))
                 setPadding(0, pad, 0, pad)
+                tf()
             }
             val chip = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1623,6 +1625,7 @@ fun MainActivity.showAppInfoDialog() {
                     textSize = 14f
                     setTextColor(ContextCompat.getColor(ctx, R.color.c_link_lang))
                     setPadding(0, pad, 0, pad)
+                    tf()
                 })
             }
             return chip to label

@@ -1,5 +1,6 @@
 package yhjmew.nibnya.map
 
+import yhjmew.nibnya.util.AppFont
 import yhjmew.nibnya.util.FontAlertDialog
 import android.widget.TextView
 import android.widget.Toast
@@ -40,7 +41,8 @@ class MapPageController(
 
     private val mapView: MapView? = activity.findViewById(R.id.map_view)
     private val tvWorld: TextView? = activity.findViewById(R.id.tv_map_world)
-    private val tvStatus: TextView? = activity.findViewById(R.id.tv_map_status)
+    private val tvStatus: TextView? = activity.findViewById<TextView>(R.id.tv_map_status)
+        ?.apply { AppFont.apply(this) }
     private val tvRadius: TextView? = activity.findViewById(R.id.tv_map_radius)
     private val tvGrid: TextView? = activity.findViewById(R.id.tv_map_grid)
     private val tvReadout: TextView? = activity.findViewById(R.id.tv_map_readout)
