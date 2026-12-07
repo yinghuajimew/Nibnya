@@ -1,5 +1,6 @@
 package yhjmew.nibnya.editor.dialogs
 
+import yhjmew.nibnya.util.FontAlertDialog
 import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
@@ -66,7 +67,7 @@ internal fun MainActivity.showCopyExportDialog(element: JsonElement, nameHint: S
         getString(R.string.clip_format_snbt),
         getString(R.string.clip_format_text)
     )
-    AlertDialog.Builder(this)
+    FontAlertDialog.DlgBuilder(this)
         .setTitle(getString(R.string.title_copy_as))
         .setItems(labels) { _, w ->
             val fmt = when (w) {
@@ -91,7 +92,7 @@ private fun MainActivity.showExportDestDialog(
         getString(R.string.export_dest_download),
         getString(R.string.export_dest_choose)
     )
-    AlertDialog.Builder(this)
+    FontAlertDialog.DlgBuilder(this)
         .setTitle(getString(R.string.title_export_to))
         .setItems(dests) { _, d ->
             when (d) {
@@ -120,7 +121,7 @@ private fun MainActivity.exportToDefaultDir(element: JsonElement, fmt: Int, name
         toast(getString(R.string.toast_exported_to, saved.absolutePath))
     } else {
         // 没权限：提示并引导选目录（SAF 不需要权限）
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.export_dest_download))
             .setMessage(getString(R.string.msg_export_need_permission))
             .setPositiveButton(getString(R.string.export_dest_choose)) { _, _ ->
@@ -157,14 +158,14 @@ internal fun MainActivity.getPasteSource(): JsonElement? {
 fun MainActivity.showRootMenu() {
     val current = editorVM.nbtData.value ?: run { toast(getString(R.string.toast_no_data)); return }
     val ops = arrayOf(getString(R.string.action_add_tag), getString(R.string.action_paste_tag), getString(R.string.action_copy_root), getString(R.string.action_paste_root), getString(R.string.action_clear_all))
-    AlertDialog.Builder(this).setTitle(getString(R.string.menu_root_title)).setItems(ops) { _, w ->
+    FontAlertDialog.DlgBuilder(this).setTitle(getString(R.string.menu_root_title)).setItems(ops) { _, w ->
         when (w) {
             0 -> showAddChildDialog(current)
             1 -> {
                 val clip = getPasteSource()
                 if (clip == null) { toast(getString(R.string.toast_clipboard_empty)); return@setItems }
                 val input = EditText(this).apply { hint = getString(R.string.hint_new_tag_name) }
-                AlertDialog.Builder(this).setTitle(getString(R.string.title_paste_as)).setView(input)
+                FontAlertDialog.DlgBuilder(this).setTitle(getString(R.string.title_paste_as)).setView(input)
                     .setPositiveButton(getString(R.string.btn_confirm)) { _, _ ->
                         val n = input.text.toString()
                         if (n.isNotEmpty() && !current.has(n)) {
@@ -185,7 +186,7 @@ fun MainActivity.showRootMenu() {
                 // 若粘进来的是标签包装 {t,v}，取其内层 compound
                 val incoming = if (newObj.has("t") && newObj.has("v") && newObj.get("v").isJsonObject)
                     newObj.getAsJsonObject("v") else newObj
-                AlertDialog.Builder(this).setTitle(getString(R.string.msg_confirm_replace)).setMessage(getString(R.string.msg_replace_all_data))
+                FontAlertDialog.DlgBuilder(this).setTitle(getString(R.string.msg_confirm_replace)).setMessage(getString(R.string.msg_replace_all_data))
                     .setPositiveButton(getString(R.string.btn_replace)) { _, _ ->
                         ArrayList(current.keySet()).forEach { current.remove(it) }
                         incoming.entrySet().forEach { current.add(it.key, it.value.deepCopy()) }
@@ -193,7 +194,7 @@ fun MainActivity.showRootMenu() {
                         refreshAfterEdit(); toast(getString(R.string.toast_replaced))
                     }.setNegativeButton(getString(R.string.btn_cancel), null).show()
             }
-            4 -> AlertDialog.Builder(this).setTitle(getString(R.string.dialog_danger_title)).setMessage(getString(R.string.btn_confirm_clear))
+            4 -> FontAlertDialog.DlgBuilder(this).setTitle(getString(R.string.dialog_danger_title)).setMessage(getString(R.string.btn_confirm_clear))
                 .setPositiveButton(getString(R.string.btn_clear)) { _, _ ->
                     ArrayList(current.keySet()).forEach { current.remove(it) }
                     refreshAfterEdit(); toast(getString(R.string.toast_cleared))
@@ -207,7 +208,7 @@ fun MainActivity.showRootMenu() {
 // ============================================
 fun MainActivity.showLongPressMenu(key: String?, itemData: JsonObject) {
     val ops = arrayOf(getString(R.string.menu_copy), getString(R.string.menu_paste), getString(R.string.menu_delete), getString(R.string.menu_rename), getString(R.string.menu_add_child))
-    AlertDialog.Builder(this).setTitle(getString(R.string.title_manage, key)).setItems(ops) { _, w ->
+    FontAlertDialog.DlgBuilder(this).setTitle(getString(R.string.title_manage, key)).setItems(ops) { _, w ->
         if (editorVM.isTreeMode.value) {
             handleTreeLongPress(w, key ?: "", itemData)
         } else {
@@ -264,7 +265,7 @@ private fun MainActivity.handleTreeLongPress(w: Int, fallbackKey: String, fallba
                 // 根：作为新字段加入根数据，让用户输入字段名
                 val rootObj = editorVM.nbtData.value ?: return
                 val input = EditText(this).apply { hint = getString(R.string.hint_new_tag_name) }
-                AlertDialog.Builder(this)
+                FontAlertDialog.DlgBuilder(this)
                     .setTitle(getString(R.string.title_paste_as))
                     .setView(input)
                     .setPositiveButton(getString(R.string.btn_confirm)) { _, _ ->
@@ -344,7 +345,7 @@ private fun MainActivity.showTreeRenameDialog(
     adapter: NbtTreeAdapter
 ) {
     val input = EditText(this).apply { setText(oldKey) }
-    AlertDialog.Builder(this).setTitle(getString(R.string.title_rename)).setView(input)
+    FontAlertDialog.DlgBuilder(this).setTitle(getString(R.string.title_rename)).setView(input)
         .setPositiveButton(getString(R.string.btn_confirm)) { _, _ ->
             val nk = input.text.toString().trim()
             if (nk.isEmpty() || parent.has(nk)) {
@@ -364,7 +365,7 @@ private fun MainActivity.showTreeRenameDialog(
 // ============================================
 private fun MainActivity.showRenameDialog(oldKey: String?, itemData: JsonObject?, parent: JsonObject) {
     val input = EditText(this).apply { setText(oldKey) }
-    AlertDialog.Builder(this).setTitle(getString(R.string.title_rename)).setView(input)
+    FontAlertDialog.DlgBuilder(this).setTitle(getString(R.string.title_rename)).setView(input)
         .setPositiveButton(getString(R.string.btn_confirm)) { _, _ ->
             val nk = input.text.toString().trim()
             if (nk.isEmpty() || parent.has(nk)) { toast(getString(R.string.toast_Invalid_name)); return@setPositiveButton }
@@ -427,14 +428,14 @@ fun MainActivity.showAddChildDialog(parent: JsonObject) {
     val types = arrayOf("Byte(1)","Short(2)","Int(3)","Long(4)","Float(5)","Double(6)",
         "ByteArray(7)","String(8)","List(9)","Compound(10)","IntArray(11)","LongArray(12)")
     val ids = intArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
-    AlertDialog.Builder(this).setTitle(getString(R.string.menu_add_child)).setItems(types) { _, w ->
+    FontAlertDialog.DlgBuilder(this).setTitle(getString(R.string.menu_add_child)).setItems(types) { _, w ->
         showNameInputDialog(parent, ids[w])
     }.setNegativeButton(getString(R.string.btn_cancel), null).show()
 }
 
 private fun MainActivity.showNameInputDialog(parent: JsonObject, type: Int) {
     val input = EditText(this).apply { hint = getString(R.string.text_name) }
-    AlertDialog.Builder(this).setTitle(getString(R.string.hint_new_tag_name)).setView(input)
+    FontAlertDialog.DlgBuilder(this).setTitle(getString(R.string.hint_new_tag_name)).setView(input)
         .setPositiveButton(getString(R.string.btn_create)) { _, _ ->
             val name = input.text.toString()
             if (name.isEmpty() || parent.has(name)) { toast(getString(R.string.toast_Invalid_name)); return@setPositiveButton }
@@ -503,7 +504,7 @@ fun MainActivity.showEditValueDialog(key: String, item: JsonObject, listElementI
         if (dt != "all") { detectedType = dt; showAutocomplete = true }
     }
 
-    val builder = AlertDialog.Builder(this)
+    val builder = FontAlertDialog.DlgBuilder(this)
     builder.setTitle(getString(R.string.title_edit_type_key, getTypeName(type), key))
 
     if (showAutocomplete) {
@@ -623,7 +624,7 @@ fun MainActivity.showArrayPaginationDialog(key: String, arr: JsonArray) {
             }
         })
     }
-    AlertDialog.Builder(this).setTitle(getString(R.string.title_manage, key)).setView(layout)
+    FontAlertDialog.DlgBuilder(this).setTitle(getString(R.string.title_manage, key)).setView(layout)
         .setPositiveButton(getString(R.string.btn_view_and_edit_clips)) { _, _ ->
             try {
                 var s = etStart.text.toString().toInt()
@@ -640,7 +641,7 @@ private fun MainActivity.showSubArrayEditDialog(original: JsonArray, start: Int,
     for (i in 0..<count) { sb.append(original[start + i]); if (i < count - 1) sb.append(",") }
     sb.append("]")
     val input = EditText(this).apply { setText(sb.toString()) }
-    AlertDialog.Builder(this).setTitle(getString(R.string.title_edit_range, start, start + count - 1)).setView(input)
+    FontAlertDialog.DlgBuilder(this).setTitle(getString(R.string.title_edit_range, start, start + count - 1)).setView(input)
         .setPositiveButton(getString(R.string.btn_save)) { _, _ ->
             try {
                 val parsed = JsonParser.parseString(input.text.toString())
@@ -665,7 +666,7 @@ fun MainActivity.showEditorSearchDialog() {
         else nbtAdapter?.filter(q)
     }
 
-    val dialog = AlertDialog.Builder(this).setTitle(getString(R.string.title_search_nbt_data)).setView(et)
+    val dialog = FontAlertDialog.DlgBuilder(this).setTitle(getString(R.string.title_search_nbt_data)).setView(et)
         .setPositiveButton(getString(R.string.btn_close), null)
         .setNeutralButton(getString(R.string.btn_clear)) { _, _ -> applyFilter(null); et.setText("") }
         .create()
@@ -689,7 +690,7 @@ fun MainActivity.showEditorSearchDialog() {
 // ============================================
 fun MainActivity.showViewOptionsDialog() {
     val items = arrayOf(getString(R.string.mode_raw), getString(R.string.mode_raw_trans), getString(R.string.mode_smart), getString(R.string.mode_simple))
-    AlertDialog.Builder(this).setTitle(getString(R.string.title_view_mode))
+    FontAlertDialog.DlgBuilder(this).setTitle(getString(R.string.title_view_mode))
         .setSingleChoiceItems(items, editorVM.viewMode.value) { d, which ->
             editorVM.setViewMode(which)
             prefs?.edit { putInt("view_mode", which) }
@@ -708,7 +709,7 @@ fun MainActivity.showOpenByKeyDialog() {
     layout.addView(TextView(this).apply { text = getString(R.string.text_open_nbt_by_name_hint) })
     val etKey = EditText(this); layout.addView(etKey)
     val cbHex = CheckBox(this).apply { text = getString(R.string.title_hex_16_hexadecimal_mode) }; layout.addView(cbHex)
-    AlertDialog.Builder(this).setTitle(getString(R.string.title_open_nbt_by_name)).setView(layout)
+    FontAlertDialog.DlgBuilder(this).setTitle(getString(R.string.title_open_nbt_by_name)).setView(layout)
         .setPositiveButton(getString(R.string.btn_confirm)) { _, _ ->
             val input = etKey.text.toString()
             if (input.isEmpty()) { toast(getString(R.string.toast_input_cannot_be_empty)); return@setPositiveButton }
@@ -736,7 +737,7 @@ fun MainActivity.showAppInfoDialog() {
         ButtonStyles.rememberThenApplyAll(dialogView)
     }
 
-    val dialog = AlertDialog.Builder(this).setView(dialogView).create()
+    val dialog = FontAlertDialog.DlgBuilder(this).setView(dialogView).create()
     dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
     dialog.show()
 
@@ -843,8 +844,11 @@ fun MainActivity.showAppInfoDialog() {
                 tv?.let {
                     it.setTextColor(if (on) accentNow() else dimNow())
                     it.setTypeface(
-                        null,
-                        if (on) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL
+                        AppFont.styledOf(
+                            it.context,
+                            if (on) android.graphics.Typeface.BOLD
+                            else android.graphics.Typeface.NORMAL
+                        )
                     )
                     it.setBackgroundColor(
                         if (on) selectedBgNow() else android.graphics.Color.TRANSPARENT
@@ -951,7 +955,7 @@ fun MainActivity.showAppInfoDialog() {
         }
 
         dialogView.findViewById<Button?>(R.id.btn_audit_clear)?.setOnClickListener {
-            AlertDialog.Builder(act)
+            FontAlertDialog.DlgBuilder(act)
                 .setTitle(getString(R.string.title_audit_clear))
                 .setMessage(getString(R.string.msg_audit_clear))
                 .setPositiveButton(getString(R.string.btn_delete)) { _, _ ->
@@ -1008,9 +1012,8 @@ fun MainActivity.showAppInfoDialog() {
          *
          * ## 为什么要「整块重建」而不是原地改状态
          * 切换 / 卸载字体后，每一行的「✓」位置、颜色、可用状态都可能变。
-         * 逐个控件去同步既啰嗦又容易漏（这正是之前「卸载后有的地方
-         * 还显示旧字体」的根因之一 —— 状态没刷全）。
-         * 直接 removeAllViews 重来，状态一定是对的。
+         * 逐个控件去同步既啰嗦又容易漏 —— 这正是之前「卸载后有的地方
+         * 还显示旧字体」的根因之一。直接 removeAllViews 重来，状态一定对。
          */
         fun rebuildList() {
             val box = listBox ?: return
@@ -1023,11 +1026,17 @@ fun MainActivity.showAppInfoDialog() {
             val currentPath = AppFont.customPath(act)
             val currentId = AppFont.selectedId(act)
 
-            /** 加一行可选/可点项目。 */
+            /**
+             * 加一行。
+             *
+             * @param onDelete 非空时在右侧显示「删除」，各自独立于行点击 ——
+             *                 之前整行都是「切换」，想删还得再进一层弹窗勾选，
+             *                 完全是多余的一步（用户明确吐槽过）。
+             */
             fun addRow(
                 label: String,
                 selected: Boolean,
-                trailing: String? = null,
+                onDelete: (() -> Unit)? = null,
                 onClick: () -> Unit,
             ) {
                 val ctx: android.content.Context = act
@@ -1036,12 +1045,15 @@ fun MainActivity.showAppInfoDialog() {
                     gravity = android.view.Gravity.CENTER_VERTICAL
                     setPadding(dp(8), dp(10), dp(8), dp(10))
                 }
+
                 line.addView(TextView(ctx).apply {
                     text = if (selected) "✓" else ""
                     textSize = 14f
                     setTextColor(ContextCompat.getColor(ctx, R.color.c_accent))
                     setPadding(0, 0, dp(6), 0)
+                    AppFont.apply(this)
                 })
+
                 line.addView(TextView(ctx).apply {
                     text = label
                     textSize = 14f
@@ -1051,22 +1063,32 @@ fun MainActivity.showAppInfoDialog() {
                             if (selected) R.color.c_accent else R.color.app_text_primary
                         )
                     )
-                    layoutParams = LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                    )
+                    AppFont.apply(this)
                 })
-                if (trailing != null) {
+
+                if (onDelete != null) {
                     line.addView(TextView(ctx).apply {
-                        text = trailing
-                        textSize = 12f
+                        text = getString(R.string.font_delete_short)
+                        textSize = 13f
                         setTextColor(ContextCompat.getColor(ctx, R.color.c_danger))
-                        setPadding(dp(8), 0, 0, 0)
+                        setPadding(dp(12), dp(4), dp(4), dp(4))
+                        AppFont.apply(this)
+                        setOnClickListener { onDelete() }
                     })
                 }
+
                 line.setOnClickListener { onClick() }
                 box.addView(line)
             }
 
             // ① 跟随系统
-            addRow(getString(R.string.font_system), currentId == AppFont.FONT_SYSTEM) {
+            addRow(
+                label = getString(R.string.font_system),
+                selected = currentId == AppFont.FONT_SYSTEM,
+            ) {
                 /*
                  * 只清「选择」，**不删文件**（2026-12-07）。
                  * 用户可能只是暂时想回到系统字体，过两天又想换回来。
@@ -1087,12 +1109,32 @@ fun MainActivity.showAppInfoDialog() {
                 addRow(
                     label = AppFont.displayNameOf(f),
                     selected = isCurrent,
-                    trailing = getString(R.string.font_delete_short),
+                    onDelete = {
+                        FontAlertDialog.DlgBuilder(act)
+                            .setTitle(getString(R.string.font_delete_title))
+                            .setMessage(getString(R.string.font_delete_confirm, AppFont.displayNameOf(f)))
+                            .setPositiveButton(getString(R.string.btn_delete)) { _, _ ->
+                                val wasCurrent = AppFont.customPath(act) == f.absolutePath
+                                val ok = try { f.delete() } catch (_: Throwable) { false }
+                                if (!ok) {
+                                    toast(getString(R.string.font_delete_failed))
+                                    return@setPositiveButton
+                                }
+                                if (wasCurrent) {
+                                    // 删的正是当前用的 → 退回系统字体
+                                    AppFont.setSelectedId(act, AppFont.FONT_SYSTEM)
+                                    AppFont.setCustomPath(act, "")
+                                }
+                                AppFont.invalidateCache()
+                                refreshFontValue()
+                                rebuildList()
+                                toast(getString(R.string.font_deleted_one))
+                                if (wasCurrent) act.recreateForFont()
+                            }
+                            .setNegativeButton(getString(R.string.btn_cancel), null)
+                            .show()
+                    },
                 ) {
-                    /*
-                     * 点行尾的「删除」区域不好判定，所以整行点击 = 选中；
-                     * 删除放在下面单独一行，避免误触。
-                     */
                     AppFont.setSelectedId(act, AppFont.FONT_CUSTOM)
                     AppFont.setCustomPath(act, f.absolutePath)
                     refreshFontValue()
@@ -1105,18 +1147,6 @@ fun MainActivity.showAppInfoDialog() {
             // ③ 导入
             addRow(getString(R.string.font_import), false) {
                 fontPickLauncher.launch(arrayOf("*/*"))
-            }
-
-            // ④ 删除已导入的文件（有才显示）
-            if (installed.isNotEmpty()) {
-                addRow(getString(R.string.font_delete_files), false) {
-                    showFontDeleteDialog(installed) {
-                        // 删完后重建：当前选中的可能刚被删掉
-                        AppFont.invalidateCache()
-                        refreshFontValue()
-                        rebuildList()
-                    }
-                }
             }
         }
 
@@ -1162,7 +1192,7 @@ fun MainActivity.showAppInfoDialog() {
              * 会丢当前标签页和滚动位置 —— 用户改的是一个开关，
              * 却要重新翻到那一页，体验更差。
              */
-            AlertDialog.Builder(this)
+            FontAlertDialog.DlgBuilder(this)
                 .setTitle(getString(R.string.title_restart_needed))
                 .setMessage(getString(R.string.msg_restart_needed))
                 .setPositiveButton(getString(R.string.btn_restart_now)) { d, _ ->
@@ -1752,7 +1782,7 @@ fun MainActivity.showAppInfoDialog() {
                         setPadding(pad, pad / 2, pad, 0)
                         addView(edit)
                     }
-                    val dlg = AlertDialog.Builder(act)
+                    val dlg = FontAlertDialog.DlgBuilder(act)
                         .setTitle(getString(R.string.log_search))
                         .setView(wrap)
                         .setPositiveButton(getString(R.string.btn_search), null)
@@ -1802,7 +1832,7 @@ fun MainActivity.showAppInfoDialog() {
                 levelChip.setOnClickListener {
                     val all = arrayOf("ALL", "WARN", "ERROR")
                     val labels = all.map { levelLabel(it) }.toTypedArray()
-                    AlertDialog.Builder(act)
+                    FontAlertDialog.DlgBuilder(act)
                         .setItems(labels) { d, which ->
                             curLevel = all[which]
                             prefs?.edit()?.putString("debug_log_level", curLevel)?.apply()
@@ -1820,7 +1850,7 @@ fun MainActivity.showAppInfoDialog() {
                         getString(R.string.log_source_app),
                         getString(R.string.log_source_system),
                     )
-                    AlertDialog.Builder(act)
+                    FontAlertDialog.DlgBuilder(act)
                         .setItems(labels) { d, which ->
                             curSource = which
                             sourceText.text = sourceLabel(curSource)
@@ -1844,7 +1874,7 @@ fun MainActivity.showAppInfoDialog() {
                     val days = AppLogger.logDays()
                     if (days.isNotEmpty()) {
                         val labels = days.map { dayLabel(it) }.toTypedArray()
-                        AlertDialog.Builder(act)
+                        FontAlertDialog.DlgBuilder(act)
                             .setItems(labels) { d, which ->
                                 curDay = days[which]
                                 dayText.text = dayLabel(curDay!!)
@@ -1879,7 +1909,7 @@ fun MainActivity.showAppInfoDialog() {
             val checked = all.map { AppLogger.isLevelRecorded(it) }.toBooleanArray()
 
             // 这里在 showAppInfoDialog 的函数体里，直接调 MainActivity 的方法
-            AlertDialog.Builder(this@showAppInfoDialog)
+            FontAlertDialog.DlgBuilder(this@showAppInfoDialog)
                 .setTitle(getString(R.string.title_record_levels))
                 .setMultiChoiceItems(
                     all.map { it.label }.toTypedArray(),
@@ -2046,7 +2076,7 @@ fun MainActivity.showAppInfoDialog() {
     dialogView.findViewById<Button?>(R.id.btn_debug_clear_logs)?.setOnClickListener {
         // 手动清理是破坏性操作，说清楚范围再确认一次
         val total = AppLogger.logDays().size
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.debug_clear_logs))
             .setMessage(
                 if (total <= 0) getString(R.string.msg_log_clear_noop)
@@ -2178,7 +2208,7 @@ fun MainActivity.showAppInfoDialog() {
 
         addCaption("· 五种里哪种能同时看见「5」「分」「自定义」，就用哪种")
 
-        android.app.AlertDialog.Builder(act)
+        FontAlertDialog.DlgBuilder(act)
             .setTitle(getString(R.string.debug_layout_probe))
             .setView(android.widget.ScrollView(act).apply { addView(root) })
             .setPositiveButton(getString(R.string.btn_close), null)
@@ -2188,7 +2218,7 @@ fun MainActivity.showAppInfoDialog() {
     dialogView.findViewById<Button?>(R.id.btn_debug_crash)?.setOnClickListener {
         // 崩溃测试是真的把进程弄崩，必须二次确认。
         // 文案要明确说清楚「点了会发生什么」，不能只写「确定吗」。
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.debug_crash_confirm_title))
             .setMessage(getString(R.string.debug_crash_confirm_msg))
             .setPositiveButton(getString(R.string.debug_crash_confirm_ok)) { _, _ ->
@@ -2841,7 +2871,7 @@ private fun MainActivity.showCustomNumberDialog(
         hint = getString(R.string.hint_number_range, min, max)
         setText(if (current in min..max) current.toString() else "")
     }
-    AlertDialog.Builder(this)
+    FontAlertDialog.DlgBuilder(this)
         .setTitle(title)
         .setView(input)
         .setPositiveButton(getString(R.string.btn_confirm)) { _, _ ->
@@ -3290,7 +3320,7 @@ internal fun MainActivity.showSystemLogFilterDialog() {
             setPadding(dp(4), dp(6), dp(4), dp(12))
             gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
             setOnClickListener {
-                AlertDialog.Builder(ctx)
+                FontAlertDialog.DlgBuilder(ctx)
                     .setTitle(getString(R.string.title_merge_defaults))
                     .setMessage(getString(R.string.msg_merge_defaults))
                     .setPositiveButton(getString(R.string.btn_merge)) { _, _ ->
@@ -3321,7 +3351,7 @@ internal fun MainActivity.showSystemLogFilterDialog() {
          * 否则改一条规则要确认三遍就没法用了。
          */
         if (defaultInput.visibility != android.view.View.VISIBLE) {
-            AlertDialog.Builder(ctx)
+            FontAlertDialog.DlgBuilder(ctx)
                 .setTitle(getString(R.string.title_edit_default_blocklist))
                 .setMessage(getString(R.string.msg_edit_default_blocklist))
                 .setPositiveButton(getString(R.string.btn_confirm)) { _, _ ->
@@ -3339,7 +3369,7 @@ internal fun MainActivity.showSystemLogFilterDialog() {
     }
 
     resetDefaultBtn.setOnClickListener {
-        AlertDialog.Builder(ctx)
+        FontAlertDialog.DlgBuilder(ctx)
             .setTitle(getString(R.string.title_reset_default_blocklist))
             .setMessage(getString(R.string.msg_reset_default_blocklist))
             .setPositiveButton(getString(R.string.btn_confirm)) { _, _ ->
@@ -3355,7 +3385,7 @@ internal fun MainActivity.showSystemLogFilterDialog() {
             .show()
     }
 
-    AlertDialog.Builder(this)
+    FontAlertDialog.DlgBuilder(this)
         .setTitle(getString(R.string.title_sys_log_filter))
         .setView(scroll)
         .setPositiveButton(getString(R.string.btn_confirm)) { _, _ ->
@@ -3406,38 +3436,3 @@ internal fun formatBytesForAudit(bytes: Long): String {
  * 和「切回系统字体」是两件事：那个只是不用，这个才是真删。
  * 分成两步是因为删文件不可逆 —— 用户可能只是暂时不想用。
  */
-fun MainActivity.showFontDeleteDialog(
-    files: List<java.io.File>,
-    onDone: () -> Unit = {},
-) {
-    val labels = files.map { it.nameWithoutExtension }.toTypedArray()
-    val checked = BooleanArray(files.size)
-    AlertDialog.Builder(this)
-        .setTitle(getString(R.string.font_delete_title))
-        .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
-            checked[which] = isChecked
-        }
-        .setPositiveButton(getString(R.string.btn_delete)) { _, _ ->
-            var n = 0
-            files.forEachIndexed { idx, f ->
-                if (!checked[idx]) return@forEachIndexed
-                val wasCurrent = AppFont.customPath(this) == f.absolutePath
-                if (f.delete()) n++
-                if (wasCurrent) {
-                    // 删的正是当前用的 → 退回系统字体
-                    AppFont.setSelectedId(this, AppFont.FONT_SYSTEM)
-                    AppFont.setCustomPath(this, "")
-                }
-            }
-            AppFont.invalidateCache()
-            toast(getString(R.string.font_deleted, n))
-            onDone()
-            /*
-             * 删掉的是当前字体时，已经画出来的控件还带着旧字体的
-             * Typeface 引用 —— 必须重建界面才能清干净。
-             */
-            if (n > 0) recreateForFont()
-        }
-        .setNegativeButton(getString(R.string.btn_cancel), null)
-        .show()
-}

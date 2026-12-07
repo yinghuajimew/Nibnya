@@ -1,5 +1,6 @@
 package yhjmew.nibnya.editor.dialogs
 
+import yhjmew.nibnya.util.FontAlertDialog
 import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
@@ -372,7 +373,7 @@ fun MainActivity.showAutocompleteDialog(targetInput: EditText, dataType: String)
         }
     }
 
-    val dialog = AlertDialog.Builder(this)
+    val dialog = FontAlertDialog.DlgBuilder(this)
         .setTitle(getString(R.string.title_choose_type, getString(categoryLabelRes(current))))
         .setView(root)
         .setNegativeButton(R.string.btn_cancel, null)

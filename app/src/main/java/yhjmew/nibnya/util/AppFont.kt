@@ -1,5 +1,6 @@
 package yhjmew.nibnya.util
 
+import yhjmew.nibnya.util.AppFont
 import android.content.Context
 import android.graphics.Typeface
 import android.util.AttributeSet
@@ -171,6 +172,35 @@ object AppFont {
      * 绝大多数用户用默认字体，不该为这个功能付出性能代价。
      */
     fun isActive(context: Context): Boolean = selectedId(context) != FONT_SYSTEM
+
+    /**
+     * 取「当前字体 + 指定样式」的 Typeface（2026-12-07）。
+     *
+     * ## 为什么必须用这个
+     * `tv.setTypeface(null, Typeface.BOLD)` 的语义是
+     * 「**把字族清空**，只保留 BOLD」—— 于是控件退回系统默认字族。
+     *
+     * 项目里 11 处这么写（底部三格导航、设置页标签、树形图标的
+     * 类型字母……），表现就是：主界面大部分地方换了字体，唯独
+     * 这几个地方还是系统字体。
+     *
+     * 正确写法是 `tv.setTypeface(AppFont.styled(ctx, Typeface.BOLD))`：
+     * 在用户选的字族上派生 BOLD，两者都要。
+     *
+     * 跟随系统时返回 null —— 这时 `setTypeface(null, style)`
+     * 恰好就是原来的行为，不用特判。
+     */
+    /** 与 [styled] 相同，只是调用处读起来更顺（`styledOf(tv.context, BOLD)`）。 */
+    fun styledOf(context: Context, style: Int): Typeface? = styled(context, style)
+
+    fun styled(context: Context, style: Int): Typeface? {
+        val base = current(context) ?: return null
+        return try {
+            Typeface.create(base, style)
+        } catch (_: Throwable) {
+            base
+        }
+    }
 
     /** 给单个 View 应用字体（只处理 TextView 及其子类）。 */
     fun apply(view: View) {

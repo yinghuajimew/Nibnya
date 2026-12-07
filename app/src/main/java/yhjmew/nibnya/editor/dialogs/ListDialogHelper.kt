@@ -1,5 +1,6 @@
 package yhjmew.nibnya.editor.dialogs
 
+import yhjmew.nibnya.util.FontAlertDialog
 import yhjmew.nibnya.util.AuditLog
 import android.annotation.SuppressLint
 import android.app.AlertDialog
@@ -123,7 +124,7 @@ private fun MainActivity.showGlobalDataListDialog() {
         }
     }
     val lv = ListView(this).apply { this.adapter = adapter }
-    val dialog = AlertDialog.Builder(this)
+    val dialog = FontAlertDialog.DlgBuilder(this)
         .setTitle(getString(R.string.title_global_system_data_count, displayList.size))
         .setView(lv)
         .setNegativeButton(getString(R.string.btn_close), null)
@@ -203,7 +204,7 @@ private fun MainActivity.showListDialogUI(
         }
         val toDelete = adapter.selectedList
         if (toDelete.isEmpty()) { adapter.setSelectionMode(false); toast(getString(R.string.toast_batch_mode_off)); return@setOnClickListener }
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.title_batch_delete))
             .setMessage(getString(R.string.msg_delete_items_confirm, toDelete.size))
             .setPositiveButton(getString(R.string.btn_delete)) { _, _ ->
@@ -233,7 +234,7 @@ private fun MainActivity.showListDialogUI(
             }.setNegativeButton(getString(R.string.btn_cancel), null).show()
     }
 
-    val dialog = AlertDialog.Builder(this)
+    val dialog = FontAlertDialog.DlgBuilder(this)
         .setCustomTitle(customTitle)
         .setNeutralButton(getString(R.string.btn_more_actions)) { _, _ -> showPlayerRootMenu(dataList, type) }
         .setNegativeButton(getString(R.string.btn_cancel), null)
@@ -259,7 +260,7 @@ private fun MainActivity.showListDialogUI(
         if (adapter.isSelectionMode()) return@OnItemLongClickListener false
         val targetKey = adapter.getItem(pos)
         val ops = arrayOf(getString(R.string.msg_copy_data_json), getString(R.string.btn_paste_overlay), getString(R.string.btn_list_long_press_rename), getString(R.string.btn_list_long_press_delete))
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.title_manage, targetKey))
             .setItems(ops) { _, w ->
                 when (w) {
@@ -305,7 +306,7 @@ private fun MainActivity.pastePlayerJson(targetKey: String, onSuccess: Runnable?
     val clipEl = getPasteSource()
     if (clipEl == null) { toast(getString(R.string.toast_clipboard_empty)); return }
 
-    AlertDialog.Builder(this)
+    FontAlertDialog.DlgBuilder(this)
         .setTitle(getString(R.string.title_overwrite_warning))
         .setMessage(getString(R.string.msg_full_overwrite_confirm, targetKey))
         .setPositiveButton(getString(R.string.btn_cover)) { _, _ ->
@@ -328,7 +329,7 @@ private fun MainActivity.pastePlayerJson(targetKey: String, onSuccess: Runnable?
 
 private fun MainActivity.deletePlayerKey(key: String, onSuccess: Runnable?) {
     AuditLog.record(this, getString(R.string.audit_delete_key), key)
-    AlertDialog.Builder(this)
+    FontAlertDialog.DlgBuilder(this)
         .setTitle(getString(R.string.title_remove_warning))
         .setMessage(getString(R.string.msg_delete_confirm, key))
         .setPositiveButton(getString(R.string.btn_delete)) { _, _ ->
@@ -347,7 +348,7 @@ private fun MainActivity.renamePlayerKey(
 ) {
     AuditLog.record(this, getString(R.string.audit_rename_key), oldKey)
     val input = EditText(this).apply { setText(oldKey) }
-    AlertDialog.Builder(this)
+    FontAlertDialog.DlgBuilder(this)
         .setTitle(getString(R.string.title_rename_key))
         .setMessage(getString(R.string.msg_move_to_new_key))
         .setView(input)
@@ -395,12 +396,12 @@ fun MainActivity.showPlayerRootMenu(currentList: MutableList<String>, dataType: 
     )
     if (dataType == MainActivity.TYPE_MAP) menuList.add(getString(R.string.msg_create_puzzle))
 
-    AlertDialog.Builder(this)
+    FontAlertDialog.DlgBuilder(this)
         .setTitle(getString(R.string.title_more_operations))
         .setItems(menuList.toTypedArray()) { _, w ->
             when {
                 // 删除全部
-                w == 2 -> AlertDialog.Builder(this)
+                w == 2 -> FontAlertDialog.DlgBuilder(this)
                     .setTitle(getString(R.string.title_danger_warning))
                     .setMessage(getString(R.string.msg_delete_all_type_data, currentList.size, typeName))
                     .setPositiveButton(getString(R.string.btn_delete_all)) { _, _ ->
@@ -430,7 +431,7 @@ fun MainActivity.showPlayerRootMenu(currentList: MutableList<String>, dataType: 
                 else -> {
                     val mode = w
                     val input = EditText(this).apply { hint = hintName }
-                    AlertDialog.Builder(this)
+                    FontAlertDialog.DlgBuilder(this)
                         .setTitle(getString(R.string.title_new_type_key, typeName))
                         .setView(input)
                         .setPositiveButton(getString(R.string.btn_create)) { _, _ ->

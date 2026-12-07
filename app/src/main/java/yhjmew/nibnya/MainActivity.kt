@@ -1,5 +1,6 @@
 package yhjmew.nibnya
 
+import yhjmew.nibnya.util.FontAlertDialog
 import android.annotation.SuppressLint
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -187,13 +188,25 @@ class MainActivity : ComponentActivity() {
             if (!dir.exists()) dir.mkdirs()
 
             /*
-             * 文件名必须唯一（2026-12-07 修）。
+             * 用**原始文件名**，不自己编号（2026-12-07 修）。
              *
-             * 之前固定叫 `custom_font.ttf`，导第二个就把第一个覆盖了 ——
-             * 用户想换回以前的字体时发现没了。
-             * 这里用时间戳，每导入一次都是一个独立文件。
+             * 之前用时间戳（font_1796567640287），用户在列表里
+             * 完全分不清哪个是微软雅黑、哪个是思源黑体 —— 只能挨个点开试。
+             * 字体文件本来就有名字，直接沿用最直观。
+             *
+             * 重名时加 (2)(3) 后缀，不覆盖已有的。
              */
-            val dst = java.io.File(dir, "font_${System.currentTimeMillis()}.ttf")
+            val original = queryDisplayName(uri)?.takeIf { it.isNotBlank() } ?: "font.ttf"
+            // 去掉扩展名，统一按业务需要补
+            val baseName = original.substringBeforeLast('.', original)
+                .ifBlank { "font" }
+                .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            var dst = java.io.File(dir, "$baseName.ttf")
+            var seq = 2
+            while (dst.exists()) {
+                dst = java.io.File(dir, "$baseName ($seq).ttf")
+                seq++
+            }
 
             contentResolver.openInputStream(uri)?.use { ins ->
                 dst.outputStream().use { out -> ins.copyTo(out) }
@@ -234,6 +247,23 @@ class MainActivity : ComponentActivity() {
      * （除非遍历整棵树重设，但那样 LayoutParams、选中状态都得重算）。
      * `recreate()` 会重建 Activity，比让用户手动大退轻一点。
      */
+    /**
+     * 取 SAF Uri 背后的真实文件名（2026-12-07）。
+     *
+     * 字体列表要显示「微软雅黑」而不是「font_1796567640287」，
+     * 所以导入时必须把原始名字留下来。
+     */
+    private fun queryDisplayName(uri: android.net.Uri): String? {
+        return try {
+            contentResolver.query(uri, null, null, null, null)?.use { c ->
+                val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0 && c.moveToFirst()) c.getString(idx) else null
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     internal fun recreateForFont() {
         try {
             recreate()
@@ -320,7 +350,7 @@ class MainActivity : ComponentActivity() {
             val pad = (10 * resources.displayMetrics.density).toInt()
             setPadding(pad * 2, pad, 0, pad)
         }
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.title_puzzle_ask_crop))
             .setMessage(getString(R.string.msg_puzzle_ask_crop))
             .setView(chk)
@@ -620,7 +650,7 @@ class MainActivity : ComponentActivity() {
             Build.VERSION.SDK_INT >= 30 -> {
                 // Android 11+ 需要所有文件访问权限
                 if (!Environment.isExternalStorageManager()) {
-                    AlertDialog.Builder(this)
+                    FontAlertDialog.DlgBuilder(this)
                         .setTitle(getString(R.string.title_need_all_files))
                         .setMessage(getString(R.string.msg_need_all_files))
                         .setPositiveButton(getString(R.string.btn_go_grant)) { _, _ ->
@@ -820,7 +850,7 @@ class MainActivity : ComponentActivity() {
             worldVM.offerCreateKey.collect { keyName ->
                 keyName?.let {
                     worldVM.clearOfferCreateKey()
-                    AlertDialog.Builder(this@MainActivity)
+                    FontAlertDialog.DlgBuilder(this@MainActivity)
                         .setTitle(getString(R.string.title_data_not_exist))
                         .setMessage(getString(R.string.msg_no_data_create_new, it))
                         .setPositiveButton(getString(R.string.btn_create_and_open)) { _, _ ->
@@ -879,7 +909,7 @@ class MainActivity : ComponentActivity() {
                 getString(R.string.btn_restore),
                 getString(R.string.btn_draft_box)
             )
-            AlertDialog.Builder(this)
+            FontAlertDialog.DlgBuilder(this)
                 .setTitle(getString(R.string.title_backup_or_draft))
                 .setItems(opts) { _, w ->
                     if (w == 0) {
@@ -1391,7 +1421,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showShizukuNotInstalledDialog() {
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.title_shizuku_not_found))
             .setMessage(getString(R.string.msg_shizuku_recommend_install))
             .setPositiveButton(getString(R.string.btn_download)) { _, _ ->
@@ -1444,7 +1474,7 @@ class MainActivity : ComponentActivity() {
         }
         val idxByApp = labels.size.also { labels.add(getString(R.string.path_by_app)) }
 
-        AlertDialog.Builder(this).setTitle(getString(R.string.dialog_path_title))
+        FontAlertDialog.DlgBuilder(this).setTitle(getString(R.string.dialog_path_title))
             .setItems(labels.toTypedArray()) { _, w ->
                 when (w) {
                     idxAll -> {
@@ -1548,7 +1578,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showAppPickerEmpty() {
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.path_by_app))
             .setMessage(getString(R.string.pkg_none_found))
             // 「一个都没找到」是最需要诊断的情况：可能是没权限，也可能是命令没跑通。
@@ -1577,7 +1607,7 @@ class MainActivity : ComponentActivity() {
                     setTextIsSelectable(true)   // 允许长按复制
                 }
                 val sv = ScrollView(this).apply { addView(tv) }
-                AlertDialog.Builder(this)
+                FontAlertDialog.DlgBuilder(this)
                     .setTitle(getString(R.string.pkg_diag))
                     .setView(sv)
                     .setPositiveButton(getString(R.string.btn_ok), null)
@@ -1681,7 +1711,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val dlg = AlertDialog.Builder(this)
+        val dlg = FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.pkg_dialog_title, all.size))
             .setView(root)
             .setNeutralButton(getString(R.string.pkg_multi_select)) { _, _ -> }
@@ -1842,7 +1872,7 @@ class MainActivity : ComponentActivity() {
             items.add(getString(R.string.pkg_set_default) + "  (" + c.label + ")")
             if (savedDefault != null) items.add(getString(R.string.pkg_clear_default))
 
-            AlertDialog.Builder(this)
+            FontAlertDialog.DlgBuilder(this)
                 .setTitle(c.label)
                 .setItems(items.toTypedArray()) { _, w ->
                     when (w) {
@@ -1990,7 +2020,7 @@ class MainActivity : ComponentActivity() {
 
     private fun showCustomPathDialog() {
         val input = EditText(this).apply { setText(worldVM.currentPath.value) }
-        AlertDialog.Builder(this).setTitle(getString(R.string.path_custom)).setView(input)
+        FontAlertDialog.DlgBuilder(this).setTitle(getString(R.string.path_custom)).setView(input)
             .setPositiveButton(getString(R.string.btn_confirm)) { _, _ ->
                 var p = input.text.toString().trim()
                 if (p.isNotEmpty()) {
@@ -2011,7 +2041,7 @@ class MainActivity : ComponentActivity() {
             pendingWorldPick = null
             // 原来只弹一个一闪而过的 toast，用户和我们都拿不到线索。
             // 改成可交互的对话框：把当前路径显示出来，并给「诊断」入口。
-            AlertDialog.Builder(this)
+            FontAlertDialog.DlgBuilder(this)
                 .setTitle(getString(R.string.toast_no_saves_found))
                 .setMessage(
                     getString(R.string.msg_no_saves_detail, worldVM.currentPath.value)
@@ -2227,7 +2257,7 @@ class MainActivity : ComponentActivity() {
             getString(R.string.btn_export_mcworld),
             getString(R.string.btn_delete)
         )
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.title_manage, w.displayName))
             .setItems(opts) { _, i ->
                 when (i) {
@@ -2256,7 +2286,7 @@ class MainActivity : ComponentActivity() {
         val destDir = WorldExporter.defaultWorldDir()
 
         if (!worldVM.canWriteDirectly(destDir)) {
-            AlertDialog.Builder(this)
+            FontAlertDialog.DlgBuilder(this)
                 .setTitle(getString(R.string.btn_export_mcworld))
                 .setMessage(getString(R.string.msg_export_need_permission))
                 .setPositiveButton(getString(R.string.export_dest_choose)) { _, _ ->
@@ -2321,7 +2351,7 @@ class MainActivity : ComponentActivity() {
             setPadding(48, 32, 48, 32)
             setTextIsSelectable(true)
         }
-        val dlg = AlertDialog.Builder(this)
+        val dlg = FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.title_world_detail))
             .setView(tv)
             .setPositiveButton(getString(R.string.btn_close), null)
@@ -2345,7 +2375,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startDeleteWorldFlow(w: WorldItem) {
         // 第 1 次确认
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.title_delete_world))
             .setMessage(getString(R.string.msg_delete_world_confirm1, w.displayName))
             .setPositiveButton(getString(R.string.btn_continue)) { _, _ -> confirmDeleteWorld2(w) }
@@ -2355,7 +2385,7 @@ class MainActivity : ComponentActivity() {
 
     private fun confirmDeleteWorld2(w: WorldItem) {
         // 第 2 次确认
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.dialog_danger_title))
             .setMessage(getString(R.string.msg_delete_world_confirm2, w.displayName))
             .setPositiveButton(getString(R.string.btn_confirm)) { _, _ -> askAlsoDeleteRelated(w) }
@@ -2380,7 +2410,7 @@ class MainActivity : ComponentActivity() {
         if (backups == 0 && drafts == 0) {
             doDeleteWorld(w, alsoBackups = false, alsoDrafts = false); return
         }
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.title_also_delete))
             .setMessage(getString(R.string.msg_also_delete, backups, drafts))
             .setPositiveButton(getString(R.string.btn_yes_delete_all)) { _, _ ->
@@ -2436,7 +2466,7 @@ class MainActivity : ComponentActivity() {
                 "$line1\n${it.timeText()}\n$extra"
             })
 
-        val dlg = AlertDialog.Builder(this)
+        val dlg = FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.title_trash, items.size))
             .setView(view)
             .create()
@@ -2499,12 +2529,12 @@ class MainActivity : ComponentActivity() {
             getString(R.string.btn_detail),
             getString(R.string.btn_delete_forever)
         )
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.title_manage, item.label))
             .setItems(opts) { _, w ->
                 when (w) {
                     0 -> { dlg.dismiss(); restoreTrashItem(item, null) }
-                    1 -> AlertDialog.Builder(this)
+                    1 -> FontAlertDialog.DlgBuilder(this)
                         .setTitle(getString(R.string.title_trash_detail))
                         .setMessage(detail)
                         .setPositiveButton(getString(R.string.btn_close), null)
@@ -2538,7 +2568,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun askOverwriteRestore(item: TrashStore.TrashItem, dlg: AlertDialog?) {
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.dialog_danger_title))
             .setMessage(getString(R.string.msg_restore_overwrite_confirm, item.originalFolder))
             .setPositiveButton(getString(R.string.btn_cover)) { _, _ ->
@@ -2561,7 +2591,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun confirmDeleteForever(item: TrashStore.TrashItem, dlg: AlertDialog) {
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.dialog_danger_title))
             .setMessage(getString(R.string.msg_delete_forever_confirm, item.label))
             .setPositiveButton(getString(R.string.btn_delete_forever)) { _, _ ->
@@ -2575,7 +2605,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun confirmRestoreAll(items: List<TrashStore.TrashItem>) {
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.btn_restore_all))
             .setMessage(getString(R.string.msg_restore_all_confirm, items.size))
             .setPositiveButton(getString(R.string.btn_confirm)) { _, _ ->
@@ -2602,7 +2632,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun confirmClearTrash() {
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.dialog_danger_title))
             .setMessage(getString(R.string.msg_clear_trash_confirm))
             .setPositiveButton(getString(R.string.btn_clear)) { _, _ ->
@@ -2632,11 +2662,11 @@ class MainActivity : ComponentActivity() {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_list_item_1,
                 list.map { (if (it.isDirectory) "[D] " else "[F] ") + it.name })
         }
-        AlertDialog.Builder(this).setTitle(getString(R.string.title_manage_cache)).setView(lv)
+        FontAlertDialog.DlgBuilder(this).setTitle(getString(R.string.title_manage_cache)).setView(lv)
             .setNeutralButton(getString(R.string.btn_close), null)
             .setPositiveButton(getString(R.string.btn_clear_all)) { _, _ -> worldVM.clearAllCache(this); toast(getString(R.string.toast_cleared)) }.show()
         lv.onItemLongClickListener = AdapterView.OnItemLongClickListener { _, _, p, _ ->
-            AlertDialog.Builder(this).setTitle(getString(R.string.btn_delete)).setMessage(getString(R.string.msg_delete_confirm, list[p].name))
+            FontAlertDialog.DlgBuilder(this).setTitle(getString(R.string.btn_delete)).setMessage(getString(R.string.msg_delete_confirm, list[p].name))
                 .setPositiveButton(getString(R.string.btn_delete)) { _, _ -> worldVM.deleteCacheItem(list[p]); worldVM.scanCache(this) }.show()
             true
         }
@@ -2687,7 +2717,7 @@ class MainActivity : ComponentActivity() {
 
     /** 清空本存档的全部备份（二次确认） */
     private fun confirmClearBackupsHere(folder: String, count: Int) {
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.dialog_danger_title))
             .setMessage(getString(R.string.msg_clear_backups_here_confirm, count))
             .setPositiveButton(getString(R.string.btn_clear)) { _, _ ->
@@ -2712,7 +2742,7 @@ class MainActivity : ComponentActivity() {
             getString(R.string.btn_rename),
             getString(R.string.btn_delete)
         )
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.title_manage, item.name))
             .setItems(opts) { _, w ->
                 when (w) {
@@ -2731,7 +2761,7 @@ class MainActivity : ComponentActivity() {
             setText(item.name)
             setSelection(item.name.length)
         }
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.title_rename))
             .setView(input)
             .setPositiveButton(getString(R.string.btn_confirm)) { _, _ ->
@@ -2758,7 +2788,7 @@ class MainActivity : ComponentActivity() {
 
     /** 删除备份（复用 WorldViewModel.deleteBackup） */
     private fun confirmDeleteBackup(item: BackupItem) {
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.dialog_danger_title))
             .setMessage(getString(R.string.msg_delete_backup_confirm, item.name))
             .setPositiveButton(getString(R.string.btn_delete)) { _, _ ->
@@ -2786,7 +2816,7 @@ class MainActivity : ComponentActivity() {
             setPadding(48, 32, 48, 32)
             setTextIsSelectable(true)
         }
-        val detailDlg = AlertDialog.Builder(this)
+        val detailDlg = FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.title_backup_detail))
             .setView(tv)
             .setPositiveButton(getString(R.string.btn_close), null)
@@ -2883,7 +2913,7 @@ class MainActivity : ComponentActivity() {
         var shown: List<T> = items
         var selected: ListTab = ListTab.ALL
 
-        val dlg = AlertDialog.Builder(this)
+        val dlg = FontAlertDialog.DlgBuilder(this)
             .setTitle(title)
             .setView(view)
             .create()
@@ -3004,7 +3034,7 @@ class MainActivity : ComponentActivity() {
                 setOnClickListener {
                     val labels = menuItems.map { it.first }.toTypedArray()
                     val enabled = menuItems.map { it.second != null }.toBooleanArray()
-                    AlertDialog.Builder(this@MainActivity)
+                    FontAlertDialog.DlgBuilder(this@MainActivity)
                         .setTitle(R.string.menu_more_actions_title)
                         .setItems(labels) { _, w ->
                             if (menuItems[w].second != null) menuItems[w].second!!.invoke()
@@ -3138,7 +3168,7 @@ class MainActivity : ComponentActivity() {
 
         // 未选存档：提示 + 提供「查看全部」兜底（草稿是救命用的，不能全堵死）
         if (!hasFolder && !viewAll) {
-            AlertDialog.Builder(this)
+            FontAlertDialog.DlgBuilder(this)
                 .setTitle(getString(R.string.title_draft_box_no_folder))
                 .setMessage(getString(R.string.msg_draft_select_world_first))
                 .setPositiveButton(getString(R.string.btn_view_all_drafts)) { _, _ ->
@@ -3209,7 +3239,7 @@ class MainActivity : ComponentActivity() {
             getString(R.string.btn_export),
             getString(R.string.btn_delete)
         )
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.title_manage, d.label()))
             .setItems(opts) { _, w ->
                 when (w) {
@@ -3244,7 +3274,7 @@ class MainActivity : ComponentActivity() {
             setPadding(48, 32, 48, 32)
             setTextIsSelectable(true)
         }
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.title_draft_detail))
             .setView(tv)
             .setPositiveButton(getString(R.string.btn_close), null)
@@ -3259,7 +3289,7 @@ class MainActivity : ComponentActivity() {
 
     /** 删除单份草稿（二次确认） */
     private fun confirmDeleteDraft(d: DraftStore.Draft) {
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.title_delete_draft))
             .setMessage(getString(R.string.msg_delete_draft_confirm, d.label()))
             .setPositiveButton(getString(R.string.btn_delete)) { _, _ ->
@@ -3274,7 +3304,7 @@ class MainActivity : ComponentActivity() {
 
     /** 清空当前存档的草稿 */
     private fun confirmClearDraftsHere(folder: String, count: Int) {
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.dialog_danger_title))
             .setMessage(getString(R.string.msg_clear_drafts_here_confirm, count))
             .setPositiveButton(getString(R.string.btn_clear)) { _, _ ->
@@ -3291,7 +3321,7 @@ class MainActivity : ComponentActivity() {
 
     /** 清空全部草稿（所有存档） */
     private fun confirmClearAllDrafts() {
-        AlertDialog.Builder(this)
+        FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.dialog_danger_title))
             .setMessage(getString(R.string.msg_clear_drafts_confirm))
             .setPositiveButton(getString(R.string.btn_clear)) { _, _ ->
@@ -3380,7 +3410,7 @@ class MainActivity : ComponentActivity() {
              * 否则用户一取消，保存键就永久灰着，只能重启 App。
              */
             val saveBtn = findViewById<Button?>(R.id.btn_save)
-            AlertDialog.Builder(this@MainActivity)
+            FontAlertDialog.DlgBuilder(this@MainActivity)
                 .setTitle(getString(R.string.title_world_changed))
                 .setMessage(getString(R.string.msg_world_changed))
                 .setPositiveButton(getString(R.string.btn_save_anyway)) { _, _ ->
@@ -3432,7 +3462,7 @@ class MainActivity : ComponentActivity() {
                 val freeSlot = parts.getOrElse(3) { "0" }
                 // 数据只写进了 LevelDB，存档文件还没落地 —— 用弹窗提醒手动保存，
                 // 不用 Toast：一来 Toast 撑不下两行，二来容易被忽略。
-                AlertDialog.Builder(this)
+                FontAlertDialog.DlgBuilder(this)
                     .setTitle(getString(R.string.title_puzzle_generated))
                     .setMessage(
                         getString(
@@ -3600,7 +3630,7 @@ class MainActivity : ComponentActivity() {
         val view = LayoutInflater.from(this).inflate(R.layout.dialog_progress, null)
         tvProgressMessage = view.findViewById(R.id.tv_progress_message)
         tvProgressMessage!!.text = message
-        progressDialog = AlertDialog.Builder(this).setTitle(title).setView(view).setCancelable(false).create()
+        progressDialog = FontAlertDialog.DlgBuilder(this).setTitle(title).setView(view).setCancelable(false).create()
         progressDialog?.show()
     }
     private fun updateProgress(msg: String) { runOnUiThread { tvProgressMessage?.text = msg } }
@@ -3633,7 +3663,7 @@ class MainActivity : ComponentActivity() {
                 if (slotInfo.isOccupied) {
                     // 已占用的格子：置灰但仍可点，这里做二次确认
                     val label = getString(R.string.label_puzzle_slot, targetSlot)
-                    AlertDialog.Builder(this)
+                    FontAlertDialog.DlgBuilder(this)
                         .setTitle(getString(R.string.title_puzzle_slot_occupied))
                         .setMessage(
                             getString(
@@ -3678,7 +3708,7 @@ class MainActivity : ComponentActivity() {
             if (grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
                 toast(getString(R.string.toast_storage_granted))
             } else {
-                AlertDialog.Builder(this)
+                FontAlertDialog.DlgBuilder(this)
                     .setTitle(getString(R.string.title_permission_denied))
                     .setMessage(getString(R.string.msg_need_storage))
                     .setPositiveButton(getString(R.string.btn_go_settings)) { _, _ ->

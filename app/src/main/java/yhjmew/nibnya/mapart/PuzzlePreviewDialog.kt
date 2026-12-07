@@ -1,5 +1,6 @@
 package yhjmew.nibnya.mapart
 
+import yhjmew.nibnya.util.FontAlertDialog
 import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Bitmap
@@ -553,7 +554,7 @@ internal fun MainActivity.showPuzzlePreview(
         btnRedo.alpha = if (btnRedo.isEnabled) 1f else 0.35f
     }
 
-    val dialog = AlertDialog.Builder(this)
+    val dialog = FontAlertDialog.DlgBuilder(this)
         .setTitle(getString(R.string.title_puzzle_preview))
         .setView(root)
         .setPositiveButton(R.string.btn_next_pick_slot) { _, _ ->

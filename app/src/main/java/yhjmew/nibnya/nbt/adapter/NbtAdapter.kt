@@ -1,5 +1,6 @@
 package yhjmew.nibnya.nbt.adapter
 
+import yhjmew.nibnya.util.AppFont
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -186,7 +187,7 @@ class NbtAdapter(private val context: Context, val data: JsonObject?) : BaseAdap
     @Suppress("DEPRECATION")
     private fun setupIcon(icon: TextView, type: Int) {
         icon.typeface = null
-        icon.setTypeface(null, Typeface.BOLD)
+        icon.setTypeface(AppFont.styled(icon.context, Typeface.BOLD))
         icon.setTextColor(Color.WHITE)
         when (type) {
             1 -> {

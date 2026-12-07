@@ -1,5 +1,6 @@
 package yhjmew.nibnya.editor.dialogs
 
+import yhjmew.nibnya.util.FontAlertDialog
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -203,7 +204,7 @@ fun MainActivity.showLogDialog(
         ))
     }
 
-    val builder = AlertDialog.Builder(this).setView(root)
+    val builder = FontAlertDialog.DlgBuilder(this).setView(root)
     if (titleTrailing == null) builder.setTitle(title)
     dialog = builder.create()
     dialog.setCancelable(cancelable)
@@ -316,7 +317,7 @@ private fun scrollToBottomNow(scroll: android.widget.ScrollView) {
  *       而不是构造弹窗时的那份。
  */
 fun MainActivity.showSaveLogsDialog(logsProvider: () -> String) {
-    AlertDialog.Builder(this)
+    FontAlertDialog.DlgBuilder(this)
         .setTitle(getString(R.string.title_save_logs))
         .setItems(
             arrayOf(

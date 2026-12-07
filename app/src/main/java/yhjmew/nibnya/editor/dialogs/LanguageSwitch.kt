@@ -1,5 +1,6 @@
 package yhjmew.nibnya.editor.dialogs
 
+import yhjmew.nibnya.util.FontAlertDialog
 import android.app.AlertDialog
 import android.content.DialogInterface
 import android.widget.CheckBox
@@ -39,7 +40,7 @@ internal fun MainActivity.showLanguageSwitchDialog(targetLang: String, settingsD
         addView(cb)
     }
 
-    AlertDialog.Builder(this)
+    FontAlertDialog.DlgBuilder(this)
         .setTitle(getString(R.string.title_switch_language))
         .setMessage(getString(R.string.msg_switch_language_restart))
         .setView(container)

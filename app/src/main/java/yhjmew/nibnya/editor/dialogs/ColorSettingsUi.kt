@@ -1,5 +1,7 @@
 package yhjmew.nibnya.editor.dialogs
 
+import yhjmew.nibnya.util.FontAlertDialog
+import yhjmew.nibnya.util.AppFont
 import android.app.AlertDialog
 import android.content.Context
 import android.content.SharedPreferences
@@ -141,7 +143,7 @@ object ColorSettingsUi {
                 text = label
                 textSize = 14f
                 setTextColor(primary)
-                setTypeface(null, if (ColorScheme.mode(prefs) == value) Typeface.BOLD else Typeface.NORMAL)
+                setTypeface(AppFont.styledOf(ctx, if (ColorScheme.mode(prefs) == value) Typeface.BOLD else Typeface.NORMAL))
             })
             col.addView(TextView(ctx).apply {
                 text = desc
@@ -241,7 +243,7 @@ object ColorSettingsUi {
         val headerTitle = TextView(ctx).apply {
             text = ctx.getString(R.string.color_manual_tune)
             textSize = 14f
-            setTypeface(null, Typeface.BOLD)
+            setTypeface(AppFont.styledOf(ctx, Typeface.BOLD))
             setTextColor(primary)
         }
         val headerArrow = TextView(ctx).apply {
@@ -451,7 +453,7 @@ object ColorSettingsUi {
                 if (isCurrent) accent
                 else ContextCompat.getColor(ctx, R.color.app_text_primary)
             )
-            setTypeface(null, if (isCurrent) Typeface.BOLD else Typeface.NORMAL)
+            setTypeface(AppFont.styledOf(ctx, if (isCurrent) Typeface.BOLD else Typeface.NORMAL))
         })
         if (isCurrent) {
             nameRow.addView(TextView(ctx).apply {
@@ -501,7 +503,7 @@ object ColorSettingsUi {
         TextView(ctx).apply {
             this.text = text
             textSize = 15f
-            setTypeface(null, Typeface.BOLD)
+            setTypeface(AppFont.styledOf(ctx, Typeface.BOLD))
             setTextColor(color)
             setPadding(0, dp(ctx, 6), 0, dp(ctx, 4))
         }
@@ -587,7 +589,7 @@ object ColorSettingsUi {
             text = label
             textSize = 14f
             setTextColor(color)
-            setTypeface(null, Typeface.BOLD)
+            setTypeface(AppFont.styledOf(ctx, Typeface.BOLD))
         })
         row.addView(TextView(ctx).apply {
             text = desc
@@ -610,7 +612,7 @@ object ColorSettingsUi {
             setTextColor(0xFFE53935.toInt())
             setPadding(0, dp(ctx, 10), 0, dp(ctx, 10))
             setOnClickListener {
-                AlertDialog.Builder(ctx)
+                FontAlertDialog.DlgBuilder(ctx)
                     .setTitle(R.string.color_reset_confirm_title)
                     .setMessage(R.string.color_reset_confirm_msg)
                     .setPositiveButton(android.R.string.ok) { _, _ ->

@@ -1,5 +1,6 @@
 package yhjmew.nibnya.map
 
+import yhjmew.nibnya.util.FontAlertDialog
 import android.widget.TextView
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
@@ -220,7 +221,7 @@ class MapPageController(
             activity.getString(R.string.map_dim_nether),
             activity.getString(R.string.map_dim_end),
         )
-        android.app.AlertDialog.Builder(activity)
+        FontAlertDialog.DlgBuilder(activity)
             .setTitle(activity.getString(R.string.map_dim_title))
             .setSingleChoiceItems(labels, currentDim) { dialog, which ->
                 dialog.dismiss()
@@ -309,7 +310,7 @@ class MapPageController(
         else presets.indexOf(cur).let { if (it < 0) 0 else it + 1 }
 
         val items = labels.toTypedArray()
-        android.app.AlertDialog.Builder(activity)
+        FontAlertDialog.DlgBuilder(activity)
             .setTitle(activity.getString(R.string.map_radius_title))
             .setSingleChoiceItems(items, checked) { dialog, which ->
                 dialog.dismiss()
@@ -333,7 +334,7 @@ class MapPageController(
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
             setPadding(48, 32, 48, 32)
         }
-        android.app.AlertDialog.Builder(activity)
+        FontAlertDialog.DlgBuilder(activity)
             .setTitle(activity.getString(R.string.map_radius_custom_title))
             .setView(edit)
             .setPositiveButton(activity.getString(R.string.btn_confirm)) { _, _ ->

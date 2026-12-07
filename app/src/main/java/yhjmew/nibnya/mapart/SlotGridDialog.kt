@@ -1,5 +1,6 @@
 package yhjmew.nibnya.mapart
 
+import yhjmew.nibnya.util.FontAlertDialog
 import android.app.AlertDialog
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -101,7 +102,7 @@ internal fun MainActivity.showSlotGrid(
         ViewGroup.LayoutParams.WRAP_CONTENT
     ))
 
-    val dialog = AlertDialog.Builder(this)
+    val dialog = FontAlertDialog.DlgBuilder(this)
         .setTitle(getString(R.string.title_puzzle_slot_select))
         .setView(root)
         .setNegativeButton(R.string.btn_cancel) { _, _ ->
@@ -226,7 +227,7 @@ private fun MainActivity.showSlotDetail(s: MapArtViewModel.SlotInfo) {
         toast(getString(R.string.msg_puzzle_slot_is_empty, label))
         return
     }
-    AlertDialog.Builder(this)
+    FontAlertDialog.DlgBuilder(this)
         .setTitle(getString(R.string.title_puzzle_slot_occupied))
         .setMessage(
             getString(

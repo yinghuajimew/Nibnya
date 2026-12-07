@@ -1210,4 +1210,10 @@ To keep a default-filtered tag, remove that rule and re-add the rest.</string>
     <string name="font_delete_files">Delete font files...</string>
     <string name="font_delete_title">Delete font files</string>
     <string name="font_deleted">Deleted %1$d font file(s)</string>
+    <string name="font_delete_confirm">Delete "%1$s"?
+
+The file will be removed permanently.</string>
+    <string name="font_delete_failed">Delete failed</string>
+    <string name="font_deleted_one">Deleted</string>
+    <string name="font_dialog_hint">(dialog font)</string>
 </resources>

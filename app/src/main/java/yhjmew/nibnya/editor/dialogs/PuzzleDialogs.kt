@@ -1,5 +1,6 @@
 package yhjmew.nibnya.editor.dialogs
 
+import yhjmew.nibnya.util.FontAlertDialog
 import android.app.AlertDialog
 import android.text.InputType
 import android.widget.EditText
@@ -12,7 +13,7 @@ import yhjmew.nibnya.nbt.NbtTranslator.getString
  * 拼图配置对话框（MainActivity 扩展函数）
  */
 fun MainActivity.showPuzzleWarningDialog() {
-    AlertDialog.Builder(this)
+    FontAlertDialog.DlgBuilder(this)
         .setTitle(getString(R.string.title_warning_inventory))
         .setMessage(getString(R.string.msg_warning_puzzle))
         .setPositiveButton(getString(R.string.btn_i_understand_continue)) { _, _ -> showPuzzleConfigDialog() }
@@ -27,7 +28,7 @@ fun MainActivity.showPuzzleConfigDialog() {
         getString(R.string.puzzle_opt_3x3),        // 3x3
         getString(R.string.puzzle_opt_custom)      // custom
     )
-    AlertDialog.Builder(this)
+    FontAlertDialog.DlgBuilder(this)
         .setTitle(getString(R.string.title_choose_puzzle_size))
         .setItems(options) { _, w ->
             when (w) {
@@ -58,7 +59,7 @@ private fun MainActivity.showPuzzleCustomSizeDialog() {
     }
     layout.addView(etW); layout.addView(etH)
 
-    AlertDialog.Builder(this)
+    FontAlertDialog.DlgBuilder(this)
         .setTitle(getString(R.string.title_input_dimensions))
         .setView(layout)
         .setPositiveButton(getString(R.string.btn_confirm)) { _, _ ->

@@ -1213,4 +1213,10 @@ ID：%3$s
     <string name="font_delete_files">删除字体文件…</string>
     <string name="font_delete_title">删除字体文件</string>
     <string name="font_deleted">已删除 %1$d 个字体文件</string>
+    <string name="font_delete_confirm">删除「%1$s」？
+
+文件会被永久删除，之后无法再选它。</string>
+    <string name="font_delete_failed">删除失败</string>
+    <string name="font_deleted_one">已删除</string>
+    <string name="font_dialog_hint">（弹窗字体）</string>
 </resources>

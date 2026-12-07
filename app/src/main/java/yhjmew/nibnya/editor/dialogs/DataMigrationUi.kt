@@ -1,5 +1,6 @@
 package yhjmew.nibnya.editor.dialogs
 
+import yhjmew.nibnya.util.FontAlertDialog
 import android.app.AlertDialog
 import android.os.Handler
 import android.os.Looper
@@ -46,7 +47,7 @@ private fun MainActivity.showMigrateDialog(stats: DataMigrator.Stats) {
         }
         append('\n').append(DataMigrator.formatSize(stats.totalBytes))
     }
-    AlertDialog.Builder(this)
+    FontAlertDialog.DlgBuilder(this)
         .setTitle(getString(R.string.title_migrate_data))
         .setMessage(getString(R.string.msg_migrate_found, detail))
         .setPositiveButton(getString(R.string.btn_migrate_now)) { _, _ -> startDataMigration(manual = false) }

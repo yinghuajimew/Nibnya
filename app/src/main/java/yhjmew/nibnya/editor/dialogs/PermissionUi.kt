@@ -1,5 +1,6 @@
 package yhjmew.nibnya.editor.dialogs
 
+import yhjmew.nibnya.util.FontAlertDialog
 import android.app.AlertDialog
 import android.content.Intent
 import android.os.Build
@@ -60,7 +61,7 @@ internal fun MainActivity.askAllFilesPermission(reason: String? = null): Boolean
         addView(cb)
     }
 
-    AlertDialog.Builder(this)
+    FontAlertDialog.DlgBuilder(this)
         .setTitle(getString(R.string.title_need_all_files))
         .setMessage(msg)
         .setView(container)

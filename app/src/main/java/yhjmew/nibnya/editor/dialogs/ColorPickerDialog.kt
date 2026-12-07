@@ -1,5 +1,6 @@
 package yhjmew.nibnya.editor.dialogs
 
+import yhjmew.nibnya.util.FontAlertDialog
 import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
@@ -282,7 +283,7 @@ object ColorPickerDialog {
 
         val scroll = ScrollView(ctx).apply { addView(root) }
 
-        AlertDialog.Builder(ctx)
+        FontAlertDialog.DlgBuilder(ctx)
             .setTitle(title)
             .setView(scroll)
             .setPositiveButton(android.R.string.ok) { _, _ ->

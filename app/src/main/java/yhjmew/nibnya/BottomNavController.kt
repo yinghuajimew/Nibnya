@@ -1,5 +1,6 @@
 package yhjmew.nibnya
 
+import yhjmew.nibnya.util.AppFont
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
@@ -77,8 +78,12 @@ internal class BottomNavController(private val activity: MainActivity) {
             val tv = activity.findViewById<TextView>(p.textId) ?: return@forEach
             val on = p == page
             tv.setTextColor(if (on) accent else dim)
-            tv.setTypeface(null, if (on) android.graphics.Typeface.BOLD
-            else android.graphics.Typeface.NORMAL)
+            tv.setTypeface(
+                AppFont.styled(
+                    tv.context,
+                    if (on) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL
+                )
+            )
         }
     }
 
