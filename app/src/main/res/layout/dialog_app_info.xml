@@ -986,6 +986,51 @@
                 android:textColor="@color/app_text_secondary"
                 android:layout_marginBottom="14dp" />
 
+            <!--
+              瓦片磁盘缓存（U3，2026-12-07）
+
+              放在会话保留下面：两者都是「省一次重新生成」，
+              而且都会占磁盘 —— 用户看的时候应该放在一起比较。
+            -->
+            <CheckBox
+                android:id="@+id/cb_tile_disk_cache"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/tile_cache_label"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/tile_cache_desc"
+                android:textSize="12sp"
+                android:textColor="@color/app_text_secondary"
+                android:layout_marginBottom="4dp" />
+
+            <TextView
+                android:id="@+id/tv_tile_cache_size"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="12sp"
+                android:textColor="@color/app_text_tertiary"
+                android:layout_marginBottom="6dp" />
+
+            <Button
+                android:tag="plain"
+                android:id="@+id/btn_tile_cache_clear"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="36dp"
+                android:text="@string/tile_cache_clear"
+                android:textAllCaps="false"
+                android:textColor="@color/c_danger"
+                android:textSize="13sp"
+                android:gravity="start|center_vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:layout_marginBottom="14dp" />
+
 <!-- 保存前自动备份 -->
             <CheckBox
                 android:id="@+id/cb_backup_auto"

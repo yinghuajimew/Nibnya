@@ -50,6 +50,14 @@ class SaveTiles(
     cacheBytes: Int = 20 * 1024 * 1024,
     threadCount: Int = 2,
     chunkEntries: Int = 4096,
+    /**
+     * 瓦片磁盘缓存（U3，2026-12-07）。
+     *
+     * null = 不用磁盘缓存，行为与加这个功能之前**完全一致**。
+     * 由 [MapSession] 按用户设置传入 —— 默认关闭，因为
+     * 一张大图的磁盘占用可能是几百 MB。
+     */
+    initialDiskCache: TileDiskCache? = null,
 ) : TileSource {
 
     companion object {
@@ -87,6 +95,21 @@ class SaveTiles(
     }
 
     /**
+     * 磁盘缓存实例（可后期挂上）。
+     *
+     * 用 var 是因为 MapSession 可能先建好 tiles、之后才决定
+     * 要不要用磁盘缓存（比如用户在设置里刚打开开关）。
+     */
+    @Volatile
+    private var diskCache: TileDiskCache? = initialDiskCache
+
+    /** 后期挂上/换掉磁盘缓存。 */
+    fun attachDiskCache(cache: TileDiskCache?) {
+        diskCache = cache
+        cache?.dimension = dimension
+    }
+
+    /**
      * 当前维度（Bedrock 编码：0 主世界 / 1 下界 / 2 末地）。
      *
      * ## 切维度**不**递增 generation
@@ -102,6 +125,14 @@ class SaveTiles(
      */
     @Volatile
     var dimension: Int = 0
+        set(value) {
+            field = value
+            /*
+             * 磁盘缓存也要知道维度，否则会写到别的维度目录下 ——
+             * 那比不缓存还糟：显示出来的会是「下界的地形出现在主世界」。
+             */
+            diskCache?.dimension = value
+        }
 
     private val pool: ExecutorService = Executors.newFixedThreadPool(threadCount)
 
@@ -164,8 +195,31 @@ class SaveTiles(
      */
     override fun blocksPerCell(scale: Int): Int = scale.coerceIn(1, 256)
 
-    override fun get(scale: Int, tileX: Int, tileZ: Int): Bitmap? =
-        cache.get(key(scale, tileX, tileZ))
+    /**
+     * 取瓦片：先查内存，未命中再查磁盘。
+     *
+     * ⚠️ 磁盘读取放在 [get] 里是**故意**的，虽然它在 UI 线程被调用。
+     *    原因：瓦片在磁盘上命中时，解码 128×128 PNG 只要 1~3 ms，
+     *    比「返回 null → 走 request → 后台线程生成几十毫秒」快得多，
+     *    而且不会出现「已经有的图先黑一下再出来」的闪动。
+     *
+     *    但如果磁盘上**没有**，这里只多做一次 exists() 检查（微秒级），
+     *    代价可以忽略。
+     */
+    override fun get(scale: Int, tileX: Int, tileZ: Int): Bitmap? {
+        val k = key(scale, tileX, tileZ)
+        cache.get(k)?.let { return it }
+
+        val d = diskCache ?: return null
+        val fromDisk = d.load(scale, tileX, tileZ) ?: return null
+
+        /*
+         * 读回来就塞进内存 LRU —— 同一块瓦片在拖动时会被反复要，
+         * 每次都读磁盘就白做了。
+         */
+        cache.put(k, fromDisk)
+        return fromDisk
+    }
 
     override fun request(scale: Int, tileX: Int, tileZ: Int) {
         val k = key(scale, tileX, tileZ)
@@ -208,6 +262,24 @@ class SaveTiles(
                     return@run
                 }
                 cache.put(k, bmp)
+
+                /*
+                 * 落盘放在缓存之后、回调之前（2026-12-07）。
+                 *
+                 * 顺序有讲究：
+                 *   · 先 put 内存 → 下一帧立刻能画出来，用户不用等
+                 *   · 再写磁盘     → 异步队列，不影响这一帧
+                 *   · 最后回调     → 触发重绘
+                 *
+                 * 如果先写磁盘，用户会看到「图生成好了但屏幕还是黑的」——
+                 * 因为重绘回调还没发出去。
+                 */
+                try {
+                    diskCache?.store(scale, tileX, tileZ, bmp)
+                } catch (_: Throwable) {
+                    // 磁盘写失败只影响下次速度，不影响当前显示
+                }
+
                 invalidation?.invoke()
             } catch (e: Throwable) {
                 AppLogger.warn(TAG, "瓦片 $k 生成失败: ${e.message}")

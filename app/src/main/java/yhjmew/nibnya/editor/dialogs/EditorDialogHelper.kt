@@ -1,5 +1,6 @@
 package yhjmew.nibnya.editor.dialogs
 
+import yhjmew.nibnya.map.MapSettings
 import yhjmew.nibnya.util.AppFont.tf
 import yhjmew.nibnya.util.FontAlertDialog
 import android.app.AlertDialog
@@ -986,6 +987,77 @@ fun MainActivity.showAppInfoDialog() {
                 worldVM.cleanUpOldSessions(this)
                 toast(getString(R.string.toast_session_cleared))
             }
+        }
+    }
+
+    // ---- 瓦片磁盘缓存（U3，2026-12-07）----
+    run {
+        val act = this@showAppInfoDialog
+        val cb = dialogView.findViewById<android.widget.CheckBox?>(R.id.cb_tile_disk_cache)
+        val tvSize = dialogView.findViewById<TextView?>(R.id.tv_tile_cache_size)
+        val btnClear = dialogView.findViewById<Button?>(R.id.btn_tile_cache_clear)
+
+        /**
+         * 缓存根目录。
+         *
+         * 必须与 MapSession 用同一个路径（由 WorldViewModel.worksDir 决定），
+         * 否则这里显示的占用和实际写入的地方对不上。
+         */
+        fun cacheRoot(): java.io.File = java.io.File(worldVM.worksDir(act), "tiles")
+
+        fun sizeOf(): Long = try {
+            cacheRoot().walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        } catch (_: Throwable) {
+            0L
+        }
+
+        fun refreshSize() {
+            val bytes = sizeOf()
+            tvSize?.text = getString(R.string.tile_cache_size, formatBytesForAudit(bytes))
+            // 缓存为空时「清理」没有意义，禁用掉避免误点
+            btnClear?.isEnabled = bytes > 0
+            btnClear?.alpha = if (bytes > 0) 1f else 0.4f
+        }
+
+        cb?.isChecked = MapSettings.diskCacheEnabled(act)
+        refreshSize()
+
+        cb?.setOnCheckedChangeListener { _, checked ->
+            MapSettings.setDiskCacheEnabled(act, checked)
+            /*
+             * 不重建界面：开关只影响「下次生成瓦片时写不写磁盘」，
+             * 当前已经画出来的图不受影响。下次进地图页自然生效。
+             */
+            toast(
+                getString(
+                    if (checked) R.string.tile_cache_on else R.string.tile_cache_off
+                )
+            )
+            refreshSize()
+        }
+
+        btnClear?.setOnClickListener {
+            val bytes = sizeOf()
+            if (bytes <= 0) return@setOnClickListener
+
+            AlertDialog.Builder(act)
+                .setTitle(getString(R.string.tile_cache_clear))
+                .setMessage(
+                    getString(
+                        R.string.tile_cache_clear_confirm,
+                        formatBytesForAudit(bytes),
+                    )
+                )
+                .setPositiveButton(getString(R.string.btn_clear)) { _, _ ->
+                    try {
+                        cacheRoot().deleteRecursively()
+                    } catch (_: Throwable) {
+                    }
+                    refreshSize()
+                    toast(getString(R.string.tile_cache_cleared))
+                }
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .show()
         }
     }
 

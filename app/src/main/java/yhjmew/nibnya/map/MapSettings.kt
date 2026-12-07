@@ -52,6 +52,37 @@ object MapSettings {
         prefs(ctx).edit().putInt("cache_mb", mb.coerceIn(CACHE_MB_MIN, CACHE_MB_MAX)).apply()
     }
 
+    // ── 瓦片磁盘缓存（U3，2026-12-07）──
+
+    /**
+     * 是否把瓦片写到磁盘。
+     *
+     * 默认**关闭**：一张探索范围大的图可能占几百 MB，
+     * 用户没主动打开的话不该替他吃这个空间。
+     *
+     * 打开后第二次看同一张图几乎是瞬间铺满 —— 省掉重新解析
+     * 几百个区块的时间。
+     */
+    fun diskCacheEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("disk_cache", false)
+
+    fun setDiskCacheEnabled(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean("disk_cache", on).apply()
+    }
+
+    /** 磁盘缓存上限（MB）。超出后按最久未用淘汰整个存档目录。 */
+    const val DISK_MB_MIN = 64
+    const val DISK_MB_MAX = 2048
+    const val DISK_MB_DEFAULT = 512
+
+    fun diskCacheMb(ctx: Context): Int =
+        prefs(ctx).getInt("disk_cache_mb", DISK_MB_DEFAULT)
+            .coerceIn(DISK_MB_MIN, DISK_MB_MAX)
+
+    fun setDiskCacheMb(ctx: Context, mb: Int) {
+        prefs(ctx).edit().putInt("disk_cache_mb", mb.coerceIn(DISK_MB_MIN, DISK_MB_MAX)).apply()
+    }
+
     // ── 区块缓存条数 ──
 
     fun chunkEntries(ctx: Context): Int =

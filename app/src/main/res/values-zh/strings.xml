@@ -1219,4 +1219,14 @@ ID：%3$s
     <string name="font_delete_failed">删除失败</string>
     <string name="font_deleted_one">已删除</string>
     <string name="font_dialog_hint">（弹窗字体）</string>
+    <string name="tile_cache_label">地图瓦片写入磁盘</string>
+    <string name="tile_cache_desc">把已经画好的地图存起来，下次看同一张图几乎立刻就能显示。会占用磁盘空间（探索范围越大越多），默认关闭。</string>
+    <string name="tile_cache_size">当前占用：%1$s</string>
+    <string name="tile_cache_clear">清理地图缓存</string>
+    <string name="tile_cache_clear_confirm">会删除全部已保存的地图瓦片（%1$s），下次打开地图需要重新生成。
+
+确定吗？</string>
+    <string name="tile_cache_cleared">地图缓存已清理</string>
+    <string name="tile_cache_on">已开启，下次打开地图时生效</string>
+    <string name="tile_cache_off">已关闭，已有的缓存不会自动删除</string>
 </resources>

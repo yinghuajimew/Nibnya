@@ -33,6 +33,34 @@ class MapSession private constructor(
     private var seedSource: SeedTerrainSource? = null
 
     /**
+     * 存档内容哈希（U3，2026-12-07），用作瓦片磁盘缓存的目录名。
+     *
+     * ## 为什么用**工作副本**算，而不是原存档
+     * 原目录在 Android 11+ 上常常读不了（这正是要复制工作副本的原因）。
+     * 工作副本是刚复制出来的，一定读得到，而且内容就是这一刻的地形。
+     *
+     * ## 为什么用 MANIFEST 而不是全量哈希
+     * LevelDB 每次写都会更新 MANIFEST。玩家玩过 → 哈希变 → 自动落到
+     * 新目录，不会把旧地形当成新的显示出来。
+     * 全量哈希要把整个库读一遍（几百 MB），打开地图页时做这个不可接受。
+     */
+    var worldHash: String = ""
+        private set
+
+    /** 瓦片磁盘缓存；用户没开时为 null。 */
+    var tileDiskCache: TileDiskCache? = null
+        private set
+
+    /**
+     * Works 根目录。
+     *
+     * 不能自己拼 filesDir/Works：WorldViewModel.worksDir() 会按当前路径
+     * 选 getExternalFilesDir 或公共根目录 —— 两者是不同位置。
+     */
+    var worksRoot: File = File("/")
+        internal set
+
+    /**
      * 本会话用的 level.dat 路径。
      *
      * ## 为什么不能直接用原存档里的那个
@@ -173,8 +201,26 @@ class MapSession private constructor(
             }
 
             val session = MapSession(workDir, worldFolder, worldDir)
+            session.worksRoot = vm.worksDir(ctx)
             // level.dat 与 db 走同一套权限判定：读不了就经 Shizuku 中转
             session.prepareLevelDat(ctx, vm)
+
+            /*
+             * 算一次内容哈希（U3，2026-12-07）。
+             *
+             * 用 deep=true：快指纹只看文件数和字节数，玩家只改了几个
+             * 方块时它**不会变** —— 那样磁盘缓存就永远不会失效，
+             * 用户会一直看到旧地形。
+             * deep 会读 MANIFEST 和 CURRENT 的内容，几 KB，可以接受。
+             */
+            session.worldHash = try {
+                yhjmew.nibnya.world.WorldFingerprint.compute(workDir, deep = true)
+            } catch (e: Throwable) {
+                AppLogger.warn("MapSession", "算存档哈希失败：${e.message}")
+                ""
+            }
+            AppLogger.info("MapSession", "存档哈希=${session.worldHash}")
+
             return session
         }
 
@@ -339,7 +385,43 @@ class MapSession private constructor(
      */
     @Synchronized
     fun createTiles(ctx: Context): SaveTiles {
-        tiles?.let { return it }
+        /*
+         * 磁盘缓存（U3，2026-12-07）。
+         *
+         * 每次 createTiles 都新建一个实例而不是复用上次的：
+         * 上一次的 MapSession 可能已经被销毁（世界换了），
+         * 复用一个指向旧哈希的缓存会写到错误的目录。
+         * 实例本身很轻（就是一个目录路径 + 一个写队列）。
+         */
+        val disk = if (worldHash.isNotBlank() && MapSettings.diskCacheEnabled(ctx)) {
+            TileDiskCache(File(worksRoot, "tiles")).also {
+                it.worldHash = worldHash
+                it.dimension = MapSettings.dimension(ctx)
+                tileDiskCache = it
+
+                /*
+                 * 超限淘汰（2026-12-07）。
+                 *
+                 * 放在后台线程：要遍历几万个文件算大小，
+                 * 在主线程做会让「打开地图」卡一下。
+                 * 淘汰本身不紧急 —— 超了就先超着，晚几秒腾出来没关系。
+                 */
+                val limit = MapSettings.diskCacheMb(ctx) * 1024L * 1024L
+                Thread {
+                    try {
+                        it.pruneToLimit(limit)
+                    } catch (_: Throwable) {
+                    }
+                }.apply { isDaemon = true }.start()
+            }
+        } else {
+            null
+        }
+
+        tiles?.let { existing ->
+            existing.attachDiskCache(disk)
+            return existing
+        }
         val reader = ChunkReader(database().rawDb())
         val created = SaveTiles(
             reader = reader,
@@ -347,6 +429,7 @@ class MapSession private constructor(
             cacheBytes = MapSettings.cacheMb(ctx) * 1024 * 1024,
             threadCount = MapSettings.threads(ctx),
             chunkEntries = MapSettings.chunkEntries(ctx),
+            initialDiskCache = disk,
         )
         tiles = created
         return created

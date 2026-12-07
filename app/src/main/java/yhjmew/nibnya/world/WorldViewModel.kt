@@ -2963,6 +2963,19 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                 return@forEach
             }
 
+            /*
+             * 瓦片磁盘缓存（U3，2026-12-07）。
+             *
+             * ⚠️ 这里**不删**。和 map_db_ 不同：瓦片缓存的存在意义就是
+             *    跨会话保留，清了就等于每次都要重新生成。
+             *
+             *    它有自己的生命周期：按「存档内容哈希」分目录，
+             *    游戏改过存档自然失效；总量由 pruneToLimit 控制。
+             */
+            if (it.isDirectory && it.name == "tiles") {
+                return@forEach
+            }
+
             if (it.isDirectory && it.name.startsWith("working_db_")) {
                 if (keepSession && it.name in keptNames) {
                     /*
