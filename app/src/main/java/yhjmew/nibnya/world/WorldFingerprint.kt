@@ -42,6 +42,66 @@ object WorldFingerprint {
      * @param fullHash  是否对 db 全部文件算哈希（设置项，慢）
      * @return 指纹字符串；拿不到任何信息时返回空串（调用方应当跳过比对）
      */
+    /*
+     * 说明：下面的 ofDbDir 在 compute 之前，是因为地图页的工作副本
+     * 本身就是 LevelDB 库根（没有 db/ 子目录）。
+     */
+
+    /**
+     * 直接对一个 **LevelDB 目录本身**算指纹（2026-12-07）。
+     *
+     * ## 与 [compute] 的区别
+     * [compute] 接收的是「存档目录」（里面还套一层 db/），
+     * 而这个接收的就是 db 目录 —— 地图页的工作副本
+     * （Works/map_db_*）正好是后一种形态。
+     *
+     * ## 为什么必须有这个
+     * 地图页把 db 复制到 Works/map_db_<ts> 之后，那个目录**直接就是**
+     * LevelDB 的库根，里面是 CURRENT / MANIFEST-* / *.ldb，没有 db/ 子目录。
+     * 早先图省事拿 [compute] 去算，它找的是 workDir/db，那里根本不存在，
+     * 于是返回空串 → 瓦片磁盘缓存永远不生效（用户反馈「开了没有占用」）。
+     *
+     * @return 16 进制短哈希；读不到任何文件时返回空串
+     */
+    fun ofDbDir(dbDir: File): String {
+        if (!dbDir.exists() || !dbDir.isDirectory) return ""
+
+        val files = try {
+            dbDir.listFiles()?.filter { it.isFile } ?: return ""
+        } catch (_: Exception) {
+            return ""
+        }
+        if (files.isEmpty()) return ""
+
+        val sb = StringBuilder()
+        // 排序保证同一份库每次算出来一样
+        files.sortedBy { it.name }.forEach { f ->
+            val n = f.name
+            /*
+             * 只取 LevelDB 的「写事务痕迹」：CURRENT 与 MANIFEST-*。
+             *
+             * 不把 .ldb / .sst 全算进去：那是几百 MB，
+             * 打开地图页时做不起。MANIFEST 在每次写事务后都会更新，
+             * 足够判断「游戏有没有动过这个存档」。
+             */
+            if (n == "CURRENT" || n.startsWith("MANIFEST")) {
+                sb.append(n).append('=').append(hashOf(f)).append('|')
+            }
+        }
+
+        /*
+         * 没有 MANIFEST 的异常库：退化成「文件数 + 总字节 + 最新 mtime」，
+         * 至少能感知整体被替换，总比返回空串（等于禁用缓存）强。
+         */
+        if (sb.isEmpty()) {
+            sb.append("n=").append(files.size).append('|')
+            sb.append("b=").append(files.sumOf { it.length() }).append('|')
+            sb.append("m=").append(files.maxOf { it.lastModified() })
+        }
+
+        return hashOf(sb.toString())
+    }
+
     fun compute(worldDir: File, deep: Boolean = false, fullHash: Boolean = false): String {
         val db = File(worldDir, "db")
         val level = File(worldDir, "level.dat")
@@ -109,6 +169,15 @@ object WorldFingerprint {
     fun same(a: String, b: String): Boolean {
         if (a.isBlank() || b.isBlank()) return true
         return a == b
+    }
+
+    /** 字符串的短哈希（供 [ofDbDir] 把拼好的指纹再压成 16 位）。 */
+    private fun hashOf(s: String): String = try {
+        val md = MessageDigest.getInstance("SHA-256")
+        md.update(s.toByteArray(Charsets.UTF_8))
+        md.digest().joinToString("") { "%02x".format(it) }.take(16)
+    } catch (_: Exception) {
+        "-"
     }
 
     /** 文件内容的短哈希（取前 16 个十六进制字符，够用且短）。 */

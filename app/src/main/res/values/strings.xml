@@ -1220,10 +1220,12 @@ The file will be removed permanently.</string>
     <string name="tile_cache_desc">Stores rendered map tiles so the same area loads almost instantly next time. Uses disk space (more as you explore). Off by default.</string>
     <string name="tile_cache_size">Currently using: %1$s</string>
     <string name="tile_cache_clear">Clear map cache</string>
-    <string name="tile_cache_clear_confirm">This deletes all saved map tiles (%1$s). The map will be regenerated next time.
-
-Continue?</string>
+    <string name="tile_cache_clear_confirm">This deletes all saved map tiles (%1$s, %2$d tiles). The map will be regenerated next time.\n\nContinue?</string>
     <string name="tile_cache_cleared">Map cache cleared</string>
     <string name="tile_cache_on">Enabled, takes effect next time you open the map</string>
     <string name="tile_cache_off">Disabled, existing cache is kept</string>
+    <string name="tile_cache_empty">No cache yet. Open the map once and come back.</string>
+    <string name="tile_cache_size_count">Currently using: %1$s (%2$d tiles)</string>
+    <string name="tile_cache_on_has_data">Enabled. %1$s on disk (%2$d tiles)</string>
+    <string name="toast_session_on">Enabled. Opening the same world next time will be much faster (this load still copies once)</string>
 </resources>

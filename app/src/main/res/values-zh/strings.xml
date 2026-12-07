@@ -1223,10 +1223,12 @@ ID：%3$s
     <string name="tile_cache_desc">把已经画好的地图存起来，下次看同一张图几乎立刻就能显示。会占用磁盘空间（探索范围越大越多），默认关闭。</string>
     <string name="tile_cache_size">当前占用：%1$s</string>
     <string name="tile_cache_clear">清理地图缓存</string>
-    <string name="tile_cache_clear_confirm">会删除全部已保存的地图瓦片（%1$s），下次打开地图需要重新生成。
-
-确定吗？</string>
+    <string name="tile_cache_clear_confirm">会删除全部已保存的地图瓦片（%1$s，%2$d 块），下次打开地图需要重新生成。\n\n确定吗？</string>
     <string name="tile_cache_cleared">地图缓存已清理</string>
     <string name="tile_cache_on">已开启，下次打开地图时生效</string>
     <string name="tile_cache_off">已关闭，已有的缓存不会自动删除</string>
+    <string name="tile_cache_empty">还没有缓存。打开一次地图后回来就能看到。</string>
+    <string name="tile_cache_size_count">当前占用：%1$s（%2$d 块）</string>
+    <string name="tile_cache_on_has_data">已开启。目前有 %1$s（%2$d 块）</string>
+    <string name="toast_session_on">已开启。下次打开同一个存档会明显变快（这次加载仍要复制一份）</string>
 </resources>

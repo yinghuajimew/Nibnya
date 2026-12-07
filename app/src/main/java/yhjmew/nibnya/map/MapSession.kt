@@ -214,7 +214,16 @@ class MapSession private constructor(
              * deep 会读 MANIFEST 和 CURRENT 的内容，几 KB，可以接受。
              */
             session.worldHash = try {
-                yhjmew.nibnya.world.WorldFingerprint.compute(workDir, deep = true)
+                /*
+                 * ⚠️ 用 ofDbDir 而不是 compute（2026-12-07 修）。
+                 *
+                 * workDir 是 Works/map_db_<ts>，它**本身就是** LevelDB 的
+                 * 库根（CURRENT / MANIFEST-* / *.ldb 直接躺在里面），
+                 * 没有 db/ 这一层。compute() 找的是 worldDir/db，
+                 * 在这里必然不存在，于是返回空串 ——
+                 * 表现就是瓦片磁盘缓存**从未生效**（用户：「开了没有占用」）。
+                 */
+                yhjmew.nibnya.world.WorldFingerprint.ofDbDir(workDir)
             } catch (e: Throwable) {
                 AppLogger.warn("MapSession", "算存档哈希失败：${e.message}")
                 ""

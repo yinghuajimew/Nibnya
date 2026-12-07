@@ -986,6 +986,18 @@ fun MainActivity.showAppInfoDialog() {
             if (!checked) {
                 worldVM.cleanUpOldSessions(this)
                 toast(getString(R.string.toast_session_cleared))
+            } else {
+                /*
+                 * 打开时说明「什么时候能看到效果」（2026-12-07）。
+                 *
+                 * 用户反馈：勾上之后去加载存档，什么提示都没有，
+                 * 不知道有没有生效。
+                 *
+                 * 原因是这个功能的效果是「第二次打开变快」——
+                 * 第一次加载本来就没有可复用的副本，自然什么都不发生。
+                 * 必须把这一点讲清楚，否则用户会以为开关坏了。
+                 */
+                toast(getString(R.string.toast_session_on))
             }
         }
     }
@@ -1005,15 +1017,35 @@ fun MainActivity.showAppInfoDialog() {
          */
         fun cacheRoot(): java.io.File = java.io.File(worldVM.worksDir(act), "tiles")
 
-        fun sizeOf(): Long = try {
-            cacheRoot().walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        /**
+         * 统计缓存：字节数 + 块数。
+         *
+         * ## 为什么要显示块数
+         * 用户反馈「开了没增加」—— 只显示大小的话，
+         * 刚生成的十几块瓦片可能只有几十 KB，显示成「0.0 MB」，
+         * 看起来像没生效。块数是整数，能立刻看出「确实在写」。
+         */
+        fun statsOf(): Pair<Long, Int> = try {
+            var bytes = 0L
+            var count = 0
+            cacheRoot().walkTopDown().forEach {
+                if (it.isFile) {
+                    bytes += it.length()
+                    count++
+                }
+            }
+            bytes to count
         } catch (_: Throwable) {
-            0L
+            0L to 0
         }
 
         fun refreshSize() {
-            val bytes = sizeOf()
-            tvSize?.text = getString(R.string.tile_cache_size, formatBytesForAudit(bytes))
+            val (bytes, count) = statsOf()
+            tvSize?.text = if (count > 0) {
+                getString(R.string.tile_cache_size_count, formatBytesForAudit(bytes), count)
+            } else {
+                getString(R.string.tile_cache_empty)
+            }
             // 缓存为空时「清理」没有意义，禁用掉避免误点
             btnClear?.isEnabled = bytes > 0
             btnClear?.alpha = if (bytes > 0) 1f else 0.4f
@@ -1034,10 +1066,31 @@ fun MainActivity.showAppInfoDialog() {
                 )
             )
             refreshSize()
+
+            /*
+             * 打开之后**立刻给一次实测说明**（2026-12-07）。
+             *
+             * 用户反馈「开了没有任何提示、占用也不增加」—— 因为
+             * 缓存只在真正画地图时才写入，而设置页里完全看不出来。
+             * 这里直接把状态说清楚：要么已经有数据，要么告诉他
+             * 「去打开一次地图才会开始写」。
+             */
+            if (checked) {
+                val (bytes, count) = statsOf()
+                if (count > 0) {
+                    toast(
+                        getString(
+                            R.string.tile_cache_on_has_data,
+                            formatBytesForAudit(bytes),
+                            count,
+                        )
+                    )
+                }
+            }
         }
 
         btnClear?.setOnClickListener {
-            val bytes = sizeOf()
+            val (bytes, count) = statsOf()
             if (bytes <= 0) return@setOnClickListener
 
             AlertDialog.Builder(act)
@@ -1046,6 +1099,7 @@ fun MainActivity.showAppInfoDialog() {
                     getString(
                         R.string.tile_cache_clear_confirm,
                         formatBytesForAudit(bytes),
+                        count,
                     )
                 )
                 .setPositiveButton(getString(R.string.btn_clear)) { _, _ ->

@@ -76,6 +76,25 @@ class TileDiskCache(
         Thread(r, "TileDisk").apply { isDaemon = true }
     }
 
+    /*
+     * 计数（2026-12-07）。
+     *
+     * 加这两个计数是因为用户反馈「开了开关但占用一直是 0，也没有任何提示」——
+     * 当时无法区分三种情况：
+     *   ① 开关没生效（哈希为空）
+     *   ② 瓦片还没生成（用户没等加载完就退出）
+     *   ③ 磁盘写入一直在失败（权限/空间）
+     * 现在把 ② 和 ③ 分开计数，日志里一眼能看出来。
+     */
+    private val writtenCount = java.util.concurrent.atomic.AtomicInteger(0)
+    private val failedCount = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** 已成功写盘的瓦片数。 */
+    fun written(): Int = writtenCount.get()
+
+    /** 写失败次数（用于排查「开了没效果」）。 */
+    fun failed(): Int = failedCount.get()
+
     /** 只留安全字符，避免哈希里混进路径分隔符之类。 */
     private fun sanitize(h: String): String =
         h.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
@@ -163,9 +182,26 @@ class TileDiskCache(
                 tmp.outputStream().use { out ->
                     copy.compress(Bitmap.CompressFormat.PNG, 100, out)
                 }
-                tmp.renameTo(f)
+                if (tmp.renameTo(f)) {
+                    val n = writtenCount.incrementAndGet()
+                    // 每 20 块记一次，避免刷屏
+                    if (n % 20 == 0) {
+                        AppLogger.info(TAG, "已写盘 $n 块瓦片")
+                    }
+                } else {
+                    failedCount.incrementAndGet()
+                    tmp.delete()
+                }
             } catch (e: Throwable) {
-                AppLogger.debug(TAG, "写瓦片失败：${e.message}")
+                /*
+                 * 失败**必须**留痕（2026-12-07）。
+                 *
+                 * 之前这里用 debug 级别，用户在日志里看不到，
+                 * 于是「开了没效果」变成了一个查不出原因的问题。
+                 * 现在记 warn，并且带上目录，能直接看出是权限还是空间不够。
+                 */
+                failedCount.incrementAndGet()
+                AppLogger.warn(TAG, "写瓦片失败（${f.parentFile}）：${e.message}")
             } finally {
                 try {
                     copy.recycle()
