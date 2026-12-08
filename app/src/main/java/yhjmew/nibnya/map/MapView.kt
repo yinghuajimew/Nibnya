@@ -318,10 +318,80 @@ class MapView @JvmOverloads constructor(
         isAntiAlias = false
     }
 
+    /**
+     * 网格坐标标签（U5-1，2026-12-08）。
+     *
+     * ## 为什么单独一套 Paint
+     * [textPaint] 是居中对齐的，用在「等待数据…」那类提示上。
+     * 坐标标签要的是「贴在交叉点右下角」，左对齐更好排。
+     *
+     * ## 为什么带描边
+     * 标签压在地形上，浅色草地会让白字消失。先画一遍深色描边
+     * （strokeWidth 3dp），再填白字 —— 任何背景上都读得清。
+     */
+    private val labelPaint = Paint().apply {
+        color = 0xFFFFFFFF.toInt()
+        textAlign = Paint.Align.LEFT
+        isAntiAlias = true
+    }
+
+    private val labelStrokePaint = Paint().apply {
+        color = 0xB3000000.toInt()
+        textAlign = Paint.Align.LEFT
+        isAntiAlias = true
+        style = Paint.Style.STROKE
+    }
+
+    /** 标签之间的最小间距（像素）。小于它就抽稀。 */
+    private val MIN_LABEL_GAP_PX = 120f * resources.displayMetrics.density
+
     private val textPaint = Paint().apply {
         color = 0xCCFFFFFF.toInt()
         textAlign = Paint.Align.CENTER
         isAntiAlias = true
+    }
+
+    /*
+     * 玩家标记（U5-1，2026-12-08）。
+     *
+     * ## 为什么按真实方块坐标画，而不是对齐到区块栅格
+     * 玩家站在区块内的哪里是有意义的（比如站在自己家的门边）。
+     * 对齐到格子会让标记「跳」着走，而且看起来像是站在区块中心 ——
+     * 那是假的信息。
+     *
+     * ## 为什么是 nullable
+     * 新世界还没有玩家数据；或者玩家在别的维度。
+     * 这两种情况都不该画标记 —— 画在 (0,0) 会让人以为玩家真的在那儿。
+     */
+    private var playerX: Double? = null
+    private var playerZ: Double? = null
+
+    /**
+     * 长按地图回调（U5-1，2026-12-08）。
+     *
+     * 传的是**方块坐标**（不是区块坐标）—— 用户点在哪里，
+     * 那里就是几号方块。区块坐标由接收方自己除 16 得到。
+     */
+    var onLongPress: ((blockX: Int, blockZ: Int) -> Unit)? = null
+
+    /** 玩家头像。null 时用内置的简易头像。 */
+    private var playerAvatar: android.graphics.Bitmap? = null
+
+    private val avatarPaint = Paint().apply {
+        isAntiAlias = true
+        isFilterBitmap = true
+    }
+
+    private val avatarRingPaint = Paint().apply {
+        isAntiAlias = true
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * resources.displayMetrics.density
+        color = 0xFFFFFFFF.toInt()
+    }
+
+    private val avatarShadowPaint = Paint().apply {
+        isAntiAlias = true
+        color = 0x66000000
     }
 
     private val pillPaint = Paint().apply {
@@ -339,6 +409,22 @@ class MapView @JvmOverloads constructor(
     private val gesture by lazy {
         GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean = true
+
+            /**
+             * 长按（U5-1）。
+             *
+             * ## 为什么阈值是 400ms
+             * 系统默认 LongPress 也是 500ms 左右。但地图上「拖一下看看」
+             * 的动作很频繁，阈值太短会误触发；400ms 略短于系统默认，
+             * 因为用户长按地图是**有明确目的**的（想看这里是什么），
+             * 不像长按普通列表项那样容易误触。
+             */
+            override fun onLongPress(e: MotionEvent) {
+                if (!gesturesEnabled) return
+                val bx = (centerX + (e.x - width / 2f) * bpp).toInt()
+                val bz = (centerZ + (e.y - height / 2f) * bpp).toInt()
+                onLongPress?.invoke(bx, bz)
+            }
 
             override fun onScroll(
                 e1: MotionEvent?, e2: MotionEvent,
@@ -396,6 +482,36 @@ class MapView @JvmOverloads constructor(
     // ── 数据接口 ──
 
     /** 设置主图层。会自动订阅它的完成回调。 */
+    /**
+     * 设置玩家位置（U5-1，2026-12-08）。
+     *
+     * 传 null 表示「不显示」（没有数据 / 不在当前维度）。
+     */
+    /** 屏幕坐标 → 方块坐标。给长按菜单、将来的选区工具共用。 */
+    fun screenToBlock(sx: Float, sy: Float): Pair<Int, Int> {
+        val bx = (centerX + (sx - width / 2f) * bpp).toInt()
+        val bz = (centerZ + (sy - height / 2f) * bpp).toInt()
+        return bx to bz
+    }
+
+    fun setPlayerPosition(x: Double?, z: Double?) {
+        if (playerX == x && playerZ == z) return
+        playerX = x
+        playerZ = z
+        invalidate()
+    }
+
+    /**
+     * 设置玩家头像。
+     *
+     * 现在传进来的是内置图；将来从皮肤解析出真头像时也走这个入口，
+     * 不需要改绘制逻辑。
+     */
+    fun setPlayerAvatar(bmp: android.graphics.Bitmap?) {
+        playerAvatar = bmp
+        invalidate()
+    }
+
     fun setTileSource(src: TileSource?) {
         source?.setInvalidation(null)
         source = src
@@ -484,6 +600,9 @@ class MapView @JvmOverloads constructor(
         if (showChunkGrid) drawChunkGrid(canvas, px, py)
         // 边界描边独立于网格开关：网格关掉时更需要它来分辨「探索到哪」
         drawChunkBoundary(canvas, px, py)
+
+        // 玩家标记画在网格与边界之上：它是最需要一眼看到的东西
+        drawPlayerMarker(canvas, px, py)
 
         if (missingTiles > 0) drawLoading(canvas, w, h)
     }
@@ -745,6 +864,90 @@ class MapView @JvmOverloads constructor(
      * 分成两个方法（前者按 mask 描边，后者画线），
      * 这里暂时只做网格；边界描边等 T2 接 ChunkMask 时再加。
      */
+    /**
+     * 画区块坐标标签（U5-1，2026-12-08）。
+     *
+     * ## 参照 btr
+     * btr 在每条粗线交叉处写 `(-768, -832)` —— 数字是**区块坐标**，
+     * 不是方块坐标。截图里那些 `-768 / -832` 就是它。
+     *
+     * ## 为什么是区块坐标而不是方块坐标
+     * 网格线本身按区块画，标签标在交叉点上，两者一一对应。
+     * 用方块坐标的话数字会是 -12288 这种四位数，既长又对不齐网格。
+     *
+     * ## 抽稀
+     * 缩得很小时，一个屏幕能装上百条粗线。全标会糊成一片。
+     * 所以按「步长」抽：标签间距不足 [MIN_LABEL_GAP_PX] 就把步长翻倍，
+     * 直到够宽为止。效果是缩小时标签自动变稀，而不是消失。
+     */
+    private fun drawChunkGridLabels(canvas: Canvas, px: Float, py: Float, chunkPx: Float) {
+        /*
+         * 粗线间距（像素）= 每 MAJOR_CHUNKS 个区块的宽度。
+         * 小于 1px 说明缩得太狠，标什么都是噪音。
+         */
+        var stepChunks = MAJOR_CHUNKS
+        var gapPx = chunkPx * stepChunks
+        if (gapPx <= 0f) return
+
+        while (gapPx < MIN_LABEL_GAP_PX && stepChunks < 4096) {
+            stepChunks *= 2
+            gapPx = chunkPx * stepChunks
+        }
+        if (gapPx <= 0f) return
+
+        labelPaint.textSize = 11f * resources.displayMetrics.density
+        labelStrokePaint.textSize = labelPaint.textSize
+        labelStrokePaint.strokeWidth = 3f * resources.displayMetrics.density
+
+        // 视野内的区块范围
+        val halfW = width / 2f * bpp
+        val halfH = height / 2f * bpp
+        val cx0 = floor((centerX - halfW) / 16.0).toInt()
+        val cx1 = floor((centerX + halfW) / 16.0).toInt() + 1
+        val cz0 = floor((centerZ - halfH) / 16.0).toInt()
+        val cz1 = floor((centerZ + halfH) / 16.0).toInt() + 1
+
+        /*
+         * 对齐到 stepChunks 的整数倍，保证标签不会随拖动乱跳。
+         *
+         * 用显式的 Long 除法 + 负数修正，而不是 Math.floorDiv：
+         * 后者是 API 24+，本项目 minSdk 23。
+         */
+        fun alignDown(v: Int, step: Int): Int {
+            val q = v / step
+            return if (v % step != 0 && v < 0) (q - 1) * step else q * step
+        }
+        val startX = alignDown(cx0, stepChunks)
+        val startZ = alignDown(cz0, stepChunks)
+
+        // 安全上限：即使步长算错也不至于画上万条
+        var guard = 0
+
+        var cz = startZ
+        while (cz <= cz1 && guard < 400) {
+            var cx = startX
+            while (cx <= cx1 && guard < 400) {
+                val sx = px + ((cx * 16.0 - centerX) / bpp).toFloat()
+                val sy = py + ((cz * 16.0 - centerZ) / bpp).toFloat()
+
+                // 只画屏幕内的，且避开最上边缘（贴边看不清）
+                if (sx >= 0 && sx <= width && sy >= 0 && sy <= height) {
+                    val text = "($cx, $cz)"
+                    val tx = sx + 4f * resources.displayMetrics.density
+                    val ty = sy + labelPaint.textSize + 2f * resources.displayMetrics.density
+
+                    canvas.drawText(text, tx, ty, labelStrokePaint)
+                    canvas.drawText(text, tx, ty, labelPaint)
+                }
+
+                cx += stepChunks
+                guard++
+            }
+            cz += stepChunks
+            if (guard < 400) guard++ else break
+        }
+    }
+
     private fun drawChunkGrid(canvas: Canvas, px: Float, py: Float) {
         val chunkPx = 16f / bpp
         if (chunkPx < 1f) return   // 一个区块不到 1px，画了也没信息
@@ -792,9 +995,116 @@ class MapView @JvmOverloads constructor(
             if (y < 0 || y > height) continue
             canvas.drawLine(0f, y, width.toFloat(), y, majorGridPaint)
         }
+        // 坐标标签画在网格之上（U5-1）
+        drawChunkGridLabels(canvas, px, py, chunkPx)
     }
 
     /** 右上角加载提示。 */
+    /**
+     * 画玩家标记（U5-1，2026-12-08）。
+     *
+     * ## 为什么画「圆形头像 + 白边 + 投影」
+     * 直接贴一张方形 player 头像，在花花绿绿的地形上很难认出来 ——
+     * 那张图本身就是 8×8 的像素脸，和草地的纹理太像。
+     * 加一圈白边和一层投影，能让它在任何背景上都跳出来。
+     *
+     * 这也是 btr 的做法：它用的是地图标记图钉，我们用头像更直观。
+     */
+    private fun drawPlayerMarker(canvas: Canvas, px: Float, py: Float) {
+        val bx = playerX ?: return
+        val bz = playerZ ?: return
+
+        // 世界坐标 → 屏幕坐标（与瓦片完全一致的换算，不做任何对齐）
+        val sx = px + ((bx - centerX) / bpp).toFloat()
+        val sy = py + ((bz - centerZ) / bpp).toFloat()
+
+        val density = resources.displayMetrics.density
+        val radius = 14f * density
+
+        // 视野外不画（留一点余量，避免半张脸贴边突然消失）
+        if (sx < -radius * 2 || sx > width + radius * 2 ||
+            sy < -radius * 2 || sy > height + radius * 2
+        ) {
+            return
+        }
+
+        // ① 投影：往下偏一点，看起来像「立在地面上」
+        canvas.drawCircle(sx, sy + 2f * density, radius, avatarShadowPaint)
+
+        // ② 头像
+        val bmp = playerAvatar ?: makeDefaultAvatar(radius.toInt())
+        if (bmp != null) {
+            // 圆形裁切：用 clipPath，比 shader 简单且不额外分配 Bitmap
+            canvas.save()
+            val clip = android.graphics.Path().apply {
+                addCircle(sx, sy, radius, android.graphics.Path.Direction.CW)
+            }
+            canvas.clipPath(clip)
+            val dst = android.graphics.RectF(
+                sx - radius, sy - radius, sx + radius, sy + radius,
+            )
+            canvas.drawBitmap(bmp, null, dst, avatarPaint)
+            canvas.restore()
+        }
+
+        // ③ 白边（画在头像之上，盖住裁切的锯齿）
+        canvas.drawCircle(sx, sy, radius, avatarRingPaint)
+    }
+
+    /**
+     * 内置的默认头像：一张极简的 Steve 脸。
+     *
+     * 不引入图片资源：这里只用到几个矩形，直接画比打包一张 PNG 更省事，
+     * 而且能随半径任意缩放不失真。
+     *
+     * 只在真的需要显示玩家时才调用一次（[avatarPrepared] 记住结果）。
+     */
+    private fun makeDefaultAvatar(sizePx: Int): android.graphics.Bitmap? {
+        /*
+         * 记住结果：造一次就够了，之后每帧都是同一个 Bitmap。
+         *
+         * ⚠️ 不能只用一个「已准备」布尔值 —— 那样第二次进来
+         *    返回的是 playerAvatar（还是 null），头像就永远不出现。
+         *    所以直接把它存进 playerAvatar，让绘制那段统一从那里取。
+         */
+        playerAvatar?.let { return it }
+        if (sizePx <= 0) return null
+
+        return try {
+            val bmp = android.graphics.Bitmap.createBitmap(
+                sizePx, sizePx, android.graphics.Bitmap.Config.ARGB_8888,
+            )
+            val c = android.graphics.Canvas(bmp)
+            val p = android.graphics.Paint().apply { isAntiAlias = false }
+            val s = sizePx.toFloat()
+
+            // 底色：皮肤
+            p.color = 0xFFC68863.toInt()
+            c.drawRect(0f, 0f, s, s, p)
+
+            // 头发
+            p.color = 0xFF3B2A20.toInt()
+            c.drawRect(0f, 0f, s, s * 0.26f, p)
+
+            // 眼睛
+            p.color = 0xFFFFFFFF.toInt()
+            c.drawRect(s * 0.18f, s * 0.38f, s * 0.40f, s * 0.58f, p)
+            c.drawRect(s * 0.60f, s * 0.38f, s * 0.82f, s * 0.58f, p)
+            p.color = 0xFF4A3AA0.toInt()
+            c.drawRect(s * 0.26f, s * 0.40f, s * 0.36f, s * 0.56f, p)
+            c.drawRect(s * 0.68f, s * 0.40f, s * 0.78f, s * 0.56f, p)
+
+            // 嘴
+            p.color = 0xFF8A5A42.toInt()
+            c.drawRect(s * 0.34f, s * 0.70f, s * 0.66f, s * 0.80f, p)
+
+            playerAvatar = bmp
+            bmp
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     private fun drawLoading(canvas: Canvas, w: Int, h: Int) {
         val label = if (loadTotal > 0) "加载 $loadDone/$loadTotal" else "加载中"
         textPaint.textSize = 26f

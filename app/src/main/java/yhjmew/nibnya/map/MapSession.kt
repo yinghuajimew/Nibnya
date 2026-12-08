@@ -52,6 +52,17 @@ class MapSession private constructor(
         private set
 
     /**
+     * 玩家位置（U5-1，2026-12-08）。
+     *
+     * null = 这个存档还没有玩家数据（新世界），或读不出来。
+     * 地图页据此决定要不要画头像标记 —— 不画总比画在 (0,0) 强，
+     * 那会让用户以为玩家真的站在原点。
+     */
+    @Volatile
+    var playerPos: MapPlayerPos.Pos? = null
+        private set
+
+    /**
      * Works 根目录。
      *
      * 不能自己拼 filesDir/Works：WorldViewModel.worksDir() 会按当前路径
@@ -522,6 +533,25 @@ class MapSession private constructor(
         val bounds = ChunkIndex(database().rawDb()).scan(dim)
         if (bounds.isEmpty) return null
         return Pair(bounds.centerCx, bounds.centerCz)
+    }
+
+    /**
+     * 重新读一次玩家位置（U5-1，2026-12-08）。
+     *
+     * 调用时机：
+     *   · 会话刚打开时（openWorld 之后）
+     *   · 用户在游戏里动过、重新打开地图时
+     *
+     * 不在 onDraw / 每帧调用 —— 那是热路径，每帧开一次 LevelDB
+     * 会直接把帧率打下来。位置本来也不怎么变。
+     */
+    fun refreshPlayerPos() {
+        playerPos = try {
+            MapPlayerPos.read(database())
+        } catch (e: Throwable) {
+            AppLogger.debug("MapSession", "刷新玩家位置失败：${e.message}")
+            null
+        }
     }
 
     /** 打开数据库。已有连接时直接返回。 */

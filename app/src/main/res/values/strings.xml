@@ -1228,4 +1228,8 @@ The file will be removed permanently.</string>
     <string name="tile_cache_size_count">Currently using: %1$s (%2$d tiles)</string>
     <string name="tile_cache_on_has_data">Enabled. %1$s on disk (%2$d tiles)</string>
     <string name="toast_session_on">Enabled. Opening the same world next time will be much faster (this load still copies once)</string>
+    <string name="map_menu_copy_coords">Copy coordinates</string>
+    <string name="map_menu_tp_command">Copy teleport command</string>
+    <string name="map_menu_coords_copied">Copied: %1$s</string>
+    <string name="map_menu_cmd_copied">Command copied: %1$s</string>
 </resources>

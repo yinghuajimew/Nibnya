@@ -1231,4 +1231,8 @@ ID：%3$s
     <string name="tile_cache_size_count">当前占用：%1$s（%2$d 块）</string>
     <string name="tile_cache_on_has_data">已开启。目前有 %1$s（%2$d 块）</string>
     <string name="toast_session_on">已开启。下次打开同一个存档会明显变快（这次加载仍要复制一份）</string>
+    <string name="map_menu_copy_coords">复制坐标</string>
+    <string name="map_menu_tp_command">复制传送指令</string>
+    <string name="map_menu_coords_copied">已复制：%1$s</string>
+    <string name="map_menu_cmd_copied">已复制指令：%1$s</string>
 </resources>

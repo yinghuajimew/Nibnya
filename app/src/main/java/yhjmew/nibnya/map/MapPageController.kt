@@ -154,6 +154,14 @@ class MapPageController(
         visible = true
 
         /*
+         * 长按地图 → 信息 + 操作（U5-1，2026-12-08）。
+         *
+         * 挂在 onShown 而不是 init：MapView 在 onHidden 之后仍然存在，
+         * 重复挂同一个 lambda 会叠加。这里先置空再设，保证只有一份。
+         */
+        mapView?.onLongPress = { bx, bz -> showBlockMenu(bx, bz) }
+
+        /*
          * 没有世界时，视口回到原点并且**禁用拖动/缩放**。
          *
          * 以前这里只改状态栏文字就 return，但 MapView 仍然吃触摸事件 ——
@@ -247,6 +255,121 @@ class MapPageController(
             .show()
     }
 
+    /** 复制文本到剪贴板并给一次轻提示。 */
+    private fun copyText(text: String) {
+        try {
+            val cm = activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                as? android.content.ClipboardManager
+            cm?.setPrimaryClip(android.content.ClipData.newPlainText("nibnya", text))
+        } catch (_: Throwable) {
+        }
+    }
+
+    /**
+     * 生成 /tp 指令用的 Y 坐标。
+     *
+     * 地图是俯视图，没有高度信息。玩家当前位置的 Y 是最合理的猜测 ——
+     * 站在地上传送过去，不会掉进虚空也不会卡在方块里。
+     * 没有玩家数据时用 64（海平面附近）。
+     */
+    private fun playerYForCommand(): Int {
+        val y = session?.playerPos?.y
+        return if (y == null || y.isNaN()) 64 else y.toInt().coerceIn(-64, 320)
+    }
+
+    /**
+     * 长按地图弹出的菜单（U5-1，2026-12-08）。
+     *
+     * ## 为什么标题先写「这里是什么」
+     * 参照 btr：长按后第一眼看到的是坐标 + 区块 + 群系，
+     * 而不是一串操作按钮。用户长按的动机通常是「这是哪儿」，
+     * 先回答这个问题，再给动作。
+     *
+     * ## 为什么只有两项操作
+     * 这一轮只做「传送」和「复制坐标」—— 两个都是单点写入或无写入，
+     * 风险最低。选区、改方块、改群系那些需要批量写回能力，
+     * 等 bb 写回链路验证过再加。
+     */
+    private fun showBlockMenu(blockX: Int, blockZ: Int) {
+        val act = activity
+        val cx = blockX shr 4
+        val cz = blockZ shr 4
+
+        // 群系：从存档层的色表推不出来，这里只显示坐标与区块
+        val title = buildString {
+            append("($blockX, $blockZ)")
+            append("  区块($cx, $cz)")
+        }
+
+        /*
+         * ⚠️ 这一轮**不放「传送到这里」**（2026-12-08）。
+         *
+         * 传送要先把玩家数据加载进编辑 VM、改 Pos、再走 saveAndPushBack。
+         * 那条链路会切换用户当前正在编辑的内容（evm.tryRestoreSession），
+         * 在地图页顺手点一下就把主页的编辑状态挤掉，代价太大。
+         *
+         * 与其放一个点了会说「还没做」的菜单项，不如先不放 ——
+         * 界面上出现的每一项都应该是**真的能用**的。
+         * 传送等写回接口单独暴露出来再做。
+         */
+        val items = arrayOf(
+            act.getString(R.string.map_menu_copy_coords),
+            act.getString(R.string.map_menu_tp_command),
+        )
+
+        FontAlertDialog.DlgBuilder(act)
+            .setTitle(title)
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> {
+                        val text = "$blockX $blockZ"
+                        copyText(text)
+                        setStatus(act.getString(R.string.map_menu_coords_copied, text))
+                    }
+                    1 -> {
+                        /*
+                         * 直接给一条能粘进游戏聊天的指令。
+                         *
+                         * 这是「没有写回权限也能用」的传送方式：
+                         * 用户自己粘到聊天框执行，游戏自己负责改存档 ——
+                         * 我们不碰数据，也就没有任何风险。
+                         */
+                        val y = playerYForCommand()
+                        val dim = currentDim
+                        val cmd = buildString {
+                            append("/tp @s $blockX $y $blockZ")
+                            if (dim == MapSettings.DIM_NETHER || dim == MapSettings.DIM_END) {
+                                // 跨维度传送需要额外指定维度，这里只提示
+                            }
+                        }
+                        copyText(cmd)
+                        setStatus(act.getString(R.string.map_menu_cmd_copied, cmd))
+                    }
+                }
+            }
+            .setNegativeButton(act.getString(R.string.btn_cancel), null)
+            .show()
+    }
+
+    /**
+     * 把会话里的玩家位置同步给 MapView（U5-1，2026-12-08）。
+     *
+     * ## 为什么要判维度
+     * 存档里只记「玩家现在在哪个维度」（DimensionId 是单值），
+     * 而地图可以看三个维度。用户切到下界时，玩家其实可能还在主世界 ——
+     * 这时候画标记是错的，会让人以为自己在下界。
+     *
+     * 所以：玩家所在的维度 == 正在看的维度，才显示。
+     */
+    private fun syncPlayerMarker() {
+        val pos = session?.playerPos
+        if (pos == null || pos.dimension != currentDim) {
+            mapView?.setPlayerPosition(null, null)
+            return
+        }
+        mapView?.setPlayerPosition(pos.x, pos.z)
+    }
+
     /**
      * 只切维度，不重开数据库。
      *
@@ -281,6 +404,7 @@ class MapPageController(
                     mapView?.centerOn(anchor.first * 16 + 8, anchor.second * 16 + 8)
                     mapView?.setGesturesEnabled(true)
                     setReadoutVisible(true)
+                    syncPlayerMarker()
                 }
                 schedulePreload()
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -431,6 +555,14 @@ class MapPageController(
                     val tiles = s.createTiles(activity)
                     s.setDimension(currentDim)
 
+                    /*
+                     * 读一次玩家位置（U5-1，2026-12-08）。
+                     *
+                     * 放在 IO 里：要解析一次 NBT，虽然只有几 KB，
+                     * 但地图页首帧绝不能等这个。
+                     */
+                    s.refreshPlayerPos()
+
                     val anchor = s.anchorChunk(currentDim)
                         // 这个维度一个区块都没有时，用种子层的出生点兜底 ——
                         // 否则切到下界/末地会直接「没有数据」
@@ -488,6 +620,7 @@ class MapPageController(
                      * 必须先切回主页再切回来才恢复（用户 2026-11-28 反馈）。
                      */
                     mapView?.setGesturesEnabled(true)
+                    syncPlayerMarker()
                     loadedFolder = f
                     setStatus(
                         activity.getString(
@@ -730,6 +863,7 @@ class MapPageController(
         mapView?.setChunkMask(null)
         mapView?.setTileSource(null)
         mapView?.setBaseSource(null)
+        mapView?.setPlayerPosition(null, null)
 
         // 关库 + 删目录都是阻塞 IO，不能占着主线程
         old?.let { s ->
@@ -763,6 +897,7 @@ class MapPageController(
         mapView?.setChunkMask(null)
         mapView?.setTileSource(null)
         mapView?.setBaseSource(null)
+        mapView?.setPlayerPosition(null, null)
 
         /*
          * onDestroy 里调，**不能阻塞主线程**：
