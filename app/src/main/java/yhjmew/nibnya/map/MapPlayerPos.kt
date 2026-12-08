@@ -69,12 +69,31 @@ object MapPlayerPos {
             return null
         }
 
-        val pos = json.getAsJsonArray("Pos") ?: return null
-        if (pos.size() < 3) return null
+        /*
+         * ⚠️ Pos 在解析结果里是**包装对象**，不是裸数组（2026-12-08 修）。
+         *
+         * BedrockParser 把每个 NBT 值都包成 `{t:类型, v:值}`：
+         *   List  → {t:9, itemType:5, v:[x, y, z]}
+         *   Float → {t:5, v:1.5}
+         *
+         * 早先直接 getAsJsonArray("Pos")，拿到的是那个对象，
+         * 一 cast 就抛：
+         *   JsonObject cannot be cast to JsonArray
+         *
+         * 所以要先取 v，再取数组元素。
+         */
+        val posEl = json.get("Pos") ?: return null
+        val posArr = when {
+            posEl.isJsonArray -> posEl.asJsonArray
+            posEl.isJsonObject -> posEl.asJsonObject.get("v")?.takeIf { it.isJsonArray }?.asJsonArray
+            else -> null
+        } ?: return null
 
-        val x = numOf(pos.get(0)) ?: return null
-        val y = numOf(pos.get(1)) ?: return null
-        val z = numOf(pos.get(2)) ?: return null
+        if (posArr.size() < 3) return null
+
+        val x = numOf(posArr.get(0)) ?: return null
+        val y = numOf(posArr.get(1)) ?: return null
+        val z = numOf(posArr.get(2)) ?: return null
 
         return Pos(x = x, z = z, y = y, dimension = intOf(json, "DimensionId") ?: 0)
     }
