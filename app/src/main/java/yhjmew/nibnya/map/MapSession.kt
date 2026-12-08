@@ -545,6 +545,21 @@ class MapSession private constructor(
      * 不在 onDraw / 每帧调用 —— 那是热路径，每帧开一次 LevelDB
      * 会直接把帧率打下来。位置本来也不怎么变。
      */
+    /**
+     * 直接覆盖已知的玩家位置（U5-2，2026-12-08）。
+     *
+     * ## 为什么需要它，而不是传送完调 refreshPlayerPos()
+     * [refreshPlayerPos] 读的是**本会话自己的库**（`Works/map_db_*`）。
+     * 传送写的是新建的 `working_db_*` 和游戏存档 —— 会话那份副本
+     * 从头到尾没变过，所以刷新读回来的还是旧位置。
+     * 用户看到的就是「提示说传送成功，但头像没动」。
+     *
+     * 我们**明确知道**传送目标，直接写进来比再读一次磁盘又快又准。
+     */
+    fun setPlayerPos(x: Double, z: Double, dimension: Int) {
+        playerPos = MapPlayerPos.Pos(x = x, z = z, y = playerPos?.y ?: 64.0, dimension = dimension)
+    }
+
     fun refreshPlayerPos() {
         playerPos = try {
             MapPlayerPos.read(database())

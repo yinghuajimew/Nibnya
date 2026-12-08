@@ -299,11 +299,17 @@ class MapPageController(
                 ) { ok ->
                     if (ok) {
                         setStatus(act.getString(R.string.map_tp_done, blockX, y, blockZ))
-                        // 重新读一次位置，让头像挪到新地方
-                        act.lifecycleScope.launch {
-                            withContext(Dispatchers.IO) { s.refreshPlayerPos() }
-                            syncPlayerMarker()
-                        }
+
+                        /*
+                         * 直接把新位置写进会话，**不要**重读磁盘（2026-12-08 修）。
+                         *
+                         * refreshPlayerPos() 读的是会话自己的 map_db_* 副本，
+                         * 而传送写的是新建的 working_db_* 和游戏存档 ——
+                         * 那份副本根本没变，读回来还是旧位置。
+                         * 结果就是「提示说传送成功，头像却不动」。
+                         */
+                        s.setPlayerPos(blockX.toDouble(), blockZ.toDouble(), currentDim)
+                        syncPlayerMarker()
                     } else {
                         setStatus(act.getString(R.string.map_tp_failed))
                     }
