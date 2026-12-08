@@ -293,7 +293,10 @@ class MapPageController(
                  * 走 WorldViewModel：它内部会加载玩家数据 → 改 Pos →
                  * 走完整的备份 + 写回链路，完成后再切回用户原来的位置。
                  */
-                vm.teleportPlayer(act, folder, blockX, y, blockZ) { ok ->
+                vm.teleportPlayer(
+                    act, folder, blockX, y, blockZ,
+                    sourceDbPath = s.workDir.absolutePath,
+                ) { ok ->
                     if (ok) {
                         setStatus(act.getString(R.string.map_tp_done, blockX, y, blockZ))
                         // 重新读一次位置，让头像挪到新地方

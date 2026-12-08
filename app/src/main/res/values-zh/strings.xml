@@ -1246,4 +1246,7 @@ ID：%3$s
     <string name="toast_teleport_ok">已传送到 (%1$d, %2$d, %3$d)</string>
     <string name="toast_teleport_failed">传送失败</string>
     <string name="msg_player_data_missing">读不到玩家数据</string>
+    <string name="map_tp_bad_source">找不到地图会话的数据库目录</string>
+    <string name="map_tp_backup_failed">备份失败，已中止（存档未被修改）：%1$s</string>
+    <string name="map_tp_write_failed">写入存档失败，已回滚</string>
 </resources>

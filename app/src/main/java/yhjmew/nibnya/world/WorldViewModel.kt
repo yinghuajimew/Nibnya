@@ -1424,22 +1424,31 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
 
     /** 打开玩家数据（db/）：SAF 模式走 DocumentFile，否则走 File */
     /**
-     * 把玩家传送到指定方块（U5-2，2026-12-08）。
+     * 把玩家传送到指定方块（U5-2，2026-12-08 重做）。
      *
-     * ## 为什么要动编辑 VM
-     * 「改 Pos 然后保存」必须走 [saveAndPushBack] —— 那条链路里有
-     * 自动备份、归属修复、原子替换，是这个项目里唯一验证过的写回路径。
-     * 自己另写一套「就地改 db」等于绕开所有保护。
+     * ## 为什么这一次不碰编辑 VM
      *
-     * ## 怎么不打断用户正在编辑的东西
-     *   1. 先记住「他当前在编辑哪个 key」
-     *   2. loadSpecificKey 内部会 saveSession —— 当前进度（数据 + 导航栈 +
-     *      路径栈 + 滚动位置）存进 sessionCacheMap，切回来能原样恢复
-     *   3. 传送完立刻切回去，不把用户丢在 NBT 树里
+     * 第一版的想法是「借用主页那条已验证的保存链路」：加载玩家数据 →
+     * 改 Pos → saveAndPushBack。看似省事，实际撞了三个问题：
      *
-     * ## 失败处理
-     * 任何一步失败都不写盘，并且把用户切回原位。
-     * 传送失败最坏是「什么都没发生」，绝不能变成「存档改坏了」。
+     *   1. `saveAndPushBack` / `createBackup` 全都读 `currentWorkingDbPath`
+     *      和 `evm.isEditingPlayer` —— 而地图页的会话工作在
+     *      `Works/map_db_*` 里，从来不设那两个。实测报「数据库路径为空」。
+     *
+     *   2. 那条链路会把用户**正在编辑的东西**换掉。切走再切回虽然
+     *      能靠 sessionCacheMap 恢复，但传送和「恢复」是两条异步链，
+     *      实测会互相覆盖状态：截图里同时出现「level.dat 已保存」
+     *      和「读取失败：数据库路径为空」。
+     *
+     *   3. 传送本质上是**一次极小、极明确**的写入 —— 只改一个键里的
+     *      三个数。它不该复用一个为「编辑整个 NBT 树」设计的重型链路。
+     *
+     * ## 现在的做法
+     *
+     *   地图库 (map_db_*) → 复制到 working_db_* → 改 Pos
+     *     → 备份 → 覆盖回存档（与主页保存走同一套写回函数）
+     *
+     * 编辑 VM 全程不参与，用户主页上的编辑进度一点不受影响。
      */
     fun teleportPlayer(
         context: Context,
@@ -1447,18 +1456,9 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         blockX: Int,
         blockY: Int,
         blockZ: Int,
+        sourceDbPath: String,
         onDone: ((Boolean) -> Unit)? = null,
     ) {
-        val evm = editorVM ?: run {
-            _toastMessage.value = getString(R.string.toast_teleport_failed)
-            onDone?.invoke(false)
-            return
-        }
-
-        // 记下用户当前所在位置（传送完切回去）
-        val prevKey = if (evm.isEditingPlayer.value) evm.currentTargetKey.value else null
-        val prevWasPlayer = evm.isEditingPlayer.value
-
         AuditLog.record(
             context,
             getString(R.string.audit_teleport),
@@ -1466,90 +1466,201 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
             "($blockX, $blockY, $blockZ)",
         )
 
-        // 加载玩家数据（内部会先 saveSession 保存当前进度）
-        if (!(prevWasPlayer && prevKey == "~local_player")) {
-            loadSpecificKey(context, "~local_player")
-        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _isLoading.value = true
+            _loadingMessage.value = getString(R.string.map_tp_in_progress)
+            _progressMessage.value = getString(R.string.status_backup_save, 0)
 
-        viewModelScope.launch(Dispatchers.Main) {
+            var ok = false
             try {
-                // 等加载完成（轮询 _isLoading，现有代码里唯一可靠的信号）
-                var waited = 0
-                while (_isLoading.value && waited < 15_000) {
-                    kotlinx.coroutines.delay(100)
-                    waited += 100
+                val src = File(sourceDbPath)
+                if (!src.exists() || !src.isDirectory) {
+                    throw Exception(getString(R.string.map_tp_bad_source))
                 }
-                if (_isLoading.value) throw Exception(getString(R.string.msg_player_data_missing))
 
-                val data = evm.nbtData.value
-                    ?: throw Exception(getString(R.string.msg_player_data_missing))
+                // ① 复制一份独立的工作副本（不碰地图会话自己的库）
+                val uniqueId = System.currentTimeMillis().toString()
+                val work = File(worksDir(context), "working_db_$uniqueId")
+                smartCopy(src, work)
+                cleanLevelDbMeta(work)
 
-                /*
-                 * 改 Pos。结构是 {t:9, itemType:5, v:[x,y,z]}。
-                 *
-                 * 整个替换而不是逐个改元素：避免「数组长度不对 /
-                 * 元素不是 float」这类隐蔽错误。
-                 */
-                val posArr = com.google.gson.JsonArray().apply {
-                    add(blockX.toDouble())
-                    add(blockY.toDouble())
-                    add(blockZ.toDouble())
+                // ② 改 Pos
+                val db = PlayerDbManager(work.absolutePath)
+                try {
+                    val raw = db.readSpecificKey("~local_player")
+                    val data = BedrockParser.parseBytes(raw)
+                        ?: throw Exception(getString(R.string.msg_player_data_missing))
+
+                    val posArr = com.google.gson.JsonArray().apply {
+                        add(blockX.toDouble())
+                        add(blockY.toDouble())
+                        add(blockZ.toDouble())
+                    }
+                    val posWrapper = com.google.gson.JsonObject().apply {
+                        addProperty("t", 9)
+                        addProperty("itemType", 5)
+                        add("v", posArr)
+                    }
+                    data.add("Pos", posWrapper)
+
+                    db.writeSpecificKey("~local_player", BedrockParser.writeToBytes(data))
+                } finally {
+                    try {
+                        db.close()
+                    } catch (_: Throwable) {
+                    }
                 }
-                val posWrapper = com.google.gson.JsonObject().apply {
-                    addProperty("t", 9)
-                    addProperty("itemType", 5)
-                    add("v", posArr)
+
+                _progressMessage.value = getString(R.string.status_backup_save, 25)
+
+                // ③ 备份（强制：这是改存档，不靠节流）
+                try {
+                    backupDbCopy(context, folder, work)
+                } catch (e: Throwable) {
+                    /*
+                     * 备份失败**必须**中止。
+                     *
+                     * 用户接受的是一次「会自动备份的修改」。
+                     * 备份没做成还继续写，等于在没退路的情况下改存档。
+                     */
+                    throw Exception(getString(R.string.map_tp_backup_failed, e.message ?: ""))
                 }
-                data.add("Pos", posWrapper)
 
-                saveAndPushBack(context, data, folder)
+                _progressMessage.value = getString(R.string.status_backup_save, 50)
 
-                // 等保存结束（备份 + 写回可能很久）
-                waited = 0
-                while (_isLoading.value && waited < 300_000) {
-                    kotlinx.coroutines.delay(200)
-                    waited += 200
+                // ④ 覆盖回存档（复用与主页保存完全相同的写回逻辑）
+                pushWorkingDbToWorld(context, folder, work) { done, total ->
+                    val half = if (total > 0) (done * 100 / total).toInt() / 2 else 50
+                    _progressMessage.value =
+                        getString(R.string.status_backup_save, 50 + half.coerceIn(0, 50))
                 }
-                val ok = !_isLoading.value
-                AppLogger.info("Teleport", "传送结束：ok=$ok 目标=($blockX,$blockY,$blockZ)")
 
-                restoreEditingPosition(context, prevKey, prevWasPlayer)
+                ok = true
+                AppLogger.info("Teleport", "传送完成：($blockX,$blockY,$blockZ)")
+            } catch (e: Throwable) {
+                AppLogger.warn("Teleport", "传送失败：${e.message}")
+            } finally {
+                _isLoading.value = false
+                _progressMessage.value = ""
+            }
+
+            withContext(Dispatchers.Main) {
                 _toastMessage.value = if (ok) {
                     getString(R.string.toast_teleport_ok, blockX, blockY, blockZ)
                 } else {
                     getString(R.string.toast_teleport_failed)
                 }
                 onDone?.invoke(ok)
-            } catch (e: Throwable) {
-                AppLogger.warn("Teleport", "传送失败：${e.message}")
-                restoreEditingPosition(context, prevKey, prevWasPlayer)
-                _toastMessage.value = getString(R.string.toast_teleport_failed)
-                onDone?.invoke(false)
             }
         }
     }
 
     /**
-     * 把编辑视图切回用户原来的位置。
+     * 把 db 副本备份到 Backups/<世界>/db_<时间戳>/。
      *
-     * 失败不抛：用户已经在传送上遇到麻烦了，
-     * 不该再因为「切不回去」看到第二个错误。
+     * 与 [createBackup] 的区别：那个读 evm 状态并受节流控制；
+     * 这个是**强制的、独立的**，给地图页这类「一次性的小写入」用。
      */
-    private fun restoreEditingPosition(context: Context, prevKey: String?, wasPlayer: Boolean) {
-        val evm = editorVM ?: return
-        try {
-            if (!wasPlayer) {
-                _currentWorldFolder.value?.let { loadLevelDat(context, it) }
-                return
-            }
-            if (prevKey.isNullOrBlank()) return
-            // tryRestoreSession 优先：能连导航栈、滚动位置一起恢复
-            if (!evm.tryRestoreSession(prevKey)) {
-                loadSpecificKey(context, prevKey)
-            }
-        } catch (e: Throwable) {
-            AppLogger.warn("Teleport", "恢复编辑位置失败：${e.message}")
+    private fun backupDbCopy(context: Context, folder: String, dbDir: File) {
+        val root = File(backupsDir(context), folder)
+        if (!root.exists()) root.mkdirs()
+        val dst = File(root, "db_${BackupSettings.newTimestamp()}")
+        smartCopy(dbDir, dst)
+        AppLogger.info("Teleport", "已备份到 ${dst.name}")
+    }
+
+    /**
+     * 把工作副本覆盖回游戏存档。
+     *
+     * 与 [saveAndPushBack] 里那段写回逻辑对应，但**不依赖编辑 VM**。
+     * 三条路径（直接写 / SAF / Shizuku 原子替换）都要覆盖到，
+     * 否则某些设备上会「看起来成功但实际没写进去」。
+     */
+    private suspend fun pushWorkingDbToWorld(
+        context: Context,
+        folder: String,
+        workDir: File,
+        onProgress: (done: Long, total: Long) -> Unit,
+    ) {
+        verifyTargetBelongsToWorld(folder)?.let { throw Exception(it) }
+
+        val mcDbPath = "${resolveWorldPath(folder)}db/"
+        val mcDbDir = File(mcDbPath)
+
+        // ① 能直写就直写
+        if (canWriteDirectly(mcDbDir)) {
+            copyDirectoryMetered(workDir, mcDbDir, onProgress)
+            repairWorldOwnership(mcDbPath)
+            AppLogger.info("Teleport", "直接写入成功：$mcDbPath")
+            return
         }
+
+        // ② SAF
+        if (isSafMode()) {
+            val worldDoc = SafIo.worldDirOf(context, safTreeUri!!, folder)
+                ?: throw Exception(getString(R.string.msg_write_denied, mcDbPath))
+            val (ok, err) = SafIo.replaceDirInSaf(context, worldDoc, "db", workDir)
+            if (!ok) throw Exception(err ?: getString(R.string.msg_write_denied, mcDbPath))
+            AppLogger.info("Teleport", "SAF 写入成功：$mcDbPath")
+            return
+        }
+
+        // ③ Shizuku 原子替换
+        if (!checkShizukuAvailable()) {
+            throw Exception(getString(R.string.msg_write_denied, mcDbPath))
+        }
+
+        val uniqueId = System.currentTimeMillis().toString()
+        val bridge = MainActivity.BRIDGE_ROOT + "tp_db_$uniqueId"
+        runShizukuCmd(arrayOf("sh", "-c", "mkdir -p \"${MainActivity.BRIDGE_ROOT}\"")).waitFor()
+        createNoMedia()
+        runShizukuCmd(arrayOf("sh", "-c", "rm -rf \"$bridge\"")).waitFor()
+        smartCopy(workDir, File(bridge))
+
+        val parent = File(mcDbPath).parentFile!!.absolutePath
+        val tmpNew = "$parent/${PrivilegedExec.TMP_PREFIX}db_new_$uniqueId"
+        val tmpOld = "$parent/${PrivilegedExec.TMP_PREFIX}db_old_$uniqueId"
+
+        // 归属：从该 app 自己的目录推断（不能读原 db 的归属，那可能已经坏了）
+        val ownerPkg = packageNameFromPath(mcDbPath)
+        var uid = ""
+        var gid = ""
+        if (ownerPkg != null) {
+            val appOwner = statOwner("/data/user/0/$ownerPkg")
+            if (appOwner.contains(":")) {
+                uid = appOwner.substringBefore(":")
+                gid = appOwner.substringAfter(":")
+            }
+        }
+        if (uid.isEmpty() || gid.isEmpty()) {
+            val o = statOwner(mcDbPath)
+            if (o.contains(":")) {
+                uid = o.substringBefore(":")
+                gid = o.substringAfter(":")
+            }
+        }
+
+        fun sh(cmd: String) = runShizukuCmd(arrayOf("sh", "-c", cmd))
+
+        sh("rm -rf \"$tmpNew\"").waitFor()
+        sh("cp -rf \"$bridge/.\" \"$tmpNew\"").waitFor()
+        if (uid.isNotEmpty() && gid.isNotEmpty()) {
+            sh("chown -R $uid:$gid \"$tmpNew\"").waitFor()
+        }
+        if (sh("mv \"$mcDbDir\" \"$tmpOld\"").waitFor() != 0) {
+            sh("rm -rf \"$tmpNew\"")
+            throw Exception(getString(R.string.map_tp_write_failed))
+        }
+        if (sh("mv \"$tmpNew\" \"$mcDbDir\"").waitFor() != 0) {
+            // 回滚
+            sh("mv \"$tmpOld\" \"$mcDbDir\"")
+            sh("rm -rf \"$tmpNew\"")
+            throw Exception(getString(R.string.map_tp_write_failed))
+        }
+        sh("rm -rf \"$tmpOld\"").waitFor()
+        sh("rm -rf \"$bridge\"")
+        repairWorldOwnership(mcDbPath)
+        AppLogger.info("Teleport", "Shizuku 原子替换成功：$mcDbPath")
     }
 
     fun openPlayerData(context: Context, folder: String, onSuccess: Runnable? = null) {
@@ -2076,7 +2187,20 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
     // ============================================
     // 保存
     // ============================================
-    fun saveAndPushBack(context: Context, dataToSave: JsonObject?, folder: String) {
+    /**
+     * @param sourceDbPath 从哪个目录读「旧的完整库」来生成新副本。
+     *   null = 用 [currentWorkingDbPath]（主页编辑链路的默认）。
+     *
+     *   地图页要传这个：它的会话工作在 `Works/map_db_*` 里，
+     *   从来不设 currentWorkingDbPath —— 不传就会撞上
+     *   「数据库路径为空」（用户 2026-12-08 实测）。
+     */
+    fun saveAndPushBack(
+        context: Context,
+        dataToSave: JsonObject?,
+        folder: String,
+        sourceDbPath: String? = null,
+    ) {
         AuditLog.record(context, getString(R.string.audit_save_world), folder)
         viewModelScope.launch(Dispatchers.IO) {
             _isLoading.value = true
@@ -2091,7 +2215,8 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                 val evm = editorVM ?: throw Exception(getString(R.string.msg_editorvm_missing))
 
                 if (evm.isEditingPlayer.value) {
-                    val dbPath = currentWorkingDbPath ?: throw Exception(getString(R.string.text_db_path_is_null))
+                    val dbPath = sourceDbPath ?: currentWorkingDbPath
+                        ?: throw Exception(getString(R.string.text_db_path_is_null))
                     val oldWorkDir = File(dbPath)
                     if (!oldWorkDir.exists()) throw Exception(getString(R.string.label_sub_workdir_lost))
 

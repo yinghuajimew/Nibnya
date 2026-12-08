@@ -1243,4 +1243,7 @@ The file will be removed permanently.</string>
     <string name="toast_teleport_ok">Teleported to (%1$d, %2$d, %3$d)</string>
     <string name="toast_teleport_failed">Teleport failed</string>
     <string name="msg_player_data_missing">Cannot read player data</string>
+    <string name="map_tp_bad_source">Map session database directory not found</string>
+    <string name="map_tp_backup_failed">Backup failed, aborted (world unchanged): %1$s</string>
+    <string name="map_tp_write_failed">Failed to write world, rolled back</string>
 </resources>
