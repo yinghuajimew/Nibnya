@@ -1235,4 +1235,15 @@ ID：%3$s
     <string name="map_menu_tp_command">复制传送指令</string>
     <string name="map_menu_coords_copied">已复制：%1$s</string>
     <string name="map_menu_cmd_copied">已复制指令：%1$s</string>
+    <string name="audit_teleport">传送玩家</string>
+    <string name="map_menu_teleport_here">传送到这里</string>
+    <string name="map_tp_confirm_title">传送到这里？</string>
+    <string name="map_tp_confirm_msg">会修改存档，把玩家移动到 (%1$d, %2$d, %3$d)。\n\n修改前会自动备份一份。</string>
+    <string name="map_tp_confirm_ok">传送</string>
+    <string name="map_tp_in_progress">正在传送…</string>
+    <string name="map_tp_done">已传送到 (%1$d, %2$d, %3$d)</string>
+    <string name="map_tp_failed">传送失败，存档未被修改</string>
+    <string name="toast_teleport_ok">已传送到 (%1$d, %2$d, %3$d)</string>
+    <string name="toast_teleport_failed">传送失败</string>
+    <string name="msg_player_data_missing">读不到玩家数据</string>
 </resources>

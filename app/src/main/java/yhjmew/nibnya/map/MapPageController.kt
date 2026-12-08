@@ -255,6 +255,61 @@ class MapPageController(
             .show()
     }
 
+    /**
+     * 传送前的确认（U5-2，2026-12-08）。
+     *
+     * ## 为什么必须确认
+     * 这是**第一个真正改存档**的地图操作。之前所有地图功能都是只读的。
+     *
+     * 用户可能只是长按看看坐标，手指滑一下点到「传送到这里」——
+     * 不确认的话，存档已经被改了（虽然有自动备份，但他不知道）。
+     *
+     * 提示里要说清三件事：
+     *   1. 会改存档
+     *   2. 会自动备份
+     *   3. 目标坐标是什么
+     */
+    private fun confirmTeleport(blockX: Int, blockZ: Int) {
+        val act = activity
+        val y = playerYForCommand()
+        val s = session ?: run {
+            setStatus(act.getString(R.string.map_status_waiting_world))
+            return
+        }
+        val folder = s.worldFolder
+
+        FontAlertDialog.DlgBuilder(act)
+            .setTitle(act.getString(R.string.map_tp_confirm_title))
+            .setMessage(
+                act.getString(
+                    R.string.map_tp_confirm_msg,
+                    blockX, y, blockZ,
+                )
+            )
+            .setPositiveButton(act.getString(R.string.map_tp_confirm_ok)) { _, _ ->
+                setStatus(act.getString(R.string.map_tp_in_progress))
+
+                /*
+                 * 走 WorldViewModel：它内部会加载玩家数据 → 改 Pos →
+                 * 走完整的备份 + 写回链路，完成后再切回用户原来的位置。
+                 */
+                vm.teleportPlayer(act, folder, blockX, y, blockZ) { ok ->
+                    if (ok) {
+                        setStatus(act.getString(R.string.map_tp_done, blockX, y, blockZ))
+                        // 重新读一次位置，让头像挪到新地方
+                        act.lifecycleScope.launch {
+                            withContext(Dispatchers.IO) { s.refreshPlayerPos() }
+                            syncPlayerMarker()
+                        }
+                    } else {
+                        setStatus(act.getString(R.string.map_tp_failed))
+                    }
+                }
+            }
+            .setNegativeButton(act.getString(R.string.btn_cancel), null)
+            .show()
+    }
+
     /** 复制文本到剪贴板并给一次轻提示。 */
     private fun copyText(text: String) {
         try {
@@ -301,18 +356,8 @@ class MapPageController(
             append("  区块($cx, $cz)")
         }
 
-        /*
-         * ⚠️ 这一轮**不放「传送到这里」**（2026-12-08）。
-         *
-         * 传送要先把玩家数据加载进编辑 VM、改 Pos、再走 saveAndPushBack。
-         * 那条链路会切换用户当前正在编辑的内容（evm.tryRestoreSession），
-         * 在地图页顺手点一下就把主页的编辑状态挤掉，代价太大。
-         *
-         * 与其放一个点了会说「还没做」的菜单项，不如先不放 ——
-         * 界面上出现的每一项都应该是**真的能用**的。
-         * 传送等写回接口单独暴露出来再做。
-         */
         val items = arrayOf(
+            act.getString(R.string.map_menu_teleport_here),
             act.getString(R.string.map_menu_copy_coords),
             act.getString(R.string.map_menu_tp_command),
         )
@@ -321,12 +366,13 @@ class MapPageController(
             .setTitle(title)
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> {
+                    0 -> confirmTeleport(blockX, blockZ)
+                    1 -> {
                         val text = "$blockX $blockZ"
                         copyText(text)
                         setStatus(act.getString(R.string.map_menu_coords_copied, text))
                     }
-                    1 -> {
+                    2 -> {
                         /*
                          * 直接给一条能粘进游戏聊天的指令。
                          *

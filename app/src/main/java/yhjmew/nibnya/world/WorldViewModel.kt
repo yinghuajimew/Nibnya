@@ -1423,6 +1423,135 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
     }
 
     /** 打开玩家数据（db/）：SAF 模式走 DocumentFile，否则走 File */
+    /**
+     * 把玩家传送到指定方块（U5-2，2026-12-08）。
+     *
+     * ## 为什么要动编辑 VM
+     * 「改 Pos 然后保存」必须走 [saveAndPushBack] —— 那条链路里有
+     * 自动备份、归属修复、原子替换，是这个项目里唯一验证过的写回路径。
+     * 自己另写一套「就地改 db」等于绕开所有保护。
+     *
+     * ## 怎么不打断用户正在编辑的东西
+     *   1. 先记住「他当前在编辑哪个 key」
+     *   2. loadSpecificKey 内部会 saveSession —— 当前进度（数据 + 导航栈 +
+     *      路径栈 + 滚动位置）存进 sessionCacheMap，切回来能原样恢复
+     *   3. 传送完立刻切回去，不把用户丢在 NBT 树里
+     *
+     * ## 失败处理
+     * 任何一步失败都不写盘，并且把用户切回原位。
+     * 传送失败最坏是「什么都没发生」，绝不能变成「存档改坏了」。
+     */
+    fun teleportPlayer(
+        context: Context,
+        folder: String,
+        blockX: Int,
+        blockY: Int,
+        blockZ: Int,
+        onDone: ((Boolean) -> Unit)? = null,
+    ) {
+        val evm = editorVM ?: run {
+            _toastMessage.value = getString(R.string.toast_teleport_failed)
+            onDone?.invoke(false)
+            return
+        }
+
+        // 记下用户当前所在位置（传送完切回去）
+        val prevKey = if (evm.isEditingPlayer.value) evm.currentTargetKey.value else null
+        val prevWasPlayer = evm.isEditingPlayer.value
+
+        AuditLog.record(
+            context,
+            getString(R.string.audit_teleport),
+            folder,
+            "($blockX, $blockY, $blockZ)",
+        )
+
+        // 加载玩家数据（内部会先 saveSession 保存当前进度）
+        if (!(prevWasPlayer && prevKey == "~local_player")) {
+            loadSpecificKey(context, "~local_player")
+        }
+
+        viewModelScope.launch(Dispatchers.Main) {
+            try {
+                // 等加载完成（轮询 _isLoading，现有代码里唯一可靠的信号）
+                var waited = 0
+                while (_isLoading.value && waited < 15_000) {
+                    kotlinx.coroutines.delay(100)
+                    waited += 100
+                }
+                if (_isLoading.value) throw Exception(getString(R.string.msg_player_data_missing))
+
+                val data = evm.nbtData.value
+                    ?: throw Exception(getString(R.string.msg_player_data_missing))
+
+                /*
+                 * 改 Pos。结构是 {t:9, itemType:5, v:[x,y,z]}。
+                 *
+                 * 整个替换而不是逐个改元素：避免「数组长度不对 /
+                 * 元素不是 float」这类隐蔽错误。
+                 */
+                val posArr = com.google.gson.JsonArray().apply {
+                    add(blockX.toDouble())
+                    add(blockY.toDouble())
+                    add(blockZ.toDouble())
+                }
+                val posWrapper = com.google.gson.JsonObject().apply {
+                    addProperty("t", 9)
+                    addProperty("itemType", 5)
+                    add("v", posArr)
+                }
+                data.add("Pos", posWrapper)
+
+                saveAndPushBack(context, data, folder)
+
+                // 等保存结束（备份 + 写回可能很久）
+                waited = 0
+                while (_isLoading.value && waited < 300_000) {
+                    kotlinx.coroutines.delay(200)
+                    waited += 200
+                }
+                val ok = !_isLoading.value
+                AppLogger.info("Teleport", "传送结束：ok=$ok 目标=($blockX,$blockY,$blockZ)")
+
+                restoreEditingPosition(context, prevKey, prevWasPlayer)
+                _toastMessage.value = if (ok) {
+                    getString(R.string.toast_teleport_ok, blockX, blockY, blockZ)
+                } else {
+                    getString(R.string.toast_teleport_failed)
+                }
+                onDone?.invoke(ok)
+            } catch (e: Throwable) {
+                AppLogger.warn("Teleport", "传送失败：${e.message}")
+                restoreEditingPosition(context, prevKey, prevWasPlayer)
+                _toastMessage.value = getString(R.string.toast_teleport_failed)
+                onDone?.invoke(false)
+            }
+        }
+    }
+
+    /**
+     * 把编辑视图切回用户原来的位置。
+     *
+     * 失败不抛：用户已经在传送上遇到麻烦了，
+     * 不该再因为「切不回去」看到第二个错误。
+     */
+    private fun restoreEditingPosition(context: Context, prevKey: String?, wasPlayer: Boolean) {
+        val evm = editorVM ?: return
+        try {
+            if (!wasPlayer) {
+                _currentWorldFolder.value?.let { loadLevelDat(context, it) }
+                return
+            }
+            if (prevKey.isNullOrBlank()) return
+            // tryRestoreSession 优先：能连导航栈、滚动位置一起恢复
+            if (!evm.tryRestoreSession(prevKey)) {
+                loadSpecificKey(context, prevKey)
+            }
+        } catch (e: Throwable) {
+            AppLogger.warn("Teleport", "恢复编辑位置失败：${e.message}")
+        }
+    }
+
     fun openPlayerData(context: Context, folder: String, onSuccess: Runnable? = null) {
         AuditLog.record(context, getString(R.string.audit_open_player), folder)
         when {

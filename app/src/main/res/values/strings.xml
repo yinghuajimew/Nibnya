@@ -1232,4 +1232,15 @@ The file will be removed permanently.</string>
     <string name="map_menu_tp_command">Copy teleport command</string>
     <string name="map_menu_coords_copied">Copied: %1$s</string>
     <string name="map_menu_cmd_copied">Command copied: %1$s</string>
+    <string name="audit_teleport">Teleport player</string>
+    <string name="map_menu_teleport_here">Teleport here</string>
+    <string name="map_tp_confirm_title">Teleport here?</string>
+    <string name="map_tp_confirm_msg">This modifies the world and moves the player to (%1$d, %2$d, %3$d).\n\nA backup is made first.</string>
+    <string name="map_tp_confirm_ok">Teleport</string>
+    <string name="map_tp_in_progress">Teleporting...</string>
+    <string name="map_tp_done">Teleported to (%1$d, %2$d, %3$d)</string>
+    <string name="map_tp_failed">Teleport failed, world unchanged</string>
+    <string name="toast_teleport_ok">Teleported to (%1$d, %2$d, %3$d)</string>
+    <string name="toast_teleport_failed">Teleport failed</string>
+    <string name="msg_player_data_missing">Cannot read player data</string>
 </resources>
