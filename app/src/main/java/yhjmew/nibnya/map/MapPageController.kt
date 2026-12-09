@@ -81,6 +81,17 @@ class MapPageController(
 
     /** 视图 Y。现在只用于显示和输入；将来「按层查看」才会真正消费它。 */
     private var currentY = 64
+
+    /** 设置页改描边开关时不用重启 —— 直接听 prefs 变化。 */
+    private val mapPrefs: android.content.SharedPreferences =
+        activity.getSharedPreferences("nibnya_map", android.content.Context.MODE_PRIVATE)
+
+    private val mapPrefsListener =
+        android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "boundary_loaded" || key == "boundary_visited") {
+                syncBoundaryFromSettings()
+            }
+        }
     private val emptyOverlay: android.view.View? = activity.findViewById(R.id.layout_map_empty)
 
     /** 当前维度（0 主世界 / 1 下界 / 2 末地）。 */
@@ -160,6 +171,28 @@ class MapPageController(
         setupFabs()
         updateDirtyUi()
 
+        /*
+         * 玩家头像（2026-12-09）：用图标集里的 player.png（Steve）。
+         *
+         * decodeResource 失败时返回 null，MapView 会退回自己画的
+         * 简易 Steve —— 不会因为一张图缺失就看不见自己。
+         */
+        try {
+            mapView?.setPlayerAvatar(
+                android.graphics.BitmapFactory.decodeResource(
+                    activity.resources, MinecraftIcons.playerAvatar
+                )
+            )
+        } catch (_: Throwable) {
+        }
+
+        /*
+         * 设置页里的描边开关只写 prefs，不会通知地图。
+         * 以前用户必须在设置里打开、再退出应用重开才能看到线 ——
+         * 这里直接监听，改了立刻生效（2026-12-09）。
+         */
+        mapPrefs.registerOnSharedPreferenceChangeListener(mapPrefsListener)
+
         // 跟随主页世界
         activity.lifecycleScope.launch {
             vm.currentWorldFolder.collect { f ->
@@ -198,6 +231,7 @@ class MapPageController(
     /** 底部导航切到地图页时调用。 */
     fun onShown() {
         visible = true
+        syncBoundaryFromSettings()
 
         /*
          * 长按地图 → 信息 + 操作（U5-1，2026-12-08）。
@@ -397,6 +431,15 @@ class MapPageController(
      */
     private var pendingPos: MapPlayerPos.Pos? = null
 
+    /**
+     * 当前维度真实存在的区块（已排序）。
+     *
+     * null = 还在后台扫描；那时描边退回到渲染采样集合，
+     * 扫完会 invalidate 一次，线随即变成准确的那一版。
+     */
+    @Volatile
+    private var chunkKeys: LongArray? = null
+
     /** 当前显示 / 编辑依据的位置：有未保存改动就用改动，否则用存档里的。 */
     private fun playerBase(): MapPlayerPos.Pos? = pendingPos ?: session?.playerPos
 
@@ -512,6 +555,37 @@ class MapPageController(
     private fun setIfIdle(et: android.widget.EditText?, text: String) {
         if (et == null || et.hasFocus()) return
         if (et.text.toString() != text) et.setText(text)
+    }
+
+    /**
+     * 后台扫描当前维度的区块集合（2026-12-09）。
+     *
+     * 全库遍历，必须离开主线程。扫完只 invalidate 一次，
+     * 描边会从「采样版」换成「真实版」。
+     */
+    private fun loadChunkKeys(s: MapSession, dim: Int) {
+        chunkKeys = null
+        activity.lifecycleScope.launch {
+            val keys = withContext(Dispatchers.IO) {
+                try {
+                    s.chunkKeys(dim)
+                } catch (_: Throwable) {
+                    LongArray(0)
+                }
+            }
+            // 期间可能换了世界或维度，那就别把旧结果按上去
+            if (s === session && dim == currentDim) {
+                chunkKeys = keys
+                mapView?.invalidate()
+                AppLogger.info("MapPage", "区块索引就绪：${keys.size} 个")
+            }
+        }
+    }
+
+    /** 设置页改了描边开关后立刻同步到地图（含抽屉 chip 的外观）。 */
+    private fun syncBoundaryFromSettings() {
+        applyBoundary()
+        applyChips()
     }
 
     // ── 浮动按钮（2026-12-09）──
@@ -812,6 +886,7 @@ class MapPageController(
                     mapView?.setGesturesEnabled(true)
                     setReadoutVisible(true)
                     syncPlayerMarker()
+                    loadChunkKeys(s, currentDim)
                 }
                 schedulePreload()
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1043,8 +1118,24 @@ class MapPageController(
                      * 这样改设置后不必重开地图页，下一帧就生效。
                      */
                     mapView?.setChunkMask(object : MapView.ChunkMask {
-                        override fun hasChunk(cx: Int, cz: Int): Boolean =
-                            tiles.isChunkPopulated(cx, cz)
+                        /*
+                         * 粉色（已加载）以**数据库真实存在的区块**为准。
+                         *
+                         * 以前用的是渲染采样集合：缩小时只有被采到的区块
+                         * 会被记上，于是描边变成一堆孤立小方框，而且
+                         * 缩放过后永久留着 —— 用户看到的就是「加载完了
+                         * 线还在那里」。
+                         *
+                         * 扫描还没完成时（chunkKeys == null）退回旧行为，
+                         * 扫完再 invalidate 覆盖成准确版本。
+                         */
+                        override fun hasChunk(cx: Int, cz: Int): Boolean {
+                            val keys = chunkKeys
+                                ?: return tiles.isChunkPopulated(cx, cz)
+                            return java.util.Arrays.binarySearch(
+                                keys, ChunkIndex.pack(cx, cz)
+                            ) >= 0
+                        }
 
                         override fun isKnown(cx: Int, cz: Int): Boolean =
                             tiles.isChunkKnown(cx, cz)
@@ -1068,6 +1159,7 @@ class MapPageController(
                      */
                     mapView?.setGesturesEnabled(true)
                     syncPlayerMarker()
+                    loadChunkKeys(s, currentDim)
                     loadedFolder = f
                     setStatus(
                         activity.getString(
@@ -1419,6 +1511,10 @@ class MapPageController(
 
     /** Activity 销毁：关库、删临时目录、取消任务。 */
     fun release() {
+        try {
+            mapPrefs.unregisterOnSharedPreferenceChangeListener(mapPrefsListener)
+        } catch (_: Throwable) {
+        }
         dropSession()
         sweepStaleCopies()
     }

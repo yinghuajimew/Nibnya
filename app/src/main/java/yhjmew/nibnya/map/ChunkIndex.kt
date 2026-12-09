@@ -23,6 +23,62 @@ class ChunkIndex(private val db: LevelDb) {
     companion object {
         /** 过滤明显不合理坐标：解析错位时会得到天文数字。 */
         private const val SANE_LIMIT = 1_000_000
+
+        /** 把区块坐标压成一个 Long，给 [collect] 的返回值用。 */
+        fun pack(cx: Int, cz: Int): Long =
+            (cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)
+    }
+
+    /**
+     * 收集该维度**真实存在**的所有区块坐标（打包成 Long，已排序）。
+     *
+     * ## 与 [scan] 的区别
+     * [scan] 只求包围盒；这个要每一个区块 —— 给「已加载」描边用。
+     *
+     * ## 为什么描边不能再用渲染时的采样集合
+     * 地图按瓦片渲染，一张瓦片里每隔 step 个方块取一个采样点。
+     * 缩得越远 step 越大，于是只有**被采到的那些区块**被记成「已加载」，
+     * 中间一大片真实存在的区块反而没被记录。
+     *
+     * 结果是描边变成一堆孤立的小方框，而且缩放过一次之后这些方框
+     * 会永久留下 —— 看起来就像「加载完了，线还在那里」。
+     * 用数据库里的真实键就不会有这个问题。
+     *
+     * ⚠️ 全库扫一遍，必须在 IO 线程调用。
+     */
+    fun collect(dim: Int = 0): LongArray {
+        val keys = ArrayList<Long>(8192)
+        try {
+            db.iterator().use { it ->
+                it.seekToFirst()
+                while (it.isValid()) {
+                    val key = it.key
+                    if (key != null) {
+                        val typeOffset = if (dim == 0) 8 else 12
+                        val subChunkLen = if (dim == 0) 10 else 14
+                        if (key.size == subChunkLen &&
+                            (key[typeOffset].toInt() and 0xFF) == 47
+                        ) {
+                            val buf = ByteBuffer.wrap(key).order(ByteOrder.LITTLE_ENDIAN)
+                            val x = buf.getInt(0)
+                            val z = buf.getInt(4)
+                            val keyDim = if (dim == 0) 0 else buf.getInt(8)
+                            if (keyDim == dim &&
+                                x in -SANE_LIMIT..SANE_LIMIT &&
+                                z in -SANE_LIMIT..SANE_LIMIT
+                            ) {
+                                keys.add(pack(x, z))
+                            }
+                        }
+                    }
+                    it.next()
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        val arr = keys.toLongArray()
+        arr.sort()
+        return arr
     }
 
     /** 区块覆盖范围（含端点）。 */

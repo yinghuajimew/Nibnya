@@ -409,7 +409,11 @@ class MapView @JvmOverloads constructor(
 
     private val avatarPaint = Paint().apply {
         isAntiAlias = true
-        isFilterBitmap = true
+        /*
+         * 关掉插值（2026-12-09）：头像是 16×16 的像素图，放大到 56dp
+         * 时开插值会糊成一团棕色，认不出是谁。关掉保持方块感。
+         */
+        isFilterBitmap = false
     }
 
     private val avatarRingPaint = Paint().apply {

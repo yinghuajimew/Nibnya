@@ -585,6 +585,19 @@ class MapSession private constructor(
         null
     }
 
+    /** 每个维度扫一次就够，之后直接查数组。 */
+    private val chunkKeysByDim = HashMap<Int, LongArray>()
+
+    /**
+     * 该维度真实存在的区块坐标（已排序，见 [ChunkIndex.collect]）。
+     *
+     * ⚠️ 第一次会全库扫描，必须在 IO 线程调用。
+     */
+    @Synchronized
+    fun chunkKeys(dim: Int): LongArray =
+        chunkKeysByDim[dim]
+            ?: ChunkIndex(database().rawDb()).collect(dim).also { chunkKeysByDim[dim] = it }
+
     /** 打开数据库。已有连接时直接返回。 */
     @Synchronized
     fun database(): PlayerDbManager {
