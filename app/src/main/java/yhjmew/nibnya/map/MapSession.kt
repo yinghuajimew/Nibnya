@@ -513,6 +513,17 @@ class MapSession private constructor(
         null
     }
 
+    /** 列探测按需创建 —— 只有传送时才用得上。 */
+    private val columnProbe: ColumnProbe by lazy { ColumnProbe(database().rawDb()) }
+
+    /**
+     * 目标位置有没有能站的地方；有就返回修正后的 Y。
+     *
+     * ⚠️ 会读区块，必须在 IO 线程调用。
+     */
+    fun safeY(x: Int, z: Int, dim: Int, preferredY: Int): Int? =
+        columnProbe.findSafeY(x, z, dim, preferredY)
+
     /**
      * level.dat 里的出生点（2026-12-09）。
      *

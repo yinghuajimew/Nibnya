@@ -646,15 +646,45 @@ class MapPageController(
      * 这样连点几个地方试位置也不会产生一堆备份。
      */
     private fun setPendingTarget(blockX: Int, blockZ: Int) {
+        val guessY = baseY()
         applyPending(
             MapPlayerPos.Pos(
                 blockX.toDouble(), blockZ.toDouble(),
-                baseY().toDouble(), currentDim,
+                guessY.toDouble(), currentDim,
             )
         )
         setStatus(
-            activity.getString(R.string.map_tp_target_set, blockX, baseY(), blockZ)
+            activity.getString(R.string.map_tp_target_set, blockX, guessY, blockZ)
         )
+
+        /*
+         * 再用地形修正 Y（2026-12-09）。
+         *
+         * 先按旧 Y 立刻落一个目标（界面不卡），后台算完再覆盖：
+         * 目标若是山坡，Y 会降到地表；若是悬崖下方，会升到能站的那一层。
+         *
+         * 用户手动改过 Y 就不动它 —— 那是明确意图，不该被地形覆盖。
+         */
+        val s = session ?: return
+        activity.lifecycleScope.launch {
+            val fixedY = withContext(Dispatchers.IO) {
+                try {
+                    s.safeY(blockX, blockZ, currentDim, guessY)
+                } catch (_: Throwable) {
+                    null
+                }
+            } ?: return@launch
+
+            // 期间用户可能又点了别处，或者手动改了 Y
+            val cur = pendingPos ?: return@launch
+            if (cur.x.toInt() != blockX || cur.z.toInt() != blockZ) return@launch
+            if (cur.y.toInt() != guessY) return@launch
+
+            applyPending(cur.copy(y = fixedY.toDouble()))
+            setStatus(
+                activity.getString(R.string.map_tp_target_set, blockX, fixedY, blockZ)
+            )
+        }
     }
 
     /** 长按地图 → 设为重生点。同样只记录，不写盘。 */
