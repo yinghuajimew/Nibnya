@@ -65,6 +65,7 @@ class MapPageController(
     private val chipGrid: TextView? = activity.findViewById(R.id.chip_drawer_grid)
     private val chipLabels: TextView? = activity.findViewById(R.id.chip_drawer_labels)
     private val chipPlayer: TextView? = activity.findViewById(R.id.chip_drawer_player)
+    private val chipEntities: TextView? = activity.findViewById(R.id.chip_drawer_entities)
     private val chipBoundary: TextView? = activity.findViewById(R.id.chip_drawer_boundary)
 
     private val btnLocate: TextView? = activity.findViewById(R.id.btn_map_locate)
@@ -77,6 +78,7 @@ class MapPageController(
     private var gridOn = false
     private var labelsOn = true
     private var playerOn = true
+    private var entitiesOn = true
     private var drawerExpanded = false
 
     /** 视图 Y。现在只用于显示和输入；将来「按层查看」才会真正消费它。 */
@@ -153,10 +155,12 @@ class MapPageController(
         gridOn = activity.prefs?.getBoolean("map_show_grid", false) ?: false
         labelsOn = activity.prefs?.getBoolean("map_show_labels", true) ?: true
         playerOn = activity.prefs?.getBoolean("map_show_player", true) ?: true
+        entitiesOn = activity.prefs?.getBoolean("map_show_entities", true) ?: true
         currentY = activity.prefs?.getInt("map_view_y", 64) ?: 64
 
         mapView?.showGridLabels = labelsOn
         mapView?.showPlayerMarker = playerOn
+        mapView?.showEntities = entitiesOn
 
         applyGrid()
         applyChips()
@@ -320,6 +324,7 @@ class MapPageController(
         applyChip(chipGrid, gridOn)
         applyChip(chipLabels, labelsOn)
         applyChip(chipPlayer, playerOn)
+        applyChip(chipEntities, entitiesOn)
         applyChip(
             chipBoundary,
             MapSettings.loadedBoundaryEnabled(activity) ||
@@ -366,6 +371,12 @@ class MapPageController(
             labelsOn = !labelsOn
             activity.prefs?.edit()?.putBoolean("map_show_labels", labelsOn)?.apply()
             mapView?.showGridLabels = labelsOn
+            applyChips()
+        }
+        chipEntities?.setOnClickListener {
+            entitiesOn = !entitiesOn
+            activity.prefs?.edit()?.putBoolean("map_show_entities", entitiesOn)?.apply()
+            mapView?.showEntities = entitiesOn
             applyChips()
         }
         chipPlayer?.setOnClickListener {

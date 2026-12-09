@@ -39,6 +39,7 @@ class EntityIndex(private val db: LevelDb) {
         val dimByUid = readDigests()
 
         val out = ArrayList<MapEntity>(256)
+        val all = ArrayList<MapEntity>(256)
         try {
             db.iterator().use { it ->
                 it.seekToFirst()
@@ -57,7 +58,11 @@ class EntityIndex(private val db: LevelDb) {
                          * 总比整层图空着好。
                          */
                         val inDim = dimByUid.isEmpty() || dimByUid[uid] == dim
-                        if (inDim) parse(value)?.let { out.add(it) }
+                        val e = parse(value)
+                        if (e != null) {
+                            all.add(e)
+                            if (inDim) out.add(e)
+                        }
                     }
                     it.next()
                 }
@@ -65,7 +70,21 @@ class EntityIndex(private val db: LevelDb) {
         } catch (_: Throwable) {
             // 读不动当作没有实体，不影响地形
         }
-        return out
+
+        /*
+         * 兜底：摘要表读到了，但一个都对不上。
+         *
+         * 说明 uid 的编码方式和预期不同（不同版本写过不同的摘要键），
+         * 这时**宁可不过滤**也不能让整层图空着 —— 顶多是别的维度的
+         * 实体也混进来，比「功能看起来没做」好。
+         */
+        val result = if (out.isEmpty() && all.isNotEmpty()) all else out
+
+        yhjmew.nibnya.util.AppLogger.info(
+            "EntityIndex",
+            "dim=$dim 摘要=${dimByUid.size} 实体键=${all.size} 命中=${out.size} 输出=${result.size}"
+        )
+        return result
     }
 
     /** uid → 维度。全库扫一遍 digp。 */

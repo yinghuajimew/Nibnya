@@ -256,6 +256,14 @@ class MapView @JvmOverloads constructor(
 
     // ── 实体叠加层（2026-12-09）──
 
+    /** 实体图层开关（2026-12-09）。 */
+    var showEntities: Boolean = true
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
     private var entities: List<MapEntity> = emptyList()
     private val entityIcons = HashMap<String, android.graphics.Bitmap?>()
 
@@ -1176,12 +1184,15 @@ class MapView @JvmOverloads constructor(
     /**
      * 画实体图标（2026-12-09）。
      *
-     * 只画视野内的；缩得太远时直接不画 —— 几百个 20dp 的图标
-     * 糊成一片，反而看不出东西。上限 300 个，超出就只画靠前的。
+     * ## 缩小时为什么还要画
+     * 原来有个 `bpp > 8 就整个跳过` 的判断 —— 结果用户缩到 1:12
+     * 时一个实体都看不到，看起来像功能没做。正确做法是**抽稀**
+     * 而不是不画：按屏幕网格去重，同一个格子里只画一个。
+     *
+     * 这样缩得越远，留下的越稀疏，但始终能看出「这片有东西」。
      */
     private fun drawEntities(canvas: Canvas, px: Float, py: Float) {
-        if (entities.isEmpty()) return
-        if (bpp > 8f) return
+        if (!showEntities || entities.isEmpty()) return
 
         val density = resources.displayMetrics.density
         val size = 20f * density
@@ -1189,11 +1200,23 @@ class MapView @JvmOverloads constructor(
         val ctx = context
         var drawn = 0
 
+        /*
+         * 去重格：比图标本身略大一点，避免两个头像叠在一起看起来像抖动。
+         * 放大时格子很小（几乎不去重），缩小时格子个数远小于实体数。
+         */
+        val cell = size * 1.15f
+        val occupied = HashSet<Long>(512)
+
         for (e in entities) {
             if (drawn >= 300) break
             val sx = px + ((e.x - centerX) / bpp).toFloat()
             val sy = py + ((e.z - centerZ) / bpp).toFloat()
             if (sx < -half || sx > width + half || sy < -half || sy > height + half) continue
+
+            val gx = kotlin.math.floor(sx / cell).toInt()
+            val gy = kotlin.math.floor(sy / cell).toInt()
+            val key = (gx.toLong() shl 32) or (gy.toLong() and 0xFFFFFFFFL)
+            if (!occupied.add(key)) continue
 
             val bmp = entityIcon(ctx, e.typeId) ?: continue
             canvas.drawBitmap(
