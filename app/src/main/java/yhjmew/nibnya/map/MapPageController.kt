@@ -600,6 +600,34 @@ class MapPageController(
         }
     }
 
+    /**
+     * 后台扫描实体并挂到地图上（2026-12-09）。
+     *
+     * 和区块索引一样是全库遍历，必须离开主线程。
+     * 实体是存档快照，进页面扫一次就够。
+     */
+    private fun loadEntities(s: MapSession, dim: Int) {
+        mapView?.setEntities(emptyList())
+        activity.lifecycleScope.launch {
+            val list = withContext(Dispatchers.IO) {
+                try {
+                    s.entities(dim)
+                } catch (e: Throwable) {
+                    yhjmew.nibnya.util.AppLogger.warn("MapPage", "实体扫描失败：${e.message}")
+                    emptyList()
+                }
+            }
+            if (s === session && dim == currentDim) {
+                mapView?.setEntities(list)
+                yhjmew.nibnya.util.AppLogger.info("MapPage", "实体就绪：${list.size} 个")
+            } else {
+                yhjmew.nibnya.util.AppLogger.info(
+                    "MapPage", "实体扫描完成但已切走（${list.size} 个，丢弃）"
+                )
+            }
+        }
+    }
+
     /** 设置页改了描边开关后立刻同步到地图（含抽屉 chip 的外观）。 */
     private fun syncBoundaryFromSettings() {
         applyBoundary()
@@ -971,6 +999,7 @@ class MapPageController(
                     setReadoutVisible(true)
                     syncPlayerMarker()
                     loadChunkKeys(s, currentDim)
+                    loadEntities(s, currentDim)
                 }
                 schedulePreload()
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1244,6 +1273,7 @@ class MapPageController(
                     mapView?.setGesturesEnabled(true)
                     syncPlayerMarker()
                     loadChunkKeys(s, currentDim)
+                    loadEntities(s, currentDim)
                     loadedFolder = f
                     setStatus(
                         activity.getString(

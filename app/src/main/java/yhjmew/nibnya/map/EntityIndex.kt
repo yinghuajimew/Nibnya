@@ -36,91 +36,87 @@ class EntityIndex(private val db: LevelDb) {
 
     /** @return 指定维度里保存的实体；读不动就返回空列表。 */
     fun scan(dim: Int): List<MapEntity> {
-        val dimByUid = readDigests()
+        val dimByUid = HashMap<Long, Int>(1024)
+        val all = ArrayList<Pair<Long, MapEntity>>(256)
+        var digestKeys = 0
+        var actorKeys = 0
 
-        val out = ArrayList<MapEntity>(256)
-        val all = ArrayList<MapEntity>(256)
+        /*
+         * 一次遍历同时收两类键（2026-12-09）。
+         *
+         * 之前分两趟：先扫 digp 建表，再扫 actorprefix。这个库有 150 万个键，
+         * 每趟都是全遍历，白白多花一倍时间 —— 而且用户看到的就是
+         * 「区块索引都好了，实体一直不出来」。
+         */
         try {
             db.iterator().use { it ->
                 it.seekToFirst()
                 while (it.isValid()) {
                     val key = it.key
                     val value = it.value
-                    if (key != null && value != null &&
-                        key.size == ACTOR_KEY_LEN &&
-                        startsWith(key, ACTOR_PREFIX)
-                    ) {
-                        val uid = bytesToLong(key, ACTOR_PREFIX.size, UID_LEN)
 
-                        /*
-                         * 有摘要表就按维度过滤；一条摘要都没读到的话
-                         * 说明格式和预期不同 —— 这时不过滤，至少能看见东西，
-                         * 总比整层图空着好。
-                         */
-                        val inDim = dimByUid.isEmpty() || dimByUid[uid] == dim
-                        val e = parse(value)
-                        if (e != null) {
-                            all.add(e)
-                            if (inDim) out.add(e)
+                    if (key != null && value != null) {
+                        if ((key.size == DIGEST_KEY_LEN || key.size == DIGEST_KEY_LEN_DIM) &&
+                            startsWith(key, DIGEST_PREFIX)
+                        ) {
+                            digestKeys++
+                            readDigestEntry(key, value, dimByUid)
+                        } else if (key.size == ACTOR_KEY_LEN &&
+                            startsWith(key, ACTOR_PREFIX)
+                        ) {
+                            actorKeys++
+                            val uid = bytesToLong(key, ACTOR_PREFIX.size, UID_LEN)
+                            parse(value)?.let { all.add(uid to it) }
                         }
                     }
                     it.next()
                 }
             }
-        } catch (_: Throwable) {
-            // 读不动当作没有实体，不影响地形
+        } catch (e: Throwable) {
+            yhjmew.nibnya.util.AppLogger.warn("EntityIndex", "扫描中断：${e.message}")
+        }
+
+        val out = ArrayList<MapEntity>(all.size)
+        for ((uid, e) in all) {
+            if (dimByUid.isEmpty() || dimByUid[uid] == dim) out.add(e)
         }
 
         /*
          * 兜底：摘要表读到了，但一个都对不上。
          *
          * 说明 uid 的编码方式和预期不同（不同版本写过不同的摘要键），
-         * 这时**宁可不过滤**也不能让整层图空着 —— 顶多是别的维度的
-         * 实体也混进来，比「功能看起来没做」好。
+         * 这时**宁可不过滤**也不能让整层图空着。
          */
-        val result = if (out.isEmpty() && all.isNotEmpty()) all else out
+        val result = if (out.isEmpty() && all.isNotEmpty()) all.map { it.second } else out
 
         yhjmew.nibnya.util.AppLogger.info(
             "EntityIndex",
-            "dim=$dim 摘要=${dimByUid.size} 实体键=${all.size} 命中=${out.size} 输出=${result.size}"
+            "dim=$dim digp键=$digestKeys 摘要=${dimByUid.size} " +
+                "actor键=$actorKeys 解析成功=${all.size} 命中=${out.size} 输出=${result.size}"
         )
         return result
     }
 
-    /** uid → 维度。全库扫一遍 digp。 */
-    private fun readDigests(): Map<Long, Int> {
-        val map = HashMap<Long, Int>(1024)
-        try {
-            db.iterator().use { it ->
-                it.seekToFirst()
-                while (it.isValid()) {
-                    val key = it.key
-                    val value = it.value
-                    if (key != null && value != null &&
-                        (key.size == DIGEST_KEY_LEN || key.size == DIGEST_KEY_LEN_DIM) &&
-                        startsWith(key, DIGEST_PREFIX)
-                    ) {
-                        val buf = ByteBuffer.wrap(key).order(ByteOrder.LITTLE_ENDIAN)
-                        val cx = buf.getInt(DIGEST_PREFIX.size)
-                        val cz = buf.getInt(DIGEST_PREFIX.size + 4)
-                        val d = if (key.size == DIGEST_KEY_LEN_DIM) {
-                            buf.getInt(DIGEST_PREFIX.size + 8)
-                        } else 0
+    /** 把一条 digp 的键/值并进 uid→维度 表。 */
+    private fun readDigestEntry(
+        key: ByteArray,
+        value: ByteArray,
+        into: MutableMap<Long, Int>,
+    ) {
+        val buf = ByteBuffer.wrap(key).order(ByteOrder.LITTLE_ENDIAN)
+        val cx = buf.getInt(DIGEST_PREFIX.size)
+        val cz = buf.getInt(DIGEST_PREFIX.size + 4)
+        if (cx !in -SANE_LIMIT..SANE_LIMIT || cz !in -SANE_LIMIT..SANE_LIMIT) return
 
-                        if (cx in -SANE_LIMIT..SANE_LIMIT && cz in -SANE_LIMIT..SANE_LIMIT) {
-                            var off = 0
-                            while (off + UID_LEN <= value.size) {
-                                map[bytesToLong(value, off, UID_LEN)] = d
-                                off += UID_LEN
-                            }
-                        }
-                    }
-                    it.next()
-                }
-            }
-        } catch (_: Throwable) {
+        val d = if (key.size == DIGEST_KEY_LEN_DIM) {
+            buf.getInt(DIGEST_PREFIX.size + 8)
+        } else 0
+
+        var off = 0
+        while (off + UID_LEN <= value.size) {
+            into[bytesToLong(value, off, UID_LEN)] = d
+            off += UID_LEN
         }
-        return map
     }
 
     private fun startsWith(key: ByteArray, prefix: ByteArray): Boolean {
