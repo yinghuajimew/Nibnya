@@ -54,6 +54,27 @@
             android:textSize="14sp"
             android:maxLines="1"
             android:ellipsize="middle" />
+        <!--
+          保存（2026-12-09）：只有存在未保存改动时才出现。
+          干净的页面上不该有一个「没什么可存」的按钮。
+        -->
+        <TextView
+            android:id="@+id/btn_map_save"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_map_save"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/map_save"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
 
         <!-- 维度：点一下弹列表 -->
         <TextView

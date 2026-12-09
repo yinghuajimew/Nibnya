@@ -156,7 +156,18 @@ class MapView @JvmOverloads constructor(
     private var loadDone = 0
 
     /** 是否显示区块网格。 */
+    /**
+     * 三个显示开关都带 setter 触发重绘（2026-12-09 修）。
+     *
+     * 之前只改字段不 invalidate()，界面上要等下一次触摸（拖动）才更新 ——
+     * 用户点开关看着像「没反应」，摸一下地图才突然生效。
+     */
     var showChunkGrid: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
 
     /**
      * 是否画区块坐标标签（2026-12-09）。
@@ -165,6 +176,11 @@ class MapView @JvmOverloads constructor(
      * 不想要满屏数字（缩小时标签会变密）。
      */
     var showGridLabels: Boolean = true
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
 
     /**
      * 是否画玩家标记（2026-12-09）。
@@ -173,10 +189,9 @@ class MapView @JvmOverloads constructor(
      */
     var showPlayerMarker: Boolean = true
         set(value) {
-            if (field != value) {
-                field = value
-                invalidate()
-            }
+            if (field == value) return
+            field = value
+            invalidate()
         }
 
     /** 视口变化回调（用于顶部坐标显示）。 */

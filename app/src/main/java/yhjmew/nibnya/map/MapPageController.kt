@@ -69,6 +69,10 @@ class MapPageController(
 
     private val btnLocate: TextView? = activity.findViewById(R.id.btn_map_locate)
     private val btnFit: TextView? = activity.findViewById(R.id.btn_map_fit)
+    private val btnSave: TextView? = activity.findViewById(R.id.btn_map_save)
+    private val rowPending: android.view.View? = activity.findViewById(R.id.row_drawer_pending)
+    private val tvPending: TextView? = activity.findViewById(R.id.tv_drawer_pending)
+    private val btnUndo: TextView? = activity.findViewById(R.id.btn_drawer_undo)
 
     private var gridOn = false
     private var labelsOn = true
@@ -154,6 +158,7 @@ class MapPageController(
 
         setupDrawer()
         setupFabs()
+        updateDirtyUi()
 
         // 跟随主页世界
         activity.lifecycleScope.launch {
@@ -377,6 +382,28 @@ class MapPageController(
         }
     }
 
+    // ── 未保存改动（2026-12-09）──
+
+    /**
+     * 未保存的玩家位置。null = 没有改动。
+     *
+     * ## 为什么地图页要「攒着改」
+     *
+     * 之前是「改一次就写一次盘」，用户反馈太碎。BedrockMap 的做法是
+     * 攒着改、最后按一次保存 —— 这里照做。
+     *
+     * 现在只有「玩家位置」一类改动，所以就是一份位置；将来加方块编辑时，
+     * 这里会变成一组改动，[updateDirtyUi] 里的计数也随之增加。
+     */
+    private var pendingPos: MapPlayerPos.Pos? = null
+
+    /** 当前显示 / 编辑依据的位置：有未保存改动就用改动，否则用存档里的。 */
+    private fun playerBase(): MapPlayerPos.Pos? = pendingPos ?: session?.playerPos
+
+    private fun baseX(): Int = playerBase()?.x?.toInt() ?: (mapView?.centerBlockX ?: 0)
+    private fun baseY(): Int = playerBase()?.y?.toInt() ?: currentY
+    private fun baseZ(): Int = playerBase()?.z?.toInt() ?: (mapView?.centerBlockZ ?: 0)
+
     private fun commitAxis(axis: Int, raw: String) {
         val v = raw.trim().toIntOrNull()
         if (v == null) {
@@ -384,60 +411,102 @@ class MapPageController(
             refreshAxisLabels()
             return
         }
-        when (axis) {
-            0 -> jumpTo(v, null)
-            1 -> {
-                currentY = v.coerceIn(Y_MIN, Y_MAX)
-                activity.prefs?.edit()?.putInt("map_view_y", currentY)?.apply()
-                refreshAxisLabels()
+        applyPending(
+            when (axis) {
+                0 -> MapPlayerPos.Pos(
+                    v.toDouble(), baseZ().toDouble(), baseY().toDouble(), currentDim,
+                )
+                1 -> MapPlayerPos.Pos(
+                    baseX().toDouble(), baseZ().toDouble(),
+                    v.coerceIn(Y_MIN, Y_MAX).toDouble(), currentDim,
+                )
+                else -> MapPlayerPos.Pos(
+                    baseX().toDouble(), v.toDouble(), baseY().toDouble(), currentDim,
+                )
             }
-            else -> jumpTo(null, v)
-        }
-    }
-
-    private fun stepAxis(axis: Int, delta: Int) {
-        when (axis) {
-            0 -> jumpTo((mapView?.centerBlockX ?: 0) + delta, null)
-            1 -> {
-                currentY = (currentY + delta).coerceIn(Y_MIN, Y_MAX)
-                activity.prefs?.edit()?.putInt("map_view_y", currentY)?.apply()
-                refreshAxisLabels()
-            }
-            else -> jumpTo(null, (mapView?.centerBlockZ ?: 0) + delta)
-        }
-    }
-
-    /** 跳到指定方块坐标；传 null 的一轴保持不动。 */
-    private fun jumpTo(blockX: Int?, blockZ: Int?) {
-        val mv = mapView ?: return
-        val x = (blockX ?: mv.centerBlockX).coerceIn(-WORLD_LIMIT, WORLD_LIMIT)
-        val z = (blockZ ?: mv.centerBlockZ).coerceIn(-WORLD_LIMIT, WORLD_LIMIT)
-        mv.centerOn(x, z)
-        refreshAxisLabels()
+        )
     }
 
     /**
-     * 把当前视口同步到抽屉的把手和三轴。
+     * 步进：±16。
+     *
+     * X / Z 是一整个区块；Y 用 16 是因为高度层通常按 sub-chunk 对齐
+     * （-64 / 0 / 16 / 32 …）。要精确值就点数字直接输入。
+     */
+    private fun stepAxis(axis: Int, delta: Int) {
+        applyPending(
+            when (axis) {
+                0 -> MapPlayerPos.Pos(
+                    (baseX() + delta).toDouble(), baseZ().toDouble(),
+                    baseY().toDouble(), currentDim,
+                )
+                1 -> MapPlayerPos.Pos(
+                    baseX().toDouble(), baseZ().toDouble(),
+                    (baseY() + delta).coerceIn(Y_MIN, Y_MAX).toDouble(), currentDim,
+                )
+                else -> MapPlayerPos.Pos(
+                    baseX().toDouble(), (baseZ() + delta).toDouble(),
+                    baseY().toDouble(), currentDim,
+                )
+            }
+        )
+    }
+
+    /** 记录一次改动：更新标记、输入框、保存按钮。 */
+    private fun applyPending(pos: MapPlayerPos.Pos) {
+        pendingPos = pos.copy(
+            x = pos.x.coerceIn(-WORLD_LIMIT.toDouble(), WORLD_LIMIT.toDouble()),
+            z = pos.z.coerceIn(-WORLD_LIMIT.toDouble(), WORLD_LIMIT.toDouble()),
+        )
+        refreshAxisLabels()
+        syncPlayerMarker()
+        updateDirtyUi()
+    }
+
+    /** 显示 / 隐藏「保存」按钮与「待保存」行。 */
+    private fun updateDirtyUi() {
+        val dirty = pendingPos != null
+        btnSave?.visibility =
+            if (dirty) android.view.View.VISIBLE else android.view.View.GONE
+        rowPending?.visibility =
+            if (dirty) android.view.View.VISIBLE else android.view.View.GONE
+        if (dirty) {
+            tvPending?.text = activity.getString(R.string.map_pending_fmt, 1)
+        }
+    }
+
+    /** 放弃未保存改动，回到存档里的位置。 */
+    private fun clearPending() {
+        if (pendingPos == null) return
+        pendingPos = null
+        refreshAxisLabels()
+        syncPlayerMarker()
+        updateDirtyUi()
+    }
+
+    /**
+     * 把玩家坐标同步到抽屉的把手和三轴。
+     *
+     * 现在是「玩家坐标」而不是「视图坐标」：输入框用来传送到某处，
+     * 看地图靠拖动。视口的坐标在左上角那个浮层里，两处不混。
      *
      * 输入框正在编辑时不覆盖 —— 否则用户打到一半数字会被刷掉。
      */
     private fun refreshAxisLabels() {
-        val mv = mapView ?: return
-        val cx = mv.centerBlockX
-        val cz = mv.centerBlockZ
-        val ccx = floorDiv(cx, 16)
-        val ccz = floorDiv(cz, 16)
+        val x = baseX()
+        val y = baseY()
+        val z = baseZ()
 
-        tvDrawerChunk?.text = "($ccx,$ccz)"
-        tvDrawerBlock?.text = "$cx,$cz"
+        tvDrawerChunk?.text = "(${floorDiv(x, 16)},${floorDiv(z, 16)})"
+        tvDrawerBlock?.text = "$x,$z"
 
-        tvAxisChunkX?.text = "($ccx)"
-        tvAxisChunkY?.text = "(${floorDiv(currentY, 16)})"
-        tvAxisChunkZ?.text = "($ccz)"
+        tvAxisChunkX?.text = "(${floorDiv(x, 16)})"
+        tvAxisChunkY?.text = "(${floorDiv(y, 16)})"
+        tvAxisChunkZ?.text = "(${floorDiv(z, 16)})"
 
-        setIfIdle(etX, cx.toString())
-        setIfIdle(etY, currentY.toString())
-        setIfIdle(etZ, cz.toString())
+        setIfIdle(etX, x.toString())
+        setIfIdle(etY, y.toString())
+        setIfIdle(etZ, z.toString())
     }
 
     private fun setIfIdle(et: android.widget.EditText?, text: String) {
@@ -449,12 +518,16 @@ class MapPageController(
 
     private fun setupFabs() {
         btnLocate?.setOnClickListener {
-            val pos = session?.playerPos
+            // 用 playerBase()：有未保存改动时要跳到改动后的位置，
+            // 而不是存档里的旧位置
+            val pos = playerBase()
             if (pos != null && pos.dimension == currentDim) {
                 mapView?.centerOn(pos.x.toInt(), pos.z.toInt())
             }
         }
         btnFit?.setOnClickListener { fitToData() }
+        btnSave?.setOnClickListener { savePending() }
+        btnUndo?.setOnClickListener { clearPending() }
     }
 
     /**
@@ -485,6 +558,60 @@ class MapPageController(
         }
     }
 
+    /**
+     * 长按地图 → 设为传送目标。
+     *
+     * **不写盘**：只是记下目标，用户按保存才真正落盘。
+     * 这样连点几个地方试位置也不会产生一堆备份。
+     */
+    private fun setPendingTarget(blockX: Int, blockZ: Int) {
+        applyPending(
+            MapPlayerPos.Pos(
+                blockX.toDouble(), blockZ.toDouble(),
+                baseY().toDouble(), currentDim,
+            )
+        )
+        setStatus(
+            activity.getString(R.string.map_tp_target_set, blockX, baseY(), blockZ)
+        )
+    }
+
+    /**
+     * 把攒下的改动写成一次写盘。
+     *
+     * 走 [WorldViewModel.teleportPlayer]：复制副本 → 改 Pos → 强制备份 →
+     * 三条写回路径。备份没成功就中止，存档不会被改。
+     */
+    private fun savePending() {
+        val pos = pendingPos ?: return
+        val s = session ?: return
+        val folder = s.worldFolder
+        val x = pos.x.toInt()
+        val y = pos.y.toInt()
+        val z = pos.z.toInt()
+
+        btnSave?.isEnabled = false
+        setStatus(activity.getString(R.string.map_save_running))
+
+        vm.teleportPlayer(
+            activity, folder, x, y, z,
+            sourceDbPath = s.workDir.absolutePath,
+        ) { ok ->
+            btnSave?.isEnabled = true
+            if (ok) {
+                // 写盘成功：会话里的位置跟上，改动清空
+                s.setPlayerPos(x.toDouble(), z.toDouble(), y.toDouble(), currentDim)
+                pendingPos = null
+                refreshAxisLabels()
+                syncPlayerMarker()
+                updateDirtyUi()
+                setStatus(activity.getString(R.string.map_save_done))
+            } else {
+                setStatus(activity.getString(R.string.map_save_failed))
+            }
+        }
+    }
+
     // ── 维度菜单 ──
 
     private fun updateDimLabel() {
@@ -512,6 +639,11 @@ class MapPageController(
                 dialog.dismiss()
                 if (which == currentDim) return@setSingleChoiceItems
                 currentDim = which
+                /*
+                 * 改动是针对某个维度的位置。切维度后还留着它，
+                 * 保存时会把玩家传到另一个维度 —— 直接丢掉更安全。
+                 */
+                clearPending()
                 MapSettings.setDimension(activity, which)
                 updateDimLabel()
                 /*
@@ -527,70 +659,6 @@ class MapPageController(
                 switchDimension(which)
             }
             .setNegativeButton(activity.getString(R.string.btn_cancel), null)
-            .show()
-    }
-
-    /**
-     * 传送前的确认（U5-2，2026-12-08）。
-     *
-     * ## 为什么必须确认
-     * 这是**第一个真正改存档**的地图操作。之前所有地图功能都是只读的。
-     *
-     * 用户可能只是长按看看坐标，手指滑一下点到「传送到这里」——
-     * 不确认的话，存档已经被改了（虽然有自动备份，但他不知道）。
-     *
-     * 提示里要说清三件事：
-     *   1. 会改存档
-     *   2. 会自动备份
-     *   3. 目标坐标是什么
-     */
-    private fun confirmTeleport(blockX: Int, blockZ: Int) {
-        val act = activity
-        val y = playerYForCommand()
-        val s = session ?: run {
-            setStatus(act.getString(R.string.map_status_waiting_world))
-            return
-        }
-        val folder = s.worldFolder
-
-        FontAlertDialog.DlgBuilder(act)
-            .setTitle(act.getString(R.string.map_tp_confirm_title))
-            .setMessage(
-                act.getString(
-                    R.string.map_tp_confirm_msg,
-                    blockX, y, blockZ,
-                )
-            )
-            .setPositiveButton(act.getString(R.string.map_tp_confirm_ok)) { _, _ ->
-                setStatus(act.getString(R.string.map_tp_in_progress))
-
-                /*
-                 * 走 WorldViewModel：它内部会加载玩家数据 → 改 Pos →
-                 * 走完整的备份 + 写回链路，完成后再切回用户原来的位置。
-                 */
-                vm.teleportPlayer(
-                    act, folder, blockX, y, blockZ,
-                    sourceDbPath = s.workDir.absolutePath,
-                ) { ok ->
-                    if (ok) {
-                        setStatus(act.getString(R.string.map_tp_done, blockX, y, blockZ))
-
-                        /*
-                         * 直接把新位置写进会话，**不要**重读磁盘（2026-12-08 修）。
-                         *
-                         * refreshPlayerPos() 读的是会话自己的 map_db_* 副本，
-                         * 而传送写的是新建的 working_db_* 和游戏存档 ——
-                         * 那份副本根本没变，读回来还是旧位置。
-                         * 结果就是「提示说传送成功，头像却不动」。
-                         */
-                        s.setPlayerPos(blockX.toDouble(), blockZ.toDouble(), currentDim)
-                        syncPlayerMarker()
-                    } else {
-                        setStatus(act.getString(R.string.map_tp_failed))
-                    }
-                }
-            }
-            .setNegativeButton(act.getString(R.string.btn_cancel), null)
             .show()
     }
 
@@ -612,7 +680,9 @@ class MapPageController(
      * 没有玩家数据时用 64（海平面附近）。
      */
     private fun playerYForCommand(): Int {
-        val y = session?.playerPos?.y
+        // 有未保存改动时用改动后的高度：用户刚把 Y 改成 150，
+        // 复制的指令却还是旧值，会让人以为改没生效
+        val y = playerBase()?.y
         return if (y == null || y.isNaN()) 64 else y.toInt().coerceIn(-64, 320)
     }
 
@@ -650,7 +720,7 @@ class MapPageController(
             .setTitle(title)
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> confirmTeleport(blockX, blockZ)
+                    0 -> setPendingTarget(blockX, blockZ)
                     1 -> {
                         val text = "$blockX $blockZ"
                         copyText(text)
@@ -692,7 +762,7 @@ class MapPageController(
      * 所以：玩家所在的维度 == 正在看的维度，才显示。
      */
     private fun syncPlayerMarker() {
-        val pos = session?.playerPos
+        val pos = playerBase()
         val usable = pos != null && pos.dimension == currentDim
 
         // 定位按钮跟着头像走：没有位置（或不在当前维度）时置灰，
@@ -1260,6 +1330,10 @@ class MapPageController(
 
     /** 非挂起版本，给 release() 这种没有协程上下文的地方用。 */
     private fun dropSession() {
+        // 会话没了，草稿位置也失去意义（世界可能已经换掉）
+        pendingPos = null
+        updateDirtyUi()
+
         preloadJob?.cancel()
         preloadJob = null
 

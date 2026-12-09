@@ -1233,7 +1233,7 @@ The file will be removed permanently.</string>
     <string name="map_menu_coords_copied">Copied: %1$s</string>
     <string name="map_menu_cmd_copied">Command copied: %1$s</string>
     <string name="audit_teleport">Teleport player</string>
-    <string name="map_menu_teleport_here">Teleport here</string>
+    <string name="map_menu_teleport_here">Set teleport target</string>
     <string name="map_tp_confirm_title">Teleport here?</string>
     <string name="map_tp_confirm_msg">This modifies the world and moves the player to (%1$d, %2$d, %3$d).\n\nA backup is made first.</string>
     <string name="map_tp_confirm_ok">Teleport</string>
@@ -1257,7 +1257,7 @@ The file will be removed permanently.</string>
     <string name="map_icon_caret_down" translatable="false">▾</string>
     <string name="map_icon_minus" translatable="false">−</string>
     <string name="map_icon_plus" translatable="false">+</string>
-    <string name="map_drawer_coords_hint">View coordinates · tap a number to type</string>
+    <string name="map_drawer_coords_hint">Player coordinates · tap a number to type</string>
     <string name="map_drawer_layers">LAYERS</string>
     <string name="map_drawer_chip_grid">Grid</string>
     <string name="map_drawer_chip_labels">Labels</string>
@@ -1266,4 +1266,11 @@ The file will be removed permanently.</string>
     <string name="map_icon_locate" translatable="false">◎</string>
     <string name="map_icon_fit" translatable="false">⛶</string>
     <string name="map_fit_no_data">No chunk data in this dimension</string>
+    <string name="map_save">Save</string>
+    <string name="map_save_running">Saving...</string>
+    <string name="map_save_done">Saved</string>
+    <string name="map_save_failed">Save failed, world unchanged</string>
+    <string name="map_undo">Undo</string>
+    <string name="map_pending_fmt">%1$d unsaved change</string>
+    <string name="map_tp_target_set">Teleport target set to (%1$d, %2$d, %3$d)</string>
 </resources>

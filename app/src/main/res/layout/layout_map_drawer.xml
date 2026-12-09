@@ -408,5 +408,46 @@
                 android:layout_weight="1"
                 android:text="@string/map_drawer_chip_boundary" />
         </LinearLayout>
+
+        <!--
+          未保存改动（2026-12-09）。
+          没有改动时整行不出现 —— 常显「0 项」只是噪音。
+        -->
+        <LinearLayout
+            android:id="@+id/row_drawer_pending"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tv_drawer_pending"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/app_text_secondary"
+                android:textSize="11.5sp" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/btn_drawer_undo"
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:background="@drawable/bg_map_chip_off"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="@string/map_undo"
+                android:textColor="@color/app_text_primary"
+                android:textSize="11.5sp" />
+        </LinearLayout>
+
     </LinearLayout>
 </LinearLayout>

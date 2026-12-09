@@ -1236,7 +1236,7 @@ ID：%3$s
     <string name="map_menu_coords_copied">已复制：%1$s</string>
     <string name="map_menu_cmd_copied">已复制指令：%1$s</string>
     <string name="audit_teleport">传送玩家</string>
-    <string name="map_menu_teleport_here">传送到这里</string>
+    <string name="map_menu_teleport_here">设为传送目标</string>
     <string name="map_tp_confirm_title">传送到这里？</string>
     <string name="map_tp_confirm_msg">会修改存档，把玩家移动到 (%1$d, %2$d, %3$d)。\n\n修改前会自动备份一份。</string>
     <string name="map_tp_confirm_ok">传送</string>
@@ -1253,11 +1253,18 @@ ID：%3$s
     <string name="map_more_sweep">清理旧的地图副本</string>
     <string name="map_more_swept">已清理 %1$d 个旧副本</string>
     <string name="map_more_swept_none">没有需要清理的副本</string>
-    <string name="map_drawer_coords_hint">视图坐标 · 点数字可直接输入</string>
+    <string name="map_drawer_coords_hint">玩家坐标 · 点数字可直接输入</string>
     <string name="map_drawer_layers">图层</string>
     <string name="map_drawer_chip_grid">网格</string>
     <string name="map_drawer_chip_labels">坐标标签</string>
     <string name="map_drawer_chip_player">玩家</string>
     <string name="map_drawer_chip_boundary">边界</string>
     <string name="map_fit_no_data">这个维度没有任何区块数据</string>
+    <string name="map_save">保存</string>
+    <string name="map_save_running">正在保存…</string>
+    <string name="map_save_done">已保存</string>
+    <string name="map_save_failed">保存失败，存档未改变</string>
+    <string name="map_undo">撤销</string>
+    <string name="map_pending_fmt">待保存 %1$d 项</string>
+    <string name="map_tp_target_set">已设为传送目标 (%1$d, %2$d, %3$d)</string>
 </resources>

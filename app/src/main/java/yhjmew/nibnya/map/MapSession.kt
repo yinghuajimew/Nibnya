@@ -556,8 +556,8 @@ class MapSession private constructor(
      *
      * 我们**明确知道**传送目标，直接写进来比再读一次磁盘又快又准。
      */
-    fun setPlayerPos(x: Double, z: Double, dimension: Int) {
-        playerPos = MapPlayerPos.Pos(x = x, z = z, y = playerPos?.y ?: 64.0, dimension = dimension)
+    fun setPlayerPos(x: Double, z: Double, y: Double, dimension: Int) {
+        playerPos = MapPlayerPos.Pos(x = x, z = z, y = y, dimension = dimension)
     }
 
     fun refreshPlayerPos() {
