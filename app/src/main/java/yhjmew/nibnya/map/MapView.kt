@@ -157,6 +157,21 @@ class MapView @JvmOverloads constructor(
 
     /** 是否显示区块网格。 */
     var showChunkGrid: Boolean = false
+
+    /**
+     * 是否画区块坐标标签（2026-12-09）。
+     *
+     * 单独一个开关而不是跟着网格走：有人只想要网格线定位，
+     * 不想要满屏数字（缩小时标签会变密）。
+     */
+    var showGridLabels: Boolean = true
+
+    /**
+     * 是否画玩家标记（2026-12-09）。
+     *
+     * 关掉它只是不画，位置数据仍然保留 —— 再打开立刻就在原处。
+     */
+    var showPlayerMarker: Boolean = true
         set(value) {
             if (field != value) {
                 field = value
@@ -538,6 +553,38 @@ class MapView @JvmOverloads constructor(
     }
 
     /** 手动设缩放（blocks per pixel）。 */
+    /**
+     * 让指定方块范围正好铺满视口（2026-12-09）。
+     *
+     * ## 为什么留 8% 边距
+     * 正好贴边时，最外圈区块的描边会被裁掉一半，看起来像地图没加载完。
+     * 留一点余量，外圈是完整的一格。
+     *
+     * ## 为什么取 max(bppX, bppZ)
+     * bpp 是「一个方块占多少像素」——数值越大看得越远。
+     * 要同时装下宽和高，必须按**更吃空间**的那一轴来，否则另一轴会溢出。
+     */
+    fun fitBlockRange(minX: Int, maxX: Int, minZ: Int, maxZ: Int) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        if (maxX < minX || maxZ < minZ) return
+
+        val spanX = (maxX - minX + 1).coerceAtLeast(1).toFloat()
+        val spanZ = (maxZ - minZ + 1).coerceAtLeast(1).toFloat()
+
+        val pad = 0.92f
+        val bppX = spanX / (w * pad)
+        val bppZ = spanZ / (h * pad)
+        val fit = maxOf(bppX, bppZ).coerceIn(MIN_BPP, MAX_BPP)
+
+        centerX = (minX + maxX) / 2.0
+        centerZ = (minZ + maxZ) / 2.0
+        bpp = fit
+        notifyViewport()
+        invalidate()
+    }
+
     fun setBpp(value: Float) {
         bpp = value.coerceIn(MIN_BPP, MAX_BPP)
         notifyViewport()
@@ -996,7 +1043,7 @@ class MapView @JvmOverloads constructor(
             canvas.drawLine(0f, y, width.toFloat(), y, majorGridPaint)
         }
         // 坐标标签画在网格之上（U5-1）
-        drawChunkGridLabels(canvas, px, py, chunkPx)
+        if (showGridLabels) drawChunkGridLabels(canvas, px, py, chunkPx)
     }
 
     /** 右上角加载提示。 */
@@ -1011,6 +1058,7 @@ class MapView @JvmOverloads constructor(
      * 这也是 btr 的做法：它用的是地图标记图钉，我们用头像更直观。
      */
     private fun drawPlayerMarker(canvas: Canvas, px: Float, py: Float) {
+        if (!showPlayerMarker) return
         val bx = playerX ?: return
         val bz = playerZ ?: return
 

@@ -569,6 +569,22 @@ class MapSession private constructor(
         }
     }
 
+    /**
+     * 指定维度的已存在区块包围盒（2026-12-09）。
+     *
+     * 给「适配已探索范围」用。**会全库扫一遍**，几十万键时可能要几秒，
+     * 调用方必须在 IO 线程上跑。
+     *
+     * @return null = 这个维度没有任何区块数据
+     */
+    fun boundsOf(dim: Int): ChunkIndex.Bounds? = try {
+        val b = ChunkIndex(database().rawDb()).scan(dim)
+        if (b.isEmpty) null else b
+    } catch (e: Throwable) {
+        AppLogger.debug("MapSession", "求包围盒失败：${e.message}")
+        null
+    }
+
     /** 打开数据库。已有连接时直接返回。 */
     @Synchronized
     fun database(): PlayerDbManager {

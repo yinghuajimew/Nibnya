@@ -10,10 +10,10 @@
        在浅色主题下几乎看不出来（用户 2026-11-10 反馈过）。
        现在用 chip：开启时带底色 + 强调色文字，关闭时透明 + 次要色。
 
-  布局：
-    工具条：世界名 | 网格 chip | 半径 chip
+  布局（2026-12-09 重构）：
+    工具条：世界名 | 维度胶囊 | 网格图标 | ⋮
     中间  ：MapView（左上角浮一层坐标/缩放读数）
-    底部  ：状态行
+    底部  ：可折叠抽屉（收起时只有一行：维度 · 坐标 · 展开箭头）
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/page_map"
@@ -24,13 +24,22 @@
     android:visibility="gone">
 
     <!-- ── 工具条 ── -->
+    <!--
+      2026-12-09 重构：
+        原来四个等宽的文字按钮（世界名 / 维度 / 网格 / 半径）看不出主次，
+        而且再加任何开关都没地方放了。现在：
+          · 世界名占满剩余宽度
+          · 维度做成胶囊 —— 全页唯一带底色的元素
+          · 网格收成图标，开启时蓝色 + 淡底
+          · 半径移进 ⋮ 菜单（低频设置不该占顶栏）
+    -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:paddingStart="14dp"
-        android:paddingEnd="10dp"
+        android:paddingEnd="4dp"
         android:paddingTop="8dp"
         android:paddingBottom="8dp"
         android:background="@color/app_surface">
@@ -46,7 +55,7 @@
             android:maxLines="1"
             android:ellipsize="middle" />
 
-        <!-- 维度切换：主世界 / 下界 / 末地。点一下弹列表 -->
+        <!-- 维度：点一下弹列表 -->
         <TextView
             android:id="@+id/tv_map_dim"
             android:layout_width="wrap_content"
@@ -54,52 +63,58 @@
             android:layout_marginStart="6dp"
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
-            android:paddingTop="6dp"
-            android:paddingBottom="6dp"
+            android:paddingTop="5dp"
+            android:paddingBottom="5dp"
             android:text="@string/map_dim_overworld"
-            android:textColor="@color/app_text_primary"
-            android:textSize="13sp"
+            android:textColor="@color/c_link_lang"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
             android:clickable="true"
             android:focusable="true"
-            android:background="?android:attr/selectableItemBackground" />
+            android:background="@drawable/bg_map_pill" />
 
         <!--
-          开关 chip。开启态由 MapPageController 用 background + textColor 切换，
-          这里给的是关闭态默认值，避免首帧闪一下高亮。
+          网格开关：图标按钮。
+          开关态由 MapPageController.applyGrid() 改颜色 + 底色，
+          语义放进 contentDescription（图标本身读不出来）。
         -->
         <TextView
             android:id="@+id/tv_map_grid"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            android:paddingTop="6dp"
-            android:paddingBottom="6dp"
-            android:text="@string/map_grid_off"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:gravity="center"
+            android:text="@string/map_icon_grid"
             android:textColor="@color/app_text_secondary"
-            android:textSize="13sp"
+            android:textSize="17sp"
             android:clickable="true"
             android:focusable="true"
-            android:background="?android:attr/selectableItemBackground" />
+            android:background="?android:attr/selectableItemBackgroundBorderless" />
 
-        <!-- 范围选择：点一下弹列表，不是循环切换 -->
+        <!-- 溢出：预加载半径 / 清理旧副本 -->
+        <TextView
+            android:id="@+id/btn_map_more"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:gravity="center"
+            android:text="@string/map_icon_more"
+            android:textColor="@color/app_text_primary"
+            android:textSize="18sp"
+            android:clickable="true"
+            android:focusable="true"
+            android:background="?android:attr/selectableItemBackgroundBorderless" />
+
+        <!--
+          半径选择器保留但不可见（2026-12-09）。
+
+          updateRadiusLabel() 一直在改它的文字，菜单里也拿它的内容做标题；
+          删掉这个 view 会连带改一堆调用点，而收益只是少一个隐藏控件。
+          改成 gone 后逻辑一行不用动。
+        -->
         <TextView
             android:id="@+id/tv_map_radius"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="2dp"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            android:paddingTop="6dp"
-            android:paddingBottom="6dp"
-            android:text="@string/map_radius_auto"
-            android:textColor="@color/app_text_primary"
-            android:textSize="13sp"
-            android:clickable="true"
-            android:focusable="true"
-            android:background="?android:attr/selectableItemBackground" />
-
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
     </LinearLayout>
 
     <View
@@ -202,6 +217,60 @@
             android:clickable="false"
             android:focusable="false" />
 
+        <!--
+          浮动按钮（2026-12-09）。
+
+          只有两个，而且都是「一键跳转」，不需要开面板：
+            ◎ 回到玩家位置
+            ⛶ 适配已探索范围
+
+          放在右下角：拇指自然落点，同时避开左上的坐标读数与状态气泡。
+        -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="12dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/btn_map_locate"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:background="@drawable/bg_map_fab"
+                android:clickable="true"
+                android:elevation="3dp"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="@string/map_icon_locate"
+                android:textColor="@color/app_text_primary"
+                android:textSize="18sp" />
+
+            <TextView
+                android:id="@+id/btn_map_fit"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_map_fab"
+                android:clickable="true"
+                android:elevation="3dp"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="@string/map_icon_fit"
+                android:textColor="@color/app_text_primary"
+                android:textSize="17sp" />
+        </LinearLayout>
+
     </FrameLayout>
 
+
+    <!--
+      底部抽屉（2026-12-09）。
+      收起时 44dp：维度 · 区块坐标 · 方块坐标 · 展开箭头。
+      展开后放三轴、图层开关 —— 比常驻面板省 2/3 屏。
+    -->
+    <include
+        layout="@layout/layout_map_drawer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
 </LinearLayout>

@@ -1249,4 +1249,15 @@ ID：%3$s
     <string name="map_tp_bad_source">找不到地图会话的数据库目录</string>
     <string name="map_tp_backup_failed">备份失败，已中止（存档未被修改）：%1$s</string>
     <string name="map_tp_write_failed">写入存档失败，已回滚</string>
+    <string name="map_more_radius_fmt">预加载半径：%1$s</string>
+    <string name="map_more_sweep">清理旧的地图副本</string>
+    <string name="map_more_swept">已清理 %1$d 个旧副本</string>
+    <string name="map_more_swept_none">没有需要清理的副本</string>
+    <string name="map_drawer_coords_hint">视图坐标 · 点数字可直接输入</string>
+    <string name="map_drawer_layers">图层</string>
+    <string name="map_drawer_chip_grid">网格</string>
+    <string name="map_drawer_chip_labels">坐标标签</string>
+    <string name="map_drawer_chip_player">玩家</string>
+    <string name="map_drawer_chip_boundary">边界</string>
+    <string name="map_fit_no_data">这个维度没有任何区块数据</string>
 </resources>

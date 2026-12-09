@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  地图页浮动按钮的底（2026-12-09）。
+
+  白色圆 + 细边。不用 Material FAB：那种默认带强调色阴影，
+  放在地形上会抢注意力 —— 这两个是辅助操作，不该比地图显眼。
+  立体感交给 XML 里的 elevation。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="#F2FFFFFF" />
+    <stroke
+        android:width="1dp"
+        android:color="#22000000" />
+</shape>

@@ -47,6 +47,36 @@ class MapPageController(
     private val tvGrid: TextView? = activity.findViewById(R.id.tv_map_grid)
     private val tvReadout: TextView? = activity.findViewById(R.id.tv_map_readout)
     private val tvDim: TextView? = activity.findViewById(R.id.tv_map_dim)
+    private val btnMore: TextView? = activity.findViewById(R.id.btn_map_more)
+
+    // ── 抽屉（2026-12-09）──
+    private val rowHandle: android.view.View? = activity.findViewById(R.id.row_map_handle)
+    private val drawerBody: android.view.View? = activity.findViewById(R.id.layout_drawer_body)
+    private val tvDrawerDim: TextView? = activity.findViewById(R.id.tv_drawer_dim)
+    private val tvDrawerChunk: TextView? = activity.findViewById(R.id.tv_drawer_chunk)
+    private val tvDrawerBlock: TextView? = activity.findViewById(R.id.tv_drawer_block)
+    private val tvDrawerCaret: TextView? = activity.findViewById(R.id.tv_drawer_caret)
+    private val etX: android.widget.EditText? = activity.findViewById(R.id.et_axis_x)
+    private val etY: android.widget.EditText? = activity.findViewById(R.id.et_axis_y)
+    private val etZ: android.widget.EditText? = activity.findViewById(R.id.et_axis_z)
+    private val tvAxisChunkX: TextView? = activity.findViewById(R.id.tv_axis_chunk_x)
+    private val tvAxisChunkY: TextView? = activity.findViewById(R.id.tv_axis_chunk_y)
+    private val tvAxisChunkZ: TextView? = activity.findViewById(R.id.tv_axis_chunk_z)
+    private val chipGrid: TextView? = activity.findViewById(R.id.chip_drawer_grid)
+    private val chipLabels: TextView? = activity.findViewById(R.id.chip_drawer_labels)
+    private val chipPlayer: TextView? = activity.findViewById(R.id.chip_drawer_player)
+    private val chipBoundary: TextView? = activity.findViewById(R.id.chip_drawer_boundary)
+
+    private val btnLocate: TextView? = activity.findViewById(R.id.btn_map_locate)
+    private val btnFit: TextView? = activity.findViewById(R.id.btn_map_fit)
+
+    private var gridOn = false
+    private var labelsOn = true
+    private var playerOn = true
+    private var drawerExpanded = false
+
+    /** 视图 Y。现在只用于显示和输入；将来「按层查看」才会真正消费它。 */
+    private var currentY = 64
     private val emptyOverlay: android.view.View? = activity.findViewById(R.id.layout_map_empty)
 
     /** 当前维度（0 主世界 / 1 下界 / 2 末地）。 */
@@ -81,38 +111,49 @@ class MapPageController(
         currentDim = MapSettings.dimension(activity)
         updateDimLabel()
         tvDim?.setOnClickListener { showDimMenu() }
+        btnMore?.setOnClickListener { showMoreMenu() }
 
         // 视口读数：中心坐标 + 缩放
         mapView?.onViewportChanged = { cx, cz, bpp ->
-            tvReadout?.text = "x $cx  z $cz  ·  ${formatBpp(bpp)}"
+            /*
+             * 2026-12-09：补上区块坐标。
+             *
+             * 为什么两个都要：网格和坐标标签都是按区块画的，
+             * 但玩家说「我要去 -784」时用的是方块坐标。
+             * 以前只有方块坐标，用户得自己除以 16 才能对上网格；
+             * 现在两段并排，看哪段都行。
+             *
+             * 负数用 floorDiv 而不是普通除法：-17 / 16 应该是 -2
+             * （属于区块 -2），普通整除会得到 -1。
+             */
+            val ccx = floorDiv(cx, 16)
+            val ccz = floorDiv(cz, 16)
+            tvReadout?.text = "x $cx  z $cz  ·  ($ccx,$ccz)  ·  ${formatBpp(bpp)}"
+            refreshAxisLabels()
         }
         // 没有世界时不显示读数 —— 空页面上显示「x 0 z 0」只会让人困惑
         setReadoutVisible(false)
 
-        // 区块网格开关。状态存 prefs，下次进来保持。
-        // ⚠️ 外观必须区分开/关两种状态：旧版只改文字颜色，
-        // 用户反馈「看不出现在是开还是关」。
-        var gridOn = activity.prefs?.getBoolean("map_show_grid", false) ?: false
-        fun applyGrid() {
-            mapView?.showChunkGrid = gridOn
-            tvGrid?.text = activity.getString(
-                if (gridOn) R.string.map_grid_on else R.string.map_grid_off
-            )
-            tvGrid?.setTextColor(
-                activity.getColor(
-                    if (gridOn) R.color.c_link_lang else R.color.app_text_secondary
-                )
-            )
-            tvGrid?.setBackgroundResource(
-                if (gridOn) R.drawable.bg_map_chip_on else 0
-            )
-        }
+        // 区块网格 / 坐标标签 / 玩家标记。状态都存 prefs，下次进来保持。
+        gridOn = activity.prefs?.getBoolean("map_show_grid", false) ?: false
+        labelsOn = activity.prefs?.getBoolean("map_show_labels", true) ?: true
+        playerOn = activity.prefs?.getBoolean("map_show_player", true) ?: true
+        currentY = activity.prefs?.getInt("map_view_y", 64) ?: 64
+
+        mapView?.showGridLabels = labelsOn
+        mapView?.showPlayerMarker = playerOn
+
         applyGrid()
+        applyChips()
+
         tvGrid?.setOnClickListener {
             gridOn = !gridOn
             activity.prefs?.edit()?.putBoolean("map_show_grid", gridOn)?.apply()
             applyGrid()
         }
+
+        setupDrawer()
+        setupFabs()
 
         // 跟随主页世界
         activity.lifecycleScope.launch {
@@ -213,16 +254,250 @@ class MapPageController(
             if (on) android.view.View.VISIBLE else android.view.View.GONE
     }
 
+    // ── 底部抽屉（2026-12-09）──
+
+    /** 网格开关：顶栏图标 + 抽屉 chip 两处同时反映状态。 */
+    private fun applyGrid() {
+        mapView?.showChunkGrid = gridOn
+        /*
+         * 顶栏改成图标后，开关状态只能靠颜色 + 底色表达。
+         * 光改颜色在浅色主题下不够（以前吃过这个亏），所以开启时
+         * 再加一层淡蓝底 —— 两个通道同时变化，扫一眼就能判断。
+         */
+        tvGrid?.setTextColor(
+            activity.getColor(if (gridOn) R.color.c_link_lang else R.color.app_text_secondary)
+        )
+        tvGrid?.setBackgroundResource(
+            if (gridOn) R.drawable.bg_map_chip_on else 0
+        )
+        tvGrid?.contentDescription = activity.getString(
+            if (gridOn) R.string.map_grid_on else R.string.map_grid_off
+        )
+        applyChips()
+    }
+
+    /** 四个 chip 的外观。 */
+    private fun applyChips() {
+        applyChip(chipGrid, gridOn)
+        applyChip(chipLabels, labelsOn)
+        applyChip(chipPlayer, playerOn)
+        applyChip(
+            chipBoundary,
+            MapSettings.loadedBoundaryEnabled(activity) ||
+                MapSettings.visitedBoundaryEnabled(activity),
+        )
+    }
+
+    private fun applyChip(v: TextView?, on: Boolean) {
+        v?.setTextColor(
+            activity.getColor(if (on) R.color.c_link_lang else R.color.app_text_secondary)
+        )
+        v?.setBackgroundResource(
+            if (on) R.drawable.bg_map_chip_on else R.drawable.bg_map_chip_off
+        )
+    }
+
+    private fun setupDrawer() {
+        rowHandle?.setOnClickListener { setDrawerExpanded(!drawerExpanded) }
+        setDrawerExpanded(false)
+
+        bindAxis(etX, 0)
+        bindAxis(etY, 1)
+        bindAxis(etZ, 2)
+
+        activity.findViewById<TextView?>(R.id.btn_axis_x_minus)
+            ?.setOnClickListener { stepAxis(0, -AXIS_STEP) }
+        activity.findViewById<TextView?>(R.id.btn_axis_x_plus)
+            ?.setOnClickListener { stepAxis(0, AXIS_STEP) }
+        activity.findViewById<TextView?>(R.id.btn_axis_y_minus)
+            ?.setOnClickListener { stepAxis(1, -AXIS_STEP) }
+        activity.findViewById<TextView?>(R.id.btn_axis_y_plus)
+            ?.setOnClickListener { stepAxis(1, AXIS_STEP) }
+        activity.findViewById<TextView?>(R.id.btn_axis_z_minus)
+            ?.setOnClickListener { stepAxis(2, -AXIS_STEP) }
+        activity.findViewById<TextView?>(R.id.btn_axis_z_plus)
+            ?.setOnClickListener { stepAxis(2, AXIS_STEP) }
+
+        chipGrid?.setOnClickListener {
+            gridOn = !gridOn
+            activity.prefs?.edit()?.putBoolean("map_show_grid", gridOn)?.apply()
+            applyGrid()
+        }
+        chipLabels?.setOnClickListener {
+            labelsOn = !labelsOn
+            activity.prefs?.edit()?.putBoolean("map_show_labels", labelsOn)?.apply()
+            mapView?.showGridLabels = labelsOn
+            applyChips()
+        }
+        chipPlayer?.setOnClickListener {
+            playerOn = !playerOn
+            activity.prefs?.edit()?.putBoolean("map_show_player", playerOn)?.apply()
+            mapView?.showPlayerMarker = playerOn
+            applyChips()
+        }
+        chipBoundary?.setOnClickListener {
+            /*
+             * 一个 chip 管两个设置（已加载 / 已访问）。
+             *
+             * 底图上的两条描边本来是两个独立开关，但对抽屉来说
+             * 「边界」就是一个概念 —— 拆成两个 chip 只会让人犹豫。
+             * 需要分别控制时去设置页。
+             */
+            val on = !(MapSettings.loadedBoundaryEnabled(activity) ||
+                MapSettings.visitedBoundaryEnabled(activity))
+            MapSettings.setLoadedBoundaryEnabled(activity, on)
+            MapSettings.setVisitedBoundaryEnabled(activity, on)
+            mapView?.setBoundaryVisible(loaded = on, visited = on)
+            applyChips()
+        }
+    }
+
+    private fun setDrawerExpanded(expanded: Boolean) {
+        drawerExpanded = expanded
+        drawerBody?.visibility =
+            if (expanded) android.view.View.VISIBLE else android.view.View.GONE
+        tvDrawerCaret?.text = activity.getString(
+            if (expanded) R.string.map_icon_caret_down else R.string.map_icon_caret_up
+        )
+        if (expanded) refreshAxisLabels()
+    }
+
+    /** 回车 / 失焦都提交，避免用户以为「改了但没生效」。 */
+    private fun bindAxis(et: android.widget.EditText?, axis: Int) {
+        if (et == null) return
+        et.setOnEditorActionListener { v, _, _ ->
+            commitAxis(axis, (v as? android.widget.EditText)?.text?.toString() ?: "")
+            v.clearFocus()
+            true
+        }
+        et.setOnFocusChangeListener { v, hasFocus ->
+            if (!hasFocus) {
+                commitAxis(axis, (v as? android.widget.EditText)?.text?.toString() ?: "")
+            }
+        }
+    }
+
+    private fun commitAxis(axis: Int, raw: String) {
+        val v = raw.trim().toIntOrNull()
+        if (v == null) {
+            // 输入了非数字：还原成当前值，而不是留着一段错的内容
+            refreshAxisLabels()
+            return
+        }
+        when (axis) {
+            0 -> jumpTo(v, null)
+            1 -> {
+                currentY = v.coerceIn(Y_MIN, Y_MAX)
+                activity.prefs?.edit()?.putInt("map_view_y", currentY)?.apply()
+                refreshAxisLabels()
+            }
+            else -> jumpTo(null, v)
+        }
+    }
+
+    private fun stepAxis(axis: Int, delta: Int) {
+        when (axis) {
+            0 -> jumpTo((mapView?.centerBlockX ?: 0) + delta, null)
+            1 -> {
+                currentY = (currentY + delta).coerceIn(Y_MIN, Y_MAX)
+                activity.prefs?.edit()?.putInt("map_view_y", currentY)?.apply()
+                refreshAxisLabels()
+            }
+            else -> jumpTo(null, (mapView?.centerBlockZ ?: 0) + delta)
+        }
+    }
+
+    /** 跳到指定方块坐标；传 null 的一轴保持不动。 */
+    private fun jumpTo(blockX: Int?, blockZ: Int?) {
+        val mv = mapView ?: return
+        val x = (blockX ?: mv.centerBlockX).coerceIn(-WORLD_LIMIT, WORLD_LIMIT)
+        val z = (blockZ ?: mv.centerBlockZ).coerceIn(-WORLD_LIMIT, WORLD_LIMIT)
+        mv.centerOn(x, z)
+        refreshAxisLabels()
+    }
+
+    /**
+     * 把当前视口同步到抽屉的把手和三轴。
+     *
+     * 输入框正在编辑时不覆盖 —— 否则用户打到一半数字会被刷掉。
+     */
+    private fun refreshAxisLabels() {
+        val mv = mapView ?: return
+        val cx = mv.centerBlockX
+        val cz = mv.centerBlockZ
+        val ccx = floorDiv(cx, 16)
+        val ccz = floorDiv(cz, 16)
+
+        tvDrawerChunk?.text = "($ccx,$ccz)"
+        tvDrawerBlock?.text = "$cx,$cz"
+
+        tvAxisChunkX?.text = "($ccx)"
+        tvAxisChunkY?.text = "(${floorDiv(currentY, 16)})"
+        tvAxisChunkZ?.text = "($ccz)"
+
+        setIfIdle(etX, cx.toString())
+        setIfIdle(etY, currentY.toString())
+        setIfIdle(etZ, cz.toString())
+    }
+
+    private fun setIfIdle(et: android.widget.EditText?, text: String) {
+        if (et == null || et.hasFocus()) return
+        if (et.text.toString() != text) et.setText(text)
+    }
+
+    // ── 浮动按钮（2026-12-09）──
+
+    private fun setupFabs() {
+        btnLocate?.setOnClickListener {
+            val pos = session?.playerPos
+            if (pos != null && pos.dimension == currentDim) {
+                mapView?.centerOn(pos.x.toInt(), pos.z.toInt())
+            }
+        }
+        btnFit?.setOnClickListener { fitToData() }
+    }
+
+    /**
+     * 适配已探索范围。
+     *
+     * 包围盒要全库扫一遍（几十万键），**必须在 IO 上跑** ——
+     * 主线程做这个会直接把页面卡住，比「点了没反应」还糟。
+     */
+    private fun fitToData() {
+        val s = session ?: return
+        activity.lifecycleScope.launch {
+            val b = withContext(Dispatchers.IO) {
+                try {
+                    s.boundsOf(currentDim)
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            if (b == null) {
+                setStatus(activity.getString(R.string.map_fit_no_data))
+                return@launch
+            }
+            mapView?.fitBlockRange(
+                b.minCx * 16, b.maxCx * 16 + 15,
+                b.minCz * 16, b.maxCz * 16 + 15,
+            )
+            refreshAxisLabels()
+        }
+    }
+
     // ── 维度菜单 ──
 
     private fun updateDimLabel() {
-        tvDim?.text = activity.getString(
+        val name = activity.getString(
             when (currentDim) {
                 MapSettings.DIM_NETHER -> R.string.map_dim_nether
                 MapSettings.DIM_END -> R.string.map_dim_end
                 else -> R.string.map_dim_overworld
             }
         )
+        // 带箭头表示「可以点开换一个」，不然它看起来只是一行文字
+        tvDim?.text = name + " " + activity.getString(R.string.map_dim_caret)
+        tvDrawerDim?.text = name
     }
 
     private fun showDimMenu() {
@@ -418,7 +693,14 @@ class MapPageController(
      */
     private fun syncPlayerMarker() {
         val pos = session?.playerPos
-        if (pos == null || pos.dimension != currentDim) {
+        val usable = pos != null && pos.dimension == currentDim
+
+        // 定位按钮跟着头像走：没有位置（或不在当前维度）时置灰，
+        // 而不是点了没反应 —— 后者会让用户以为按钮坏了
+        btnLocate?.isEnabled = usable
+        btnLocate?.alpha = if (usable) 1f else 0.35f
+
+        if (!usable) {
             mapView?.setPlayerPosition(null, null)
             return
         }
@@ -469,6 +751,46 @@ class MapPageController(
                 setStatus(activity.getString(R.string.map_status_failed, e.message ?: "unknown"))
             }
         }
+    }
+
+    /**
+     * 顶栏溢出菜单（2026-12-09）。
+     *
+     * 只放「不属于地图操作本身」的低频项：
+     *   · 预加载半径 —— 原来是顶栏上第四个等宽文字按钮
+     *   · 清理旧副本 —— 一年点两次
+     *
+     * 不放「回到玩家」「适配范围」：那两个已经有浮动按钮，
+     * 重复出现只会让菜单变长。
+     */
+    private fun showMoreMenu() {
+        val r = preloadRadius
+        val radiusText = if (r == null) {
+            activity.getString(R.string.map_radius_auto)
+        } else {
+            activity.getString(R.string.map_radius_fmt, r)
+        }
+
+        val items = arrayOf(
+            activity.getString(R.string.map_more_radius_fmt, radiusText),
+            activity.getString(R.string.map_more_sweep),
+        )
+
+        FontAlertDialog.DlgBuilder(activity)
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> showRadiusMenu()
+                    1 -> {
+                        val n = sweepStaleCopies()
+                        setStatus(
+                            if (n > 0) activity.getString(R.string.map_more_swept, n)
+                            else activity.getString(R.string.map_more_swept_none)
+                        )
+                    }
+                }
+            }
+            .setNegativeButton(activity.getString(R.string.btn_cancel), null)
+            .show()
     }
 
     private fun showRadiusMenu() {
@@ -989,7 +1311,7 @@ class MapPageController(
      * 于是 `map_level_*.dat` 一路累积没人管 —— 每次打开一个
      * Android/data 下的存档就多留一个 3~4 KB 的文件。
      */
-    private fun sweepStaleCopies() {
+    private fun sweepStaleCopies(): Int {
         val keepDir = session?.workDir?.absolutePath
         val keepDat = session?.currentLevelDatPath()
         val works = vm.worksDir(activity)
@@ -1018,6 +1340,7 @@ class MapPageController(
         if (removedDirs > 0 || removedFiles > 0) {
             AppLogger.info("MapPage", "清理地图临时文件：目录 $removedDirs 个，level.dat $removedFiles 个")
         }
+        return removedDirs + removedFiles
     }
 
     /** Activity 销毁：关库、删临时目录、取消任务。 */
@@ -1027,6 +1350,16 @@ class MapPageController(
     }
 
     companion object {
+        /** 三轴步进的默认跨度：一个区块。 */
+        private const val AXIS_STEP = 16
+
+        /** 视图 Y 的合理范围（1.18+ 的世界高度）。 */
+        private const val Y_MIN = -64
+        private const val Y_MAX = 320
+
+        /** Bedrock 世界边界。 */
+        private const val WORLD_LIMIT = 30_000_000
+
         /** 自定义预加载半径的默认值（区块）。 */
         private const val PRELOAD_DEFAULT = 32
 

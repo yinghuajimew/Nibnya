@@ -1246,4 +1246,24 @@ The file will be removed permanently.</string>
     <string name="map_tp_bad_source">Map session database directory not found</string>
     <string name="map_tp_backup_failed">Backup failed, aborted (world unchanged): %1$s</string>
     <string name="map_tp_write_failed">Failed to write world, rolled back</string>
+    <string name="map_icon_grid" translatable="false">▦</string>
+    <string name="map_icon_more" translatable="false">⋮</string>
+    <string name="map_dim_caret" translatable="false">▾</string>
+    <string name="map_more_radius_fmt">Preload radius: %1$s</string>
+    <string name="map_more_sweep">Clean up old map copies</string>
+    <string name="map_more_swept">Removed %1$d old copies</string>
+    <string name="map_more_swept_none">Nothing to clean</string>
+    <string name="map_icon_caret_up" translatable="false">▴</string>
+    <string name="map_icon_caret_down" translatable="false">▾</string>
+    <string name="map_icon_minus" translatable="false">−</string>
+    <string name="map_icon_plus" translatable="false">+</string>
+    <string name="map_drawer_coords_hint">View coordinates · tap a number to type</string>
+    <string name="map_drawer_layers">LAYERS</string>
+    <string name="map_drawer_chip_grid">Grid</string>
+    <string name="map_drawer_chip_labels">Labels</string>
+    <string name="map_drawer_chip_player">Player</string>
+    <string name="map_drawer_chip_boundary">Bounds</string>
+    <string name="map_icon_locate" translatable="false">◎</string>
+    <string name="map_icon_fit" translatable="false">⛶</string>
+    <string name="map_fit_no_data">No chunk data in this dimension</string>
 </resources>

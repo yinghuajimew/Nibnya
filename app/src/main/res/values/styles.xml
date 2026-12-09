@@ -14,4 +14,19 @@
     <style name="AppAlertDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
         <item name="android:colorAccent">@color/app_accent</item>
     </style>
+    <!--
+      抽屉里的图层开关 chip（2026-12-09）。
+
+      用 style 而不是复制四遍：四个 chip 只有 id 和文字不同。
+      尺寸与权重写在布局里（style 传 layout_* 虽然可行，但失败时会变成
+      0 宽度、肉眼看不见，不值得冒这个险）。
+    -->
+    <style name="MapDrawerChip">
+        <item name="android:gravity">center</item>
+        <item name="android:background">@drawable/bg_map_chip_off</item>
+        <item name="android:textColor">@color/app_text_secondary</item>
+        <item name="android:textSize">11.5sp</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
 </resources>
