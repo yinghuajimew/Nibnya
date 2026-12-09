@@ -1497,7 +1497,9 @@ class MapPageController(
     private fun dropSession() {
         // 会话没了，草稿位置也失去意义（世界可能已经换掉）
         pendingPos = null
+        pendingSpawn = null
         updateDirtyUi()
+        mapView?.setEntities(emptyList())
 
         preloadJob?.cancel()
         preloadJob = null

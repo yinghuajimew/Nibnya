@@ -516,6 +516,24 @@ class MapSession private constructor(
     /** 列探测按需创建 —— 只有传送时才用得上。 */
     private val columnProbe: ColumnProbe by lazy { ColumnProbe(database().rawDb()) }
 
+    /** 每个维度扫一次实体就够。 */
+    private val entitiesByDim = HashMap<Int, List<MapEntity>>()
+
+    /**
+     * 该维度保存的实体（2026-12-09）。
+     *
+     * 用区块集合过滤维度 —— 实体的键里没有维度信息，
+     * 只能看它的坐标在哪个维度的区块范围内。
+     *
+     * ⚠️ 第一次会全库扫描，必须在 IO 线程调用。
+     */
+    @Synchronized
+    fun entities(dim: Int): List<MapEntity> =
+        entitiesByDim[dim]
+            ?: EntityIndex(database().rawDb())
+                .scan(dim)
+                .also { entitiesByDim[dim] = it }
+
     /**
      * 目标位置有没有能站的地方；有就返回修正后的 Y。
      *

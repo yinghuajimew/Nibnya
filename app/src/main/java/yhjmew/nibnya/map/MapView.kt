@@ -205,6 +205,75 @@ class MapView @JvmOverloads constructor(
             invalidate()
         }
 
+    // ── 浏览足迹（2026-12-09）──
+
+    /**
+     * App 真正把哪些区块显示到过屏幕上。
+     *
+     * 以前青色线用的是「渲染时采样过的区块」：缩小时一格采样点跳过
+     * 好几个区块，于是线变成散落的小方框，而且永不消失。
+     * 改成记录视口矩形 —— 语义就是字面意思（你浏览过这片区域），
+     * 而且只在手势结束时写入，不会有性能问题。
+     */
+    private val visitedChunks = HashSet<Long>()
+
+    private fun packChunk(cx: Int, cz: Int): Long =
+        (cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)
+
+    /** 记录当前视口覆盖的区块。手势结束 / 程序化跳转时调用。 */
+    fun markViewportVisited() {
+        val w = width
+        val h = height
+        if (w <= 0 || h <= 0) return
+
+        // 区块小到画不出线时也没必要记 —— 否则记忆量瞬间爆炸
+        val chunkPx = 16f / bpp
+        if (chunkPx < MIN_BOUNDARY_CHUNK_PX * 2f) return
+
+        val halfW = w / 2f * bpp
+        val halfH = h / 2f * bpp
+        val cx0 = floor((centerX - halfW) / 16.0).toInt()
+        val cx1 = floor((centerX + halfW) / 16.0).toInt()
+        val cz0 = floor((centerZ - halfH) / 16.0).toInt()
+        val cz1 = floor((centerZ + halfH) / 16.0).toInt()
+
+        val count = (cx1 - cx0 + 1).toLong() * (cz1 - cz0 + 1)
+        if (count > 60_000L) return
+
+        // 上限：40 万个区块约 10 MB，超过就重来
+        if (visitedChunks.size + count > 400_000L) visitedChunks.clear()
+
+        for (cz in cz0..cz1) {
+            for (cx in cx0..cx1) visitedChunks.add(packChunk(cx, cz))
+        }
+    }
+
+    /** 换世界 / 换维度时清空。 */
+    fun clearVisited() {
+        visitedChunks.clear()
+        invalidate()
+    }
+
+    // ── 实体叠加层（2026-12-09）──
+
+    private var entities: List<MapEntity> = emptyList()
+    private val entityIcons = HashMap<String, android.graphics.Bitmap?>()
+
+    fun setEntities(list: List<MapEntity>) {
+        entities = list
+        invalidate()
+    }
+
+    private fun entityIcon(ctx: android.content.Context, typeId: String): android.graphics.Bitmap? =
+        entityIcons.getOrPut(typeId) {
+            val res = MinecraftIcons.entity(typeId) ?: return@getOrPut null
+            try {
+                android.graphics.BitmapFactory.decodeResource(ctx.resources, res)
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
     /** 视口变化回调（用于顶部坐标显示）。 */
     var onViewportChanged: ((centerX: Int, centerZ: Int, bpp: Float) -> Unit)? = null
 
@@ -418,6 +487,12 @@ class MapView @JvmOverloads constructor(
     /** 玩家头像。null 时用内置的简易头像。 */
     private var playerAvatar: android.graphics.Bitmap? = null
 
+    /** 实体图标画笔：16×16 放大，关插值保持像素感。 */
+    private val entityPaint = Paint().apply {
+        isAntiAlias = true
+        isFilterBitmap = false
+    }
+
     private val avatarPaint = Paint().apply {
         isAntiAlias = true
         /*
@@ -576,6 +651,8 @@ class MapView @JvmOverloads constructor(
 
     /** 把视口移到指定方块。 */
     fun centerOn(blockX: Int, blockZ: Int) {
+        // 跳转后立刻记一笔：否则「回到玩家」之后那片区域不算浏览过
+        markViewportVisited()
         centerX = blockX.toDouble()
         centerZ = blockZ.toDouble()
         notifyViewport()
@@ -648,6 +725,12 @@ class MapView @JvmOverloads constructor(
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             parent?.requestDisallowInterceptTouchEvent(true)
         }
+        // 手势结束才记足迹：拖动过程中每帧都写会白白烧 CPU
+        if (event.actionMasked == MotionEvent.ACTION_UP ||
+            event.actionMasked == MotionEvent.ACTION_CANCEL
+        ) {
+            markViewportVisited()
+        }
         return true
     }
 
@@ -678,7 +761,10 @@ class MapView @JvmOverloads constructor(
         // 边界描边独立于网格开关：网格关掉时更需要它来分辨「探索到哪」
         drawChunkBoundary(canvas, px, py)
 
-        // 玩家标记画在网格与边界之上：它是最需要一眼看到的东西
+        // 实体叠在描边之上：描边是背景参照，实体是内容
+        drawEntities(canvas, px, py)
+
+        // 玩家标记画在最上层：它是最需要一眼看到的东西
         drawPlayerMarker(canvas, px, py)
 
         if (missingTiles > 0) drawLoading(canvas, w, h)
@@ -910,7 +996,7 @@ class MapView @JvmOverloads constructor(
         val paint = if (visited) visitedBoundaryPaint else loadedBoundaryPaint
         val size = 16f / bpp
         val inside: (Int, Int) -> Boolean =
-            if (visited) { cx, cz -> mask.isKnown(cx, cz) }
+            if (visited) { cx, cz -> visitedChunks.contains(packChunk(cx, cz)) }
             else { cx, cz -> mask.hasChunk(cx, cz) }
 
         for (cz in cz0..cz1) {
@@ -1087,6 +1173,38 @@ class MapView @JvmOverloads constructor(
      *
      * 这也是 btr 的做法：它用的是地图标记图钉，我们用头像更直观。
      */
+    /**
+     * 画实体图标（2026-12-09）。
+     *
+     * 只画视野内的；缩得太远时直接不画 —— 几百个 20dp 的图标
+     * 糊成一片，反而看不出东西。上限 300 个，超出就只画靠前的。
+     */
+    private fun drawEntities(canvas: Canvas, px: Float, py: Float) {
+        if (entities.isEmpty()) return
+        if (bpp > 8f) return
+
+        val density = resources.displayMetrics.density
+        val size = 20f * density
+        val half = size / 2f
+        val ctx = context
+        var drawn = 0
+
+        for (e in entities) {
+            if (drawn >= 300) break
+            val sx = px + ((e.x - centerX) / bpp).toFloat()
+            val sy = py + ((e.z - centerZ) / bpp).toFloat()
+            if (sx < -half || sx > width + half || sy < -half || sy > height + half) continue
+
+            val bmp = entityIcon(ctx, e.typeId) ?: continue
+            canvas.drawBitmap(
+                bmp, null,
+                android.graphics.RectF(sx - half, sy - half, sx + half, sy + half),
+                entityPaint,
+            )
+            drawn++
+        }
+    }
+
     private fun drawPlayerMarker(canvas: Canvas, px: Float, py: Float) {
         if (!showPlayerMarker) return
         val bx = playerX ?: return
