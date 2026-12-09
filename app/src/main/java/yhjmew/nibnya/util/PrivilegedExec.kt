@@ -333,8 +333,16 @@ object PrivilegedExec {
         //    若先命中下面那条一刀切的黑名单，豁免就永远轮不到它，
         //    表现就是「ROOT 已连接，但保存时报 rm target outside allowed area」。
         //    这是 ea43497 起就存在的旧缺陷，不是路径改动引入的。
-        val isOwnTmp = p.substringAfterLast('/').startsWith(TMP_PREFIX)
-        if (isOwnTmp) return true
+        /*
+         * ⚠️ 取最后一段之前必须 trimEnd('/')（2026-12-09，#8）。
+         *
+         * 路径末尾多一个斜杠时，substringAfterLast('/') 得到空串，
+         * 豁免就失效了 —— 调用方只要哪天写成 rm -rf "$dir/"，
+         * 保存就会报「rm target outside allowed area」。
+         * 这类失败只在特定拼路径方式下出现，排查成本极高，不如直接堵死。
+         */
+        val leaf = p.trimEnd('/').substringAfterLast('/')
+        if (leaf.startsWith(TMP_PREFIX)) return true
 
         if (p.startsWith("/storage/emulated/0/Android")) return false  // 系统受保护区
 
@@ -349,7 +357,8 @@ object PrivilegedExec {
             val bridge = BRIDGE_ROOT.trimEnd('/')
             val inBridge = p.startsWith("$bridge/") && p.trimEnd('/') != bridge
             //  ② 回收站 Trash 下的内容 —— 删除存档时 mv 之前要先清掉占位目录
-            val inTrash = p.contains("/Trash/") && p.substringAfterLast('/').isNotEmpty()
+            // 同样要 trimEnd('/')，理由见上面 TMP_PREFIX 那段
+            val inTrash = p.contains("/Trash/") && p.trimEnd('/').substringAfterLast('/').isNotEmpty()
             return inBridge || inTrash
         }
 
