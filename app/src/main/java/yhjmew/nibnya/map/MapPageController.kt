@@ -431,6 +431,9 @@ class MapPageController(
      */
     private var pendingPos: MapPlayerPos.Pos? = null
 
+    /** 未保存的重生点改动：(x, y, z)；null = 没改。 */
+    private var pendingSpawn: Triple<Int, Int, Int>? = null
+
     /**
      * 当前维度真实存在的区块（已排序）。
      *
@@ -508,20 +511,24 @@ class MapPageController(
 
     /** 显示 / 隐藏「保存」按钮与「待保存」行。 */
     private fun updateDirtyUi() {
-        val dirty = pendingPos != null
+        // 现在有两类改动：玩家位置、重生点
+        val count = (if (pendingPos != null) 1 else 0) +
+            (if (pendingSpawn != null) 1 else 0)
+        val dirty = count > 0
         btnSave?.visibility =
             if (dirty) android.view.View.VISIBLE else android.view.View.GONE
         rowPending?.visibility =
             if (dirty) android.view.View.VISIBLE else android.view.View.GONE
         if (dirty) {
-            tvPending?.text = activity.getString(R.string.map_pending_fmt, 1)
+            tvPending?.text = activity.getString(R.string.map_pending_fmt, count)
         }
     }
 
     /** 放弃未保存改动，回到存档里的位置。 */
     private fun clearPending() {
-        if (pendingPos == null) return
+        if (pendingPos == null && pendingSpawn == null) return
         pendingPos = null
+        pendingSpawn = null
         refreshAxisLabels()
         syncPlayerMarker()
         updateDirtyUi()
@@ -650,6 +657,16 @@ class MapPageController(
         )
     }
 
+    /** 长按地图 → 设为重生点。同样只记录，不写盘。 */
+    private fun setPendingSpawn(blockX: Int, blockZ: Int) {
+        val y = baseY()
+        pendingSpawn = Triple(blockX, y, blockZ)
+        updateDirtyUi()
+        setStatus(
+            activity.getString(R.string.map_spawn_set, blockX, y, blockZ)
+        )
+    }
+
     /**
      * 把攒下的改动写成一次写盘。
      *
@@ -657,31 +674,55 @@ class MapPageController(
      * 三条写回路径。备份没成功就中止，存档不会被改。
      */
     private fun savePending() {
-        val pos = pendingPos ?: return
         val s = session ?: return
-        val folder = s.worldFolder
-        val x = pos.x.toInt()
-        val y = pos.y.toInt()
-        val z = pos.z.toInt()
+        val spawn = pendingSpawn
+        val pos = pendingPos
+        if (spawn == null && pos == null) return
 
         btnSave?.isEnabled = false
         setStatus(activity.getString(R.string.map_save_running))
 
-        vm.teleportPlayer(
-            activity, folder, x, y, z,
-            sourceDbPath = s.workDir.absolutePath,
-        ) { ok ->
+        fun done(ok: Boolean) {
             btnSave?.isEnabled = true
             if (ok) {
-                // 写盘成功：会话里的位置跟上，改动清空
-                s.setPlayerPos(x.toDouble(), z.toDouble(), y.toDouble(), currentDim)
-                pendingPos = null
+                if (spawn != null) pendingSpawn = null
+                if (pos != null) {
+                    pendingPos = null
+                    s.setPlayerPos(pos.x, pos.z, pos.y, currentDim)
+                }
                 refreshAxisLabels()
                 syncPlayerMarker()
                 updateDirtyUi()
                 setStatus(activity.getString(R.string.map_save_done))
             } else {
                 setStatus(activity.getString(R.string.map_save_failed))
+            }
+        }
+
+        // 先把玩家位置写了，再写重生点 —— 两件事各自带备份，
+        // 任何一步失败都停在原地，已成功的部分保留
+        fun saveSpawnThenFinish() {
+            val sp = spawn ?: run { done(true); return }
+            val datPath = s.currentLevelDatPath()
+            if (datPath == null) {
+                done(false)
+                return
+            }
+            vm.writeSpawnPoint(
+                activity, s.worldFolder, java.io.File(datPath),
+                sp.first, sp.second, sp.third,
+            ) { done(it) }
+        }
+
+        val p = pos
+        if (p == null) {
+            saveSpawnThenFinish()
+        } else {
+            vm.teleportPlayer(
+                activity, s.worldFolder, p.x.toInt(), p.y.toInt(), p.z.toInt(),
+                sourceDbPath = s.workDir.absolutePath,
+            ) { ok ->
+                if (ok) saveSpawnThenFinish() else done(false)
             }
         }
     }
@@ -786,6 +827,7 @@ class MapPageController(
 
         val items = arrayOf(
             act.getString(R.string.map_menu_teleport_here),
+            act.getString(R.string.map_menu_set_spawn),
             act.getString(R.string.map_menu_copy_coords),
             act.getString(R.string.map_menu_tp_command),
         )
@@ -795,12 +837,13 @@ class MapPageController(
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> setPendingTarget(blockX, blockZ)
-                    1 -> {
+                    1 -> setPendingSpawn(blockX, blockZ)
+                    2 -> {
                         val text = "$blockX $blockZ"
                         copyText(text)
                         setStatus(act.getString(R.string.map_menu_coords_copied, text))
                     }
-                    2 -> {
+                    3 -> {
                         /*
                          * 直接给一条能粘进游戏聊天的指令。
                          *

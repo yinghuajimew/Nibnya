@@ -513,6 +513,32 @@ class MapSession private constructor(
         null
     }
 
+    /**
+     * level.dat 里的出生点（2026-12-09）。
+     *
+     * 读的是本会话准备的可读副本，不是游戏目录里那份 ——
+     * Android 11+ 下后者经常读不了。
+     *
+     * @return null = 读不到（老存档可能没有 SpawnX/SpawnZ）
+     */
+    fun spawnPoint(): Triple<Int, Int, Int>? = try {
+        val json = yhjmew.nibnya.nbt.BedrockParser.parse(levelDatFile.absolutePath)
+            ?: return null
+
+        fun intOf(key: String): Int? = json.get(key)
+            ?.takeIf { it.isJsonObject }
+            ?.asJsonObject?.get("v")
+            ?.takeIf { it.isJsonPrimitive }
+            ?.asInt
+
+        val x = intOf("SpawnX") ?: return null
+        val y = intOf("SpawnY") ?: 64
+        val z = intOf("SpawnZ") ?: return null
+        Triple(x, y, z)
+    } catch (_: Throwable) {
+        null
+    }
+
     /** 该维度有没有任何区块数据（用于「这个维度是空的」提示）。 */
     fun hasChunkData(dim: Int): Boolean {
         val dbRef = database().rawDb()

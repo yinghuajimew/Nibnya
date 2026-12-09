@@ -1267,4 +1267,9 @@ ID：%3$s
     <string name="map_undo">撤销</string>
     <string name="map_pending_fmt">待保存 %1$d 项</string>
     <string name="map_tp_target_set">已设为传送目标 (%1$d, %2$d, %3$d)</string>
+    <string name="audit_set_spawn">设置重生点</string>
+    <string name="map_menu_set_spawn">设为重生点</string>
+    <string name="map_spawn_set">重生点已设为 (%1$d, %2$d, %3$d)</string>
+    <string name="map_spawn_read_failed">读不到 level.dat</string>
+    <string name="map_save_backup_failed">备份失败，已中止：%1$s</string>
 </resources>

@@ -1663,6 +1663,122 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         AppLogger.info("Teleport", "Shizuku 原子替换成功：$mcDbPath")
     }
 
+    /**
+     * 写重生点（U5-3，2026-12-09）。
+     *
+     * ## 为什么不复用 saveAndPushBack
+     * 那条链路读 `currentWorkingDbPath` / `evm.isEditingPlayer`，
+     * 而地图页两者都没有 —— 和传送踩过的是同一个坑（见 teleportPlayer）。
+     *
+     * ## 流程
+     *   读会话里的 level.dat 副本 → 改三个字段 → 写临时文件
+     *   → 备份原文件 → 直写 / SAF / Shizuku 覆盖回存档
+     *
+     * 备份失败就中止：用户接受的是「会自动备份的修改」。
+     *
+     * @param sourceLevelDat 本会话准备的可读副本（不是游戏目录那份）
+     */
+    fun writeSpawnPoint(
+        context: Context,
+        folder: String,
+        sourceLevelDat: File,
+        x: Int,
+        y: Int,
+        z: Int,
+        onDone: ((Boolean) -> Unit)? = null,
+    ) {
+        AuditLog.record(
+            context,
+            getString(R.string.audit_set_spawn),
+            folder,
+            "($x, $y, $z)",
+        )
+
+        viewModelScope.launch(Dispatchers.IO) {
+            _isLoading.value = true
+            _loadingMessage.value = getString(R.string.map_save_running)
+
+            var ok = false
+            try {
+                val json = BedrockParser.parse(sourceLevelDat.absolutePath)
+                    ?: throw Exception(getString(R.string.map_spawn_read_failed))
+
+                /*
+                 * 三个字段都是 TAG_Int（t=3）。
+                 * 必须整个替换成 {t:3, v:...}，不能只塞一个数字 ——
+                 * 解析器认的是带类型的包装。
+                 */
+                fun putInt(key: String, value: Int) {
+                    json.add(key, com.google.gson.JsonObject().apply {
+                        addProperty("t", 3)
+                        addProperty("v", value)
+                    })
+                }
+                putInt("SpawnX", x)
+                putInt("SpawnY", y)
+                putInt("SpawnZ", z)
+
+                val uniqueId = System.currentTimeMillis().toString()
+                val work = File(worksDir(context), "level_save_$uniqueId.dat")
+                BedrockParser.write(json, work.absolutePath)
+
+                // 先进备份：没备份成就不动存档
+                try {
+                    val root = File(backupsDir(context), folder)
+                    if (!root.exists()) root.mkdirs()
+                    val backup = File(root, "level_${BackupSettings.newTimestamp()}.dat")
+                    if (!copyFileNative(sourceLevelDat, backup)) {
+                        throw Exception("copy failed")
+                    }
+                } catch (e: Throwable) {
+                    throw Exception(getString(R.string.map_save_backup_failed, e.message ?: ""))
+                }
+
+                verifyTargetBelongsToWorld(folder)?.let { throw Exception(it) }
+                val targetPath = "${resolveWorldPath(folder)}level.dat"
+                val targetFile = File(targetPath)
+
+                var success = copyFileNative(work, targetFile)
+
+                if (!success && isSafMode()) {
+                    val worldDoc = SafIo.worldDirOf(context, safTreeUri!!, folder)
+                        ?: throw Exception(getString(R.string.msg_write_denied, targetPath))
+                    val (safOk, safErr) = SafIo.replaceFileInSaf(
+                        context, worldDoc, MainActivity.LEVEL_DAT_NAME, work
+                    )
+                    if (!safOk) {
+                        throw Exception(safErr ?: getString(R.string.msg_write_denied, targetPath))
+                    }
+                    success = true
+                }
+
+                if (!success && checkShizukuAvailable()) {
+                    val bridgeFile = MainActivity.BRIDGE_ROOT + "level.dat"
+                    File(MainActivity.BRIDGE_ROOT).mkdirs()
+                    copyFile(work, File(bridgeFile))
+                    val cp = runShizukuCmd(
+                        arrayOf("sh", "-c", "cp \"$bridgeFile\" \"$targetPath\"")
+                    )
+                    if (cp.waitFor() == 0) success = true
+                }
+
+                if (!success) throw Exception(getString(R.string.msg_write_denied, targetPath))
+
+                work.delete()
+                ok = true
+                AppLogger.info("Spawn", "重生点已写入：($x, $y, $z)")
+            } catch (e: Throwable) {
+                AppLogger.warn("Spawn", "写重生点失败：${e.message}")
+            } finally {
+                _isLoading.value = false
+            }
+
+            withContext(Dispatchers.Main) {
+                onDone?.invoke(ok)
+            }
+        }
+    }
+
     fun openPlayerData(context: Context, folder: String, onSuccess: Runnable? = null) {
         AuditLog.record(context, getString(R.string.audit_open_player), folder)
         when {

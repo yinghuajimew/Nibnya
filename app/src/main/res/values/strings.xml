@@ -1273,4 +1273,9 @@ The file will be removed permanently.</string>
     <string name="map_undo">Undo</string>
     <string name="map_pending_fmt">%1$d unsaved change</string>
     <string name="map_tp_target_set">Teleport target set to (%1$d, %2$d, %3$d)</string>
+    <string name="audit_set_spawn">Set spawn point</string>
+    <string name="map_menu_set_spawn">Set as spawn point</string>
+    <string name="map_spawn_set">Spawn point set to (%1$d, %2$d, %3$d)</string>
+    <string name="map_spawn_read_failed">Cannot read level.dat</string>
+    <string name="map_save_backup_failed">Backup failed, aborted: %1$s</string>
 </resources>
