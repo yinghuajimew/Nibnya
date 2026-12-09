@@ -1201,10 +1201,17 @@ class MapView @JvmOverloads constructor(
         var drawn = 0
 
         /*
-         * 去重格：比图标本身略大一点，避免两个头像叠在一起看起来像抖动。
-         * 放大时格子很小（几乎不去重），缩小时格子个数远小于实体数。
+         * 去重格必须按**世界坐标**分，不能按屏幕坐标（2026-12-09 修）。
+         *
+         * 之前用 sx / cell：地图一平移，格子边界跟着屏幕动，
+         * 同一个实体上一帧落在 A 格、下一帧落到 B 格，一旦和别的实体
+         * 撞格就被跳过 —— 表现就是「一滑动，羊驼一会儿没了一会儿又回来」。
+         *
+         * 改成用实体自身的世界坐标除格宽：平移时分组完全不变，
+         * 只有真正进出视野才会变。格宽按「屏幕上大约一个图标」换算，
+         * 所以放大时几乎不去重，缩小时才合并。
          */
-        val cell = size * 1.15f
+        val cellBlocks = (size * bpp).coerceAtLeast(0.0001f)
         val occupied = HashSet<Long>(512)
 
         for (e in entities) {
@@ -1213,8 +1220,8 @@ class MapView @JvmOverloads constructor(
             val sy = py + ((e.z - centerZ) / bpp).toFloat()
             if (sx < -half || sx > width + half || sy < -half || sy > height + half) continue
 
-            val gx = kotlin.math.floor(sx / cell).toInt()
-            val gy = kotlin.math.floor(sy / cell).toInt()
+            val gx = kotlin.math.floor(e.x / cellBlocks).toInt()
+            val gy = kotlin.math.floor(e.z / cellBlocks).toInt()
             val key = (gx.toLong() shl 32) or (gy.toLong() and 0xFFFFFFFFL)
             if (!occupied.add(key)) continue
 
