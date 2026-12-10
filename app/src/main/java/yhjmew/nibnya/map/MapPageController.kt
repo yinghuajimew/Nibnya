@@ -254,6 +254,8 @@ class MapPageController(
          * 但下次打开应用不显示，得重新点一下」。
          */
         mapView?.let { mv ->
+            // 群系源可能因为「首帧早于 openWorld 的挂载」而缺席，这里补一次
+            session?.let { s -> mv.setBiomeSource(s.biomeSource(currentDim)) }
             mv.showEntities = entitiesOn
             mv.showBiomes = biomesOn
             mv.showSlime = slimeOn && currentDim == 0

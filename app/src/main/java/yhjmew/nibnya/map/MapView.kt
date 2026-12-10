@@ -162,8 +162,8 @@ class MapView @JvmOverloads constructor(
     private var wantedSigBase = ""
     private var wantedSigBiome = ""
 
-    /** 只打一次：确认群系绘制入口真的被走到。 */
-    private var loggedBiomeDraw = false
+    /** 上一次打日志时的 source，用来只在变化时输出。 */
+    private var lastLoggedBiomeSource: TileSource? = null
 
     /** 没画出来的瓦片数，>0 时显示加载提示。 */
     private var missingTiles = 0
@@ -290,6 +290,7 @@ class MapView @JvmOverloads constructor(
     private val slimeCache = HashMap<Long, Boolean>()
 
     fun setBiomeSource(src: TileSource?) {
+        yhjmew.nibnya.util.AppLogger.info("Biome", "setBiomeSource: ${src != null}")
         /*
          * ⚠️ 必须像 setTileSource 一样挂 invalidation（2026-12-10 修）。
          *
@@ -817,10 +818,15 @@ class MapView @JvmOverloads constructor(
         drawLayer(canvas, px, py, src, activeScale, slot = 0)
         if (showBiomes) {
             val bm = biomeSource
-            if (!loggedBiomeDraw) {
-                loggedBiomeDraw = true
+            /*
+             * 只在 source 变化时打 —— 之前是一次性标志，结果首帧
+             * （还没挂载）的状态被永久定格，日志显示 source=false
+             * 却被后续的正常绘制覆盖，反而误导排查（2026-12-10）。
+             */
+            if (bm !== lastLoggedBiomeSource) {
+                lastLoggedBiomeSource = bm
                 yhjmew.nibnya.util.AppLogger.info(
-                    "Biome", "绘制入口: source=${bm != null} ready=${bm?.isReady()} scale=$activeScale"
+                    "Biome", "绘制: source=${bm != null} ready=${bm?.isReady()} scale=$activeScale"
                 )
             }
             bm?.let { if (it.isReady()) drawLayer(canvas, px, py, it, activeScale, slot = 2) }
