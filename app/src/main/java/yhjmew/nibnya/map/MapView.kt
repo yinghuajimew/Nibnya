@@ -160,6 +160,7 @@ class MapView @JvmOverloads constructor(
     /** 上一次请求的瓦片签名，避免每帧都重建 wanted 集合。 */
     private var wantedSigSource = ""
     private var wantedSigBase = ""
+    private var wantedSigBiome = ""
 
     /** 没画出来的瓦片数，>0 时显示加载提示。 */
     private var missingTiles = 0
@@ -263,6 +264,37 @@ class MapView @JvmOverloads constructor(
             field = value
             invalidate()
         }
+
+    /** 群系图层（2026-12-10）。数据按存档里的 biome id 上色。 */
+    private var biomeSource: TileSource? = null
+
+    var showBiomes: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    /** 史莱姆区块（2026-12-10）。纯坐标计算，与种子无关。 */
+    var showSlime: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    /** 史莱姆判定结果缓存：区块坐标 → 是否史莱姆。 */
+    private val slimeCache = HashMap<Long, Boolean>()
+
+    fun setBiomeSource(src: TileSource?) {
+        biomeSource = src
+        invalidate()
+    }
+
+    fun clearSlimeCache() {
+        synchronized(slimeCache) { slimeCache.clear() }
+        invalidate()
+    }
 
     private var entities: List<MapEntity> = emptyList()
     private val entityIcons = HashMap<String, android.graphics.Bitmap?>()
@@ -494,6 +526,13 @@ class MapView @JvmOverloads constructor(
 
     /** 玩家头像。null 时用内置的简易头像。 */
     private var playerAvatar: android.graphics.Bitmap? = null
+
+    /** 史莱姆区块：半透明绿，能看清底下的地形。 */
+    private val slimePaint = Paint().apply {
+        color = 0x4000FF00
+        style = Paint.Style.FILL
+        isAntiAlias = false
+    }
 
     /** 实体图标画笔：16×16 放大，关插值保持像素感。 */
     private val entityPaint = Paint().apply {
@@ -762,8 +801,12 @@ class MapView @JvmOverloads constructor(
         activeScale = scaleFor(bpp)
 
         // 底图层先画，主图层盖上去
-        baseSource?.let { if (it.isReady()) drawLayer(canvas, px, py, it, activeScale, isBase = true) }
-        drawLayer(canvas, px, py, src, activeScale, isBase = false)
+        baseSource?.let { if (it.isReady()) drawLayer(canvas, px, py, it, activeScale, slot = 1) }
+        drawLayer(canvas, px, py, src, activeScale, slot = 0)
+        if (showBiomes) {
+            biomeSource?.let { if (it.isReady()) drawLayer(canvas, px, py, it, activeScale, slot = 2) }
+        }
+        if (showSlime) drawSlimeChunks(canvas, px, py)
 
         if (showChunkGrid) drawChunkGrid(canvas, px, py)
         // 边界描边独立于网格开关：网格关掉时更需要它来分辨「探索到哪」
@@ -792,8 +835,9 @@ class MapView @JvmOverloads constructor(
         py: Float,
         layer: TileSource,
         scale: Int,
-        isBase: Boolean,
+        slot: Int,          // 0 = 主层，1 = 种子底图，2 = 群系
     ) {
+        val isBase = slot != 0
         val cells = layer.tileCells()
         val cellScale = max(1, layer.blocksPerCell(scale))
         val tileBlocks = cells.toDouble() * cellScale
@@ -827,22 +871,24 @@ class MapView @JvmOverloads constructor(
 
         // 更新 wanted（签名没变就不动，避免每帧分配）
         val sig = "${layer.generationId()}:$scale:$cellScale:$tx0:$tx1:$tz0:$tz1"
-        if (isBase) {
-            if (sig != wantedSigBase) {
-                wantedSigBase = sig
-                layer.setWanted(buildKeys(layer, scale, tx0, tx1, tz0, tz1))
+        val lastSig = when (slot) {
+            1 -> wantedSigBase
+            2 -> wantedSigBiome
+            else -> wantedSigSource
+        }
+        if (sig != lastSig) {
+            when (slot) {
+                1 -> wantedSigBase = sig
+                2 -> wantedSigBiome = sig
+                else -> wantedSigSource = sig
             }
-        } else {
-            if (sig != wantedSigSource) {
-                wantedSigSource = sig
-                layer.setWanted(buildKeys(layer, scale, tx0, tx1, tz0, tz1))
-            }
+            layer.setWanted(buildKeys(layer, scale, tx0, tx1, tz0, tz1))
         }
 
         var missing = 0
         var total = 0
         val oldAlpha = mapPaint.alpha
-        if (isBase) mapPaint.alpha = 204   // 推演地形当背景，略透明
+        if (slot == 1) mapPaint.alpha = 204   // 推演地形当背景，略透明
 
         for (tz in tz0..tz1) {
             for (tx in tx0..tx1) {
@@ -867,13 +913,13 @@ class MapView @JvmOverloads constructor(
                 val bmp = layer.get(scale, tx, tz)
                 if (bmp != null) {
                     if (onScreen) canvas.drawBitmap(bmp, null, dst, mapPaint)
-                    if (onScreen && !isBase) total++
+                    if (onScreen && slot == 0) total++
                     continue
                 }
 
                 // 没缓存 → 投递。屏内屏外都要投，屏外那群正是预取
                 layer.request(scale, tx, tz)
-                if (isBase || !onScreen) continue
+                if (slot != 0 || !onScreen) continue
 
                 total++
                 // 没画出来：统一刷成未探索色，避免闪烁的空白
@@ -882,8 +928,8 @@ class MapView @JvmOverloads constructor(
             }
         }
 
-        if (isBase) mapPaint.alpha = oldAlpha
-        if (!isBase) {
+        if (slot == 1) mapPaint.alpha = oldAlpha
+        if (slot == 0) {
             missingTiles = missing
             loadTotal = total
             loadDone = total - missing
@@ -1181,6 +1227,40 @@ class MapView @JvmOverloads constructor(
      *
      * 这也是 btr 的做法：它用的是地图标记图钉，我们用头像更直观。
      */
+    /**
+     * 画史莱姆区块（2026-12-10）。
+     *
+     * 绿色半透明方块叠在地形上。判定结果按区块缓存 ——
+     * MT19937 每个区块要初始化 624 个状态，每帧重算会明显掉帧。
+     */
+    private fun drawSlimeChunks(canvas: Canvas, px: Float, py: Float) {
+        val chunkPx = 16f / bpp
+        if (chunkPx < MIN_BOUNDARY_CHUNK_PX) return
+
+        val halfW = width / 2f * bpp
+        val halfH = height / 2f * bpp
+        val cx0 = floor((centerX - halfW) / 16.0).toInt() - 1
+        val cx1 = floor((centerX + halfW) / 16.0).toInt() + 1
+        val cz0 = floor((centerZ - halfH) / 16.0).toInt() - 1
+        val cz1 = floor((centerZ + halfH) / 16.0).toInt() + 1
+
+        if ((cx1 - cx0 + 1).toLong() * (cz1 - cz0 + 1) > 60_000L) return
+
+        for (cz in cz0..cz1) {
+            for (cx in cx0..cx1) {
+                val key = (cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)
+                val slime = synchronized(slimeCache) {
+                    slimeCache.getOrPut(key) { SlimeChunks.isSlime(cx, cz) }
+                }
+                if (!slime) continue
+
+                val l = px + ((cx * 16.0 - centerX) / bpp).toFloat()
+                val t = py + ((cz * 16.0 - centerZ) / bpp).toFloat()
+                canvas.drawRect(l, t, l + chunkPx, t + chunkPx, slimePaint)
+            }
+        }
+    }
+
     /**
      * 画实体图标（2026-12-09）。
      *

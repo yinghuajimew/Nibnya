@@ -516,6 +516,16 @@ class MapSession private constructor(
     /** 列探测按需创建 —— 只有传送时才用得上。 */
     private val columnProbe: ColumnProbe by lazy { ColumnProbe(database().rawDb()) }
 
+    /** 每个维度一套群系瓦片源。 */
+    private val biomeSources = HashMap<Int, BiomeTileSource>()
+
+    /** 取（或创建）该维度的群系图层数据源。 */
+    @Synchronized
+    fun biomeSource(dim: Int): BiomeTileSource =
+        biomeSources.getOrPut(dim) {
+            BiomeTileSource(database().rawDb()).also { it.setDimension(dim) }
+        }
+
     /** 每个维度扫一次实体就够。 */
     private val entitiesByDim = HashMap<Int, List<MapEntity>>()
 

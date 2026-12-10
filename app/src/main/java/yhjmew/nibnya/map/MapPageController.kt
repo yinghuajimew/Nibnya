@@ -66,6 +66,8 @@ class MapPageController(
     private val chipLabels: TextView? = activity.findViewById(R.id.chip_drawer_labels)
     private val chipPlayer: TextView? = activity.findViewById(R.id.chip_drawer_player)
     private val chipEntities: TextView? = activity.findViewById(R.id.chip_drawer_entities)
+    private val chipBiomes: TextView? = activity.findViewById(R.id.chip_drawer_biomes)
+    private val chipSlime: TextView? = activity.findViewById(R.id.chip_drawer_slime)
     private val chipBoundary: TextView? = activity.findViewById(R.id.chip_drawer_boundary)
 
     private val btnLocate: TextView? = activity.findViewById(R.id.btn_map_locate)
@@ -79,6 +81,8 @@ class MapPageController(
     private var labelsOn = true
     private var playerOn = true
     private var entitiesOn = true
+    private var biomesOn = false
+    private var slimeOn = false
     private var drawerExpanded = false
 
     /** 视图 Y。现在只用于显示和输入；将来「按层查看」才会真正消费它。 */
@@ -156,11 +160,15 @@ class MapPageController(
         labelsOn = activity.prefs?.getBoolean("map_show_labels", true) ?: true
         playerOn = activity.prefs?.getBoolean("map_show_player", true) ?: true
         entitiesOn = activity.prefs?.getBoolean("map_show_entities", true) ?: true
+        biomesOn = activity.prefs?.getBoolean("map_show_biomes", false) ?: false
+        slimeOn = activity.prefs?.getBoolean("map_show_slime", false) ?: false
         currentY = activity.prefs?.getInt("map_view_y", 64) ?: 64
 
         mapView?.showGridLabels = labelsOn
         mapView?.showPlayerMarker = playerOn
         mapView?.showEntities = entitiesOn
+        mapView?.showBiomes = biomesOn
+        mapView?.showSlime = slimeOn && currentDim == 0
 
         applyGrid()
         applyChips()
@@ -325,6 +333,8 @@ class MapPageController(
         applyChip(chipLabels, labelsOn)
         applyChip(chipPlayer, playerOn)
         applyChip(chipEntities, entitiesOn)
+        applyChip(chipBiomes, biomesOn)
+        applyChip(chipSlime, slimeOn)
         applyChip(
             chipBoundary,
             MapSettings.loadedBoundaryEnabled(activity) ||
@@ -371,6 +381,18 @@ class MapPageController(
             labelsOn = !labelsOn
             activity.prefs?.edit()?.putBoolean("map_show_labels", labelsOn)?.apply()
             mapView?.showGridLabels = labelsOn
+            applyChips()
+        }
+        chipBiomes?.setOnClickListener {
+            biomesOn = !biomesOn
+            activity.prefs?.edit()?.putBoolean("map_show_biomes", biomesOn)?.apply()
+            mapView?.showBiomes = biomesOn
+            applyChips()
+        }
+        chipSlime?.setOnClickListener {
+            slimeOn = !slimeOn
+            activity.prefs?.edit()?.putBoolean("map_show_slime", slimeOn)?.apply()
+            mapView?.showSlime = slimeOn && currentDim == 0
             applyChips()
         }
         chipEntities?.setOnClickListener {
@@ -608,6 +630,7 @@ class MapPageController(
      */
     private fun loadEntities(s: MapSession, dim: Int) {
         mapView?.setEntities(emptyList())
+        mapView?.setBiomeSource(null)
         activity.lifecycleScope.launch {
             val list = withContext(Dispatchers.IO) {
                 try {
@@ -997,6 +1020,10 @@ class MapPageController(
                     mapView?.centerOn(anchor.first * 16 + 8, anchor.second * 16 + 8)
                     mapView?.setGesturesEnabled(true)
                     setReadoutVisible(true)
+                    mapView?.setBiomeSource(s.biomeSource(currentDim))
+                    mapView?.clearVisited()
+                    mapView?.clearSlimeCache()
+                    mapView?.showSlime = slimeOn && currentDim == 0
                     syncPlayerMarker()
                     loadChunkKeys(s, currentDim)
                     loadEntities(s, currentDim)
@@ -1271,6 +1298,10 @@ class MapPageController(
                      * 必须先切回主页再切回来才恢复（用户 2026-11-28 反馈）。
                      */
                     mapView?.setGesturesEnabled(true)
+                    mapView?.setBiomeSource(s.biomeSource(currentDim))
+                    mapView?.clearVisited()
+                    mapView?.clearSlimeCache()
+                    mapView?.showSlime = slimeOn && currentDim == 0
                     syncPlayerMarker()
                     loadChunkKeys(s, currentDim)
                     loadEntities(s, currentDim)

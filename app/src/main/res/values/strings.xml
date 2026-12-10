@@ -1279,4 +1279,6 @@ The file will be removed permanently.</string>
     <string name="map_spawn_read_failed">Cannot read level.dat</string>
     <string name="map_save_backup_failed">Backup failed, aborted: %1$s</string>
     <string name="map_drawer_chip_entities">Mobs</string>
+    <string name="map_drawer_chip_biomes">Biomes</string>
+    <string name="map_drawer_chip_slime">Slime</string>
 </resources>
