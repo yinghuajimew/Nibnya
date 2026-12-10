@@ -246,6 +246,21 @@ class MapPageController(
         syncBoundaryFromSettings()
 
         /*
+         * 把持久化的图层开关重新灌一遍并强制重绘（2026-12-10）。
+         *
+         * setter 在值没变时会提前 return、不触发 invalidate ——
+         * 从设置页/主页切回来时，如果期间没有任何状态变化，
+         * 画面就停在旧的一帧。用户看到的就是「开关是开着的，
+         * 但下次打开应用不显示，得重新点一下」。
+         */
+        mapView?.let { mv ->
+            mv.showEntities = entitiesOn
+            mv.showBiomes = biomesOn
+            mv.showSlime = slimeOn && currentDim == 0
+            mv.invalidate()
+        }
+
+        /*
          * 长按地图 → 信息 + 操作（U5-1，2026-12-08）。
          *
          * 挂在 onShown 而不是 init：MapView 在 onHidden 之后仍然存在，

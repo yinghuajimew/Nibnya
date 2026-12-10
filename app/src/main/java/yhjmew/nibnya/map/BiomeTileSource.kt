@@ -63,6 +63,10 @@ class BiomeTileSource(db: LevelDb) : TileSource {
 
     private val pool = Executors.newFixedThreadPool(2)
 
+    /** 只打一次诊断：第一块瓦片到底读没读到群系。 */
+    @Volatile
+    private var probed = false
+
     /** 切维度：旧瓦片和群系缓存全部作废。 */
     @Synchronized
     fun setDimension(d: Int) {
@@ -137,17 +141,28 @@ class BiomeTileSource(db: LevelDb) : TileSource {
         val baseZ = tileZ.toLong() * CELLS * step
         val pixels = IntArray(CELLS * CELLS)
         var any = false
+        var sampleId = -999
 
         for (j in 0 until CELLS) {
             val bz = (baseZ + j * step + step / 2).toInt()
             for (i in 0 until CELLS) {
                 val bx = (baseX + i * step + step / 2).toInt()
-                val argb = BiomeColors.argb(biomeAt(bx, bz))
+                val id = biomeAt(bx, bz)
+                if (sampleId == -999) sampleId = id
+                val argb = BiomeColors.argb(id)
                 if (argb != 0) {
                     pixels[j * CELLS + i] = argb
                     any = true
                 }
             }
+        }
+
+        if (!probed) {
+            probed = true
+            yhjmew.nibnya.util.AppLogger.info(
+                "Biome",
+                "首块瓦片 scale=$scale 有数据=$any 样本群系id=$sampleId",
+            )
         }
 
         // 整块都没有群系数据：不缓存也不画，省一次位图分配

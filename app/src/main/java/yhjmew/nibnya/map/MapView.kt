@@ -287,7 +287,16 @@ class MapView @JvmOverloads constructor(
     private val slimeCache = HashMap<Long, Boolean>()
 
     fun setBiomeSource(src: TileSource?) {
+        /*
+         * ⚠️ 必须像 setTileSource 一样挂 invalidation（2026-12-10 修）。
+         *
+         * 少了这一行，瓦片在后台画好之后**没人通知视图重绘** ——
+         * 表现就是「打开群系什么都没发生，直到下次拖动/重新点开关」。
+         */
+        biomeSource?.setInvalidation(null)
         biomeSource = src
+        src?.setInvalidation { post { invalidate() } }
+        wantedSigBiome = ""
         invalidate()
     }
 

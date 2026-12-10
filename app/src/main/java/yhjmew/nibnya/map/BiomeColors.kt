@@ -9,14 +9,14 @@ package yhjmew.nibnya.map
  *
  * ## 为什么带 alpha
  * 群系层是**叠加**在地形上的：完全不透明会盖掉高度明暗，
- * 全透明又看不出边界。0x88（约 53%）刚好能同时看清两者。
+ * 全透明又看不出边界。0xAA（约 67%）刚好能同时看清两者。
  *
  * 未知 id（新版本新增的群系）返回 0，调用方按透明处理。
  */
 object BiomeColors {
 
     /** 叠加透明度。 */
-    const val ALPHA = 0x88
+    const val ALPHA = 0xAA
 
     /** 群系 id → 0xRRGGBB。 */
     private val RGB: Map<Int, Int> = mapOf(
