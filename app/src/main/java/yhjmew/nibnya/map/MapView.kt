@@ -162,6 +162,9 @@ class MapView @JvmOverloads constructor(
     private var wantedSigBase = ""
     private var wantedSigBiome = ""
 
+    /** 只打一次：确认群系绘制入口真的被走到。 */
+    private var loggedBiomeDraw = false
+
     /** 没画出来的瓦片数，>0 时显示加载提示。 */
     private var missingTiles = 0
     private var loadTotal = 0
@@ -813,7 +816,14 @@ class MapView @JvmOverloads constructor(
         baseSource?.let { if (it.isReady()) drawLayer(canvas, px, py, it, activeScale, slot = 1) }
         drawLayer(canvas, px, py, src, activeScale, slot = 0)
         if (showBiomes) {
-            biomeSource?.let { if (it.isReady()) drawLayer(canvas, px, py, it, activeScale, slot = 2) }
+            val bm = biomeSource
+            if (!loggedBiomeDraw) {
+                loggedBiomeDraw = true
+                yhjmew.nibnya.util.AppLogger.info(
+                    "Biome", "绘制入口: source=${bm != null} ready=${bm?.isReady()} scale=$activeScale"
+                )
+            }
+            bm?.let { if (it.isReady()) drawLayer(canvas, px, py, it, activeScale, slot = 2) }
         }
         if (showSlime) drawSlimeChunks(canvas, px, py)
 

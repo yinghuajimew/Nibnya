@@ -67,6 +67,12 @@ class BiomeTileSource(db: LevelDb) : TileSource {
     @Volatile
     private var probed = false
 
+    @Volatile
+    private var loggedSkip = false
+
+    @Volatile
+    private var renderCount = 0
+
     /** 切维度：旧瓦片和群系缓存全部作废。 */
     @Synchronized
     fun setDimension(d: Int) {
@@ -92,7 +98,15 @@ class BiomeTileSource(db: LevelDb) : TileSource {
          * 否则每次 onDraw 都会投递、render 返回 null、又不进缓存 ——
          * 同一块瓦片每帧重算一次，两个后台线程会被这个空转吃满。
          */
-        if (blocksPerCell(scale) > MAX_STEP) return
+        if (blocksPerCell(scale) > MAX_STEP) {
+            if (!loggedSkip) {
+                loggedSkip = true
+                yhjmew.nibnya.util.AppLogger.info(
+                    "Biome", "跳过: scale=$scale 每格=${blocksPerCell(scale)} 上限=$MAX_STEP"
+                )
+            }
+            return
+        }
 
         val k = key(scale, tileX, tileZ)
         synchronized(pending) {
@@ -134,6 +148,12 @@ class BiomeTileSource(db: LevelDb) : TileSource {
     }
 
     private fun render(scale: Int, tileX: Int, tileZ: Int): Bitmap? {
+        renderCount++
+        if (renderCount == 1) {
+            yhjmew.nibnya.util.AppLogger.info(
+                "Biome", "render 首次进入 scale=$scale tile=$tileX,$tileZ"
+            )
+        }
         val step = blocksPerCell(scale)
         if (step > MAX_STEP) return null
 
