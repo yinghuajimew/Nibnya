@@ -35,6 +35,9 @@ class BiomeTileSource(db: LevelDb) : TileSource {
 
         /** 超过这个跨度就不再生成（见类注释）。 */
         private const val MAX_STEP = 8
+
+        /** 边界线能接受的最高精度损失（方块/格）。 */
+        private const val MAX_EDGE_STEP = 4
     }
 
     private val reader = ChunkReader(db)
@@ -69,9 +72,6 @@ class BiomeTileSource(db: LevelDb) : TileSource {
 
     @Volatile
     private var loggedSkip = false
-
-    @Volatile
-    private var renderCount = 0
 
     /** 切维度：旧瓦片和群系缓存全部作废。 */
     @Synchronized
@@ -148,32 +148,32 @@ class BiomeTileSource(db: LevelDb) : TileSource {
     }
 
     private fun render(scale: Int, tileX: Int, tileZ: Int): Bitmap? {
-        renderCount++
-        if (renderCount == 1) {
-            yhjmew.nibnya.util.AppLogger.info(
-                "Biome", "render 首次进入 scale=$scale tile=$tileX,$tileZ"
-            )
-        }
         val step = blocksPerCell(scale)
         if (step > MAX_STEP) return null
 
         val baseX = tileX.toLong() * CELLS * step
         val baseZ = tileZ.toLong() * CELLS * step
-        val pixels = IntArray(CELLS * CELLS)
-        var any = false
-        var sampleId = -999
 
+        /*
+         * 只画**边界**，不整片填色（2026-12-10 改）。
+         *
+         * 原因：底图本身已经有高度明暗和植被纹理，再叠一层 67% 的
+         * 半透明色块，两者互相打架 —— 不同群系的色差被地形的
+         * 明暗差淹没，看起来「没什么区别」。
+         *
+         * 改成只在群系交界处落线，和粉色描边是同一个视觉语言：
+         * 边界清楚，地形不被糊掉。颜色仍取自具体群系，所以能顺便
+         * 看出「界线那边是哪种群系」。
+         */
+        val ids = IntArray(CELLS * CELLS)
+        var hasData = false
         for (j in 0 until CELLS) {
             val bz = (baseZ + j * step + step / 2).toInt()
             for (i in 0 until CELLS) {
                 val bx = (baseX + i * step + step / 2).toInt()
                 val id = biomeAt(bx, bz)
-                if (sampleId == -999) sampleId = id
-                val argb = BiomeColors.argb(id)
-                if (argb != 0) {
-                    pixels[j * CELLS + i] = argb
-                    any = true
-                }
+                ids[j * CELLS + i] = id
+                if (id >= 0) hasData = true
             }
         }
 
@@ -181,17 +181,59 @@ class BiomeTileSource(db: LevelDb) : TileSource {
             probed = true
             yhjmew.nibnya.util.AppLogger.info(
                 "Biome",
-                "首块瓦片 scale=$scale 有数据=$any 样本群系id=$sampleId",
+                "首块瓦片 scale=$scale 有数据=$hasData 样本群系id=${ids[0]}",
             )
         }
+        if (!hasData) return null
 
-        // 整块都没有群系数据：不缓存也不画，省一次位图分配
-        if (!any) return null
+        val pixels = IntArray(CELLS * CELLS)
+        var anyEdge = false
+
+        for (j in 0 until CELLS) {
+            for (i in 0 until CELLS) {
+                val p = j * CELLS + i
+                val id = ids[p]
+                if (id < 0) continue
+
+                /*
+                 * 判断「自己这一侧是不是边界」：
+                 * 只要有一侧邻居的群系不同（或缺数据），就在这一格里落线。
+                 *
+                 * 用 4 邻域而不是 8 邻域：8 邻域会让斜向交界变粗，
+                 * 缩小时糊成一团。
+                 */
+                val left = if (i > 0) ids[p - 1] else OTHER
+                val right = if (i < CELLS - 1) ids[p + 1] else OTHER
+                val up = if (j > 0) ids[p - CELLS] else OTHER
+                val down = if (j < CELLS - 1) ids[p + CELLS] else OTHER
+
+                if (id != left || id != right || id != up || id != down) {
+                    val c = BiomeColors.edgeArgb(id)
+                    if (c != 0) {
+                        pixels[p] = c
+                        anyEdge = true
+                    }
+                }
+            }
+        }
+
+        if (!anyEdge) return null
+
+        /*
+         * 每格覆盖的方块太多时，一条「界线」会变成两三个区块宽的粗带
+         * （一格 = step 个方块，画出来就有 step×bpp 像素厚）。
+         * 超过 4 方块/格就认为精度不够，整层透明 —— 与其画一条误导性的
+         * 粗带，不如不画。
+         */
+        if (step > MAX_EDGE_STEP) return null
 
         val bmp = Bitmap.createBitmap(CELLS, CELLS, Bitmap.Config.ARGB_8888)
         bmp.setPixels(pixels, 0, CELLS, 0, 0, CELLS, CELLS)
         return bmp
     }
+
+    /** 邻居缺失时的占位值，保证「瓦片边缘也算边界」。 */
+    private val OTHER = -1000
 
     /** 取某坐标的群系 id；区块缓存避免同一块反复读库。 */
     private fun biomeAt(bx: Int, bz: Int): Int {

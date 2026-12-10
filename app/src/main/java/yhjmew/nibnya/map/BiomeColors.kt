@@ -131,9 +131,26 @@ object BiomeColors {
         255 to 0x010101,
     )
 
-    /** 返回带 alpha 的 ARGB；未知群系返回 0（不画）。 */
+    /** 填充用的半透明 ARGB；未知群系返回 0（不画）。 */
     fun argb(id: Int): Int {
         val rgb = RGB[id] ?: return 0
         return (ALPHA shl 24) or rgb
+    }
+
+    /**
+     * 边界线用的 ARGB（2026-12-10）。
+     *
+     * 比填充色更亮、更不透明：线只有一像素宽，太淡就完全看不见。
+     * 向白色方向提亮 45%，让线在深色和浅色地形上都能读出来。
+     */
+    fun edgeArgb(id: Int): Int {
+        val rgb = RGB[id] ?: return 0
+        val r = (rgb shr 16) and 0xFF
+        val g = (rgb shr 8) and 0xFF
+        val b = rgb and 0xFF
+        val nr = r + (255 - r) * 45 / 100
+        val ng = g + (255 - g) * 45 / 100
+        val nb = b + (255 - b) * 45 / 100
+        return (0xE6 shl 24) or (nr shl 16) or (ng shl 8) or nb
     }
 }
