@@ -79,6 +79,15 @@ object BiomePickerDialog {
         var rowViews = ArrayList<View>()
 
         fun rebuild(filter: String) {
+            /*
+             * 记住滚动位置再重建（2026-12-12）。
+             *
+             * 每点一项都要重建整个列表（勾选状态变了），
+             * 不还原滚动位置的话，用户在列表中间点一下就被弹回顶部，
+             * 想连选几个相邻群系会非常难受。
+             */
+            val keepY = scroll.scrollY
+
             grid.removeAllViews()
             rowViews = ArrayList()
 
@@ -89,20 +98,31 @@ object BiomePickerDialog {
                 name.lowercase().contains(f) || id.toString() == f
             }
 
+            /*
+             * ⚠️ 每项的 id 必须在**构造时**取出成 val（2026-12-12 修）。
+             *
+             * 原来闭包里直接写 shown[i] / shown[i + 1]，捕获的是变量 i。
+             * 循环把 i 加到 68 之后，用户点一下就会拿 68 去索引长度 67
+             * 的列表 —— IndexOutOfBoundsException，直接崩。
+             *
+             * 这类 bug 只在点击时爆，编译和首屏都正常，很容易漏。
+             */
             var i = 0
             while (i < shown.size) {
                 val row = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
                 }
-                val a = makeItem(ctx, shown[i], chosen) {
-                    toggle(chosen, shown[i], onPreview)
+                val idA = shown[i]
+                val a = makeItem(ctx, idA, chosen) {
+                    toggle(chosen, idA, onPreview)
                     rebuild(search.text.toString())
                 }
                 row.addView(a, LinearLayout.LayoutParams(0, dp(ctx, 40), 1f))
 
                 if (i + 1 < shown.size) {
-                    val b = makeItem(ctx, shown[i + 1], chosen) {
-                        toggle(chosen, shown[i + 1], onPreview)
+                    val idB = shown[i + 1]
+                    val b = makeItem(ctx, idB, chosen) {
+                        toggle(chosen, idB, onPreview)
                         rebuild(search.text.toString())
                     }
                     row.addView(b, LinearLayout.LayoutParams(0, dp(ctx, 40), 1f))
@@ -122,6 +142,9 @@ object BiomePickerDialog {
                     gravity = Gravity.CENTER
                 })
             }
+
+            // 布局完成后才能滚：现在的高度还是 0
+            scroll.post { scroll.scrollTo(0, keepY) }
         }
 
         search.addTextChangedListener(object : TextWatcher {
