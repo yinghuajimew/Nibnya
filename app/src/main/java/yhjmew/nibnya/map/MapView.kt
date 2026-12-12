@@ -289,9 +289,18 @@ class MapView @JvmOverloads constructor(
     /** 史莱姆判定结果缓存：区块坐标 → 是否史莱姆。 */
     private val slimeCache = HashMap<Long, Boolean>()
 
-    /** 群系筛选：null / 空集 = 全部上色（2026-12-12）。 */
+    /**
+     * 群系筛选：null / 空集 = 全部上色（2026-12-12）。
+     *
+     * 筛选值存在视图里，[setBiomeSource] 挂新源时重放 ——
+     * 否则「谁先谁后」会决定筛选是否生效（曾经因此出现「勾了群系
+     * 但日志显示高亮=无」）。
+     */
+    private var biomeFilterIds: Set<Int>? = null
+
     fun setBiomeFilter(ids: Set<Int>?) {
-        (biomeSource as? BiomeTileSource)?.setAllowed(ids)
+        biomeFilterIds = if (ids.isNullOrEmpty()) null else ids
+        (biomeSource as? BiomeTileSource)?.setAllowed(biomeFilterIds)
     }
 
     fun setBiomeSource(src: TileSource?) {
@@ -305,6 +314,8 @@ class MapView @JvmOverloads constructor(
         biomeSource?.setInvalidation(null)
         biomeSource = src
         src?.setInvalidation { post { invalidate() } }
+        // 新源一挂上就把筛选重放一遍
+        (src as? BiomeTileSource)?.setAllowed(biomeFilterIds)
         wantedSigBiome = ""
         invalidate()
     }

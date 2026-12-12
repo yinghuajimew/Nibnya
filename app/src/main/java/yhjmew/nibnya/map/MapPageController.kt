@@ -164,7 +164,8 @@ class MapPageController(
         playerOn = activity.prefs?.getBoolean("map_show_player", true) ?: true
         entitiesOn = activity.prefs?.getBoolean("map_show_entities", true) ?: true
         biomesOn = activity.prefs?.getBoolean("map_show_biomes", false) ?: false
-        biomeFilter = readBiomeFilter()
+        // 群系高亮是**临时操作**，不跨会话保留（2026-12-12）
+        biomeFilter = emptySet()
         slimeOn = activity.prefs?.getBoolean("map_show_slime", false) ?: false
         currentY = activity.prefs?.getInt("map_view_y", 64) ?: 64
 
@@ -708,29 +709,20 @@ class MapPageController(
                 mapView?.setBiomeFilter(ids)
             },
             onDone = { ids ->
+                /*
+                 * 只在本次会话内生效，不写 prefs（2026-12-12）。
+                 *
+                 * 用户反馈：上次选的群系留到下次，进地图就是一片灰，
+                 * 还得挨个取消勾选才能重新选 —— 而它本来只是
+                 * 「临时看一眼」的操作。Chunkbase 的高亮同理，刷新就没了。
+                 */
                 biomeFilter = ids
-                writeBiomeFilter(ids)
                 mapView?.setBiomeFilter(ids)
                 mapView?.showBiomes = true
                 biomesOn = true
                 applyChips()
             },
         )
-    }
-
-    /** prefs 里存逗号分隔的 id；空串 = 全部。 */
-    private fun readBiomeFilter(): Set<Int> {
-        val raw = activity.prefs?.getString("map_biome_filter", "") ?: ""
-        if (raw.isBlank()) return emptySet()
-        return raw.split(',')
-            .mapNotNull { it.trim().toIntOrNull() }
-            .toSet()
-    }
-
-    private fun writeBiomeFilter(ids: Set<Int>) {
-        activity.prefs?.edit()
-            ?.putString("map_biome_filter", ids.sorted().joinToString(","))
-            ?.apply()
     }
 
     // ── 浮动按钮（2026-12-09）──
@@ -1668,6 +1660,13 @@ class MapPageController(
         pendingPos = null
         pendingSpawn = null
         updateDirtyUi()
+
+        // 换世界后旧的高亮也没意义，清掉免得下次进来一片灰
+        if (biomeFilter.isNotEmpty()) {
+            biomeFilter = emptySet()
+            mapView?.setBiomeFilter(null)
+            applyChips()
+        }
         mapView?.setEntities(emptyList())
 
         preloadJob?.cancel()

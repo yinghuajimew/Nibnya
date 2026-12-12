@@ -217,15 +217,18 @@ object BiomeColors {
          * 向亮度靠拢 = 降饱和。取 0.82 表示「几乎全灰、只留一点色相」，
          * 再把整体亮度拉高一点（+18），避免深色群系压成黑块。
          */
-        val nr = (lum + (r - lum) * 0.18f + 18).toInt().coerceIn(0, 255)
-        val ng = (lum + (g - lum) * 0.18f + 18).toInt().coerceIn(0, 255)
-        val nb = (lum + (b - lum) * 0.18f + 18).toInt().coerceIn(0, 255)
+        // 2026-12-12 调强：0.18 → 0.06。只留 6% 色相、亮度压 25%，
+        // 选中项才会真正跳出来（用户反馈「还是有点薄」）。
+        val lum2 = lum * 0.75f
+        val nr = (lum2 + (r - lum) * 0.06f).toInt().coerceIn(0, 255)
+        val ng = (lum2 + (g - lum) * 0.06f).toInt().coerceIn(0, 255)
+        val nb = (lum2 + (b - lum) * 0.06f).toInt().coerceIn(0, 255)
 
         return (DIM_ALPHA shl 24) or (nr shl 16) or (ng shl 8) or nb
     }
 
     /** 压灰层的透明度：比正常填色淡，让地形透出来。 */
-    private const val DIM_ALPHA = 0x66
+    private const val DIM_ALPHA = 0x8C
 
     /** 纯 RGB（不含 alpha），给选择器画色块用。 */
     fun rgbOf(id: Int): Int = RGB[id] ?: 0
