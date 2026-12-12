@@ -289,6 +289,11 @@ class MapView @JvmOverloads constructor(
     /** 史莱姆判定结果缓存：区块坐标 → 是否史莱姆。 */
     private val slimeCache = HashMap<Long, Boolean>()
 
+    /** 群系筛选：null / 空集 = 全部上色（2026-12-12）。 */
+    fun setBiomeFilter(ids: Set<Int>?) {
+        (biomeSource as? BiomeTileSource)?.setAllowed(ids)
+    }
+
     fun setBiomeSource(src: TileSource?) {
         yhjmew.nibnya.util.AppLogger.info("Biome", "setBiomeSource: ${src != null}")
         /*

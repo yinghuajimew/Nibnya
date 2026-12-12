@@ -77,6 +77,16 @@ class BiomeTileSource(db: LevelDb) : TileSource {
     @Volatile
     private var probed = false
 
+    /**
+     * 允许上色的群系 id；null = 全部（2026-12-12）。
+     *
+     * 筛选的语义是「其余保持透明」，不是「其余变暗」——
+     * 没选中的群系直接不画，底下的写实地形原样露出来。
+     * 这样「只看沙漠」时沙漠是纯色块，周围是地形，对比最强。
+     */
+    @Volatile
+    private var allowed: Set<Int>? = null
+
     private val pool = Executors.newFixedThreadPool(2)
 
     /** 切维度：旧瓦片和群系缓存全部作废。 */
@@ -90,6 +100,26 @@ class BiomeTileSource(db: LevelDb) : TileSource {
         chunkHeights.clear()
         pending.clear()
     }
+
+    /**
+     * 设置筛选。null / 空集合都表示「不筛选，全部上色」。
+     *
+     * 会作废旧瓦片（generation+1），因为已经画好的位图里
+     * 含没选中的群系，不清掉就看不到筛选效果。
+     */
+    @Synchronized
+    fun setAllowed(ids: Set<Int>?) {
+        val next = if (ids.isNullOrEmpty()) null else ids
+        if (next == allowed) return
+        allowed = next
+        generation++
+        tiles.clear()
+        pending.clear()
+        invalidation?.invoke()
+    }
+
+    /** 当前筛选；null = 全部。 */
+    fun allowedIds(): Set<Int>? = allowed
 
     override fun tileCells(): Int = CELLS
 
@@ -160,7 +190,9 @@ class BiomeTileSource(db: LevelDb) : TileSource {
                 val p = j * CELLS + i
                 ids[p] = biomeAt(bx, bz)
                 heights[p] = heightAt(bx, bz)
-                if (ids[p] >= 0) hasData = true
+                // 筛选时，没选中的群系当作「没有数据」，底下地形露出来
+                val keep = allowed?.let { ids[p] in it } ?: (ids[p] >= 0)
+                if (keep) hasData = true
             }
         }
 
@@ -179,7 +211,9 @@ class BiomeTileSource(db: LevelDb) : TileSource {
         for (j in 0 until CELLS) {
             for (i in 0 until CELLS) {
                 val p = j * CELLS + i
-                val argb = BiomeColors.argb(ids[p])
+                val id = ids[p]
+                if (allowed != null && id !in allowed!!) continue
+                val argb = BiomeColors.argb(id)
                 if (argb == 0) continue
 
                 /*

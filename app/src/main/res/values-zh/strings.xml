@@ -1275,4 +1275,9 @@ ID：%3$s
     <string name="map_drawer_chip_entities">实体</string>
     <string name="map_drawer_chip_biomes">群系</string>
     <string name="map_drawer_chip_slime">史莱姆</string>
+    <string name="biome_filter_title">显示哪些群系</string>
+    <string name="biome_filter_search">搜索群系…</string>
+    <string name="biome_filter_all">全部</string>
+    <string name="biome_filter_none">没有匹配的群系</string>
+    <string name="biome_filter_count">群系 %1$d 个</string>
 </resources>

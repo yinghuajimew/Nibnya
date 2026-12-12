@@ -184,4 +184,17 @@ object BiomeColors {
 
     /** 有没有这个 id 的配色。 */
     fun has(id: Int): Boolean = RGB.containsKey(id)
+
+    /**
+     * 全部已知群系 id，按中文名排序（2026-12-12）。
+     *
+     * 给筛选器列表用。按名字排而不是按 id：用户找「沙漠」时
+     * 不会去记它的数字 id。
+     */
+    val ALL_IDS: List<Int> by lazy {
+        RGB.keys.sortedBy { NAMES[it] ?: "\uffff" }
+    }
+
+    /** 纯 RGB（不含 alpha），给选择器画色块用。 */
+    fun rgbOf(id: Int): Int = RGB[id] ?: 0
 }

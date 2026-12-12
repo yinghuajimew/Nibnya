@@ -82,6 +82,9 @@ class MapPageController(
     private var playerOn = true
     private var entitiesOn = true
     private var biomesOn = false
+
+    /** 已选的群系 id；空 = 全部（2026-12-12）。 */
+    private var biomeFilter: Set<Int> = emptySet()
     private var slimeOn = false
     private var drawerExpanded = false
 
@@ -161,6 +164,7 @@ class MapPageController(
         playerOn = activity.prefs?.getBoolean("map_show_player", true) ?: true
         entitiesOn = activity.prefs?.getBoolean("map_show_entities", true) ?: true
         biomesOn = activity.prefs?.getBoolean("map_show_biomes", false) ?: false
+        biomeFilter = readBiomeFilter()
         slimeOn = activity.prefs?.getBoolean("map_show_slime", false) ?: false
         currentY = activity.prefs?.getInt("map_view_y", 64) ?: 64
 
@@ -351,6 +355,17 @@ class MapPageController(
         applyChip(chipPlayer, playerOn)
         applyChip(chipEntities, entitiesOn)
         applyChip(chipBiomes, biomesOn)
+        /*
+         * chip 上带数量（2026-12-12）。
+         *
+         * 一个开关表达不了「只看森林和沙漠」，所以 chip 变成
+         * 「打开选择器」的入口。数量放在文字里，收起抽屉也能知道选了几个。
+         */
+        chipBiomes?.text = if (biomeFilter.isEmpty()) {
+            activity.getString(R.string.map_drawer_chip_biomes)
+        } else {
+            activity.getString(R.string.biome_filter_count, biomeFilter.size)
+        }
         applyChip(chipSlime, slimeOn)
         applyChip(
             chipBoundary,
@@ -401,10 +416,18 @@ class MapPageController(
             applyChips()
         }
         chipBiomes?.setOnClickListener {
-            biomesOn = !biomesOn
-            activity.prefs?.edit()?.putBoolean("map_show_biomes", biomesOn)?.apply()
-            mapView?.showBiomes = biomesOn
-            applyChips()
+            /*
+             * 打开选择器，同时把群系层打开。
+             *
+             * 用户点这个 chip 的目的几乎一定是「我要看群系」，
+             * 还要再点一次开关才生效是多余的一步。
+             */
+            if (!biomesOn) {
+                biomesOn = true
+                activity.prefs?.edit()?.putBoolean("map_show_biomes", true)?.apply()
+                mapView?.showBiomes = true
+            }
+            openBiomePicker()
         }
         chipSlime?.setOnClickListener {
             slimeOn = !slimeOn
@@ -672,6 +695,42 @@ class MapPageController(
     private fun syncBoundaryFromSettings() {
         applyBoundary()
         applyChips()
+    }
+
+    // ── 群系筛选（2026-12-12）──
+
+    private fun openBiomePicker() {
+        BiomePickerDialog.show(
+            activity,
+            biomeFilter,
+            onPreview = { ids ->
+                // 实时预览：勾一下就立刻看到效果
+                mapView?.setBiomeFilter(ids)
+            },
+            onDone = { ids ->
+                biomeFilter = ids
+                writeBiomeFilter(ids)
+                mapView?.setBiomeFilter(ids)
+                mapView?.showBiomes = true
+                biomesOn = true
+                applyChips()
+            },
+        )
+    }
+
+    /** prefs 里存逗号分隔的 id；空串 = 全部。 */
+    private fun readBiomeFilter(): Set<Int> {
+        val raw = activity.prefs?.getString("map_biome_filter", "") ?: ""
+        if (raw.isBlank()) return emptySet()
+        return raw.split(',')
+            .mapNotNull { it.trim().toIntOrNull() }
+            .toSet()
+    }
+
+    private fun writeBiomeFilter(ids: Set<Int>) {
+        activity.prefs?.edit()
+            ?.putString("map_biome_filter", ids.sorted().joinToString(","))
+            ?.apply()
     }
 
     // ── 浮动按钮（2026-12-09）──
@@ -1057,6 +1116,7 @@ class MapPageController(
                     mapView?.setGesturesEnabled(true)
                     setReadoutVisible(true)
                     mapView?.setBiomeSource(s.biomeSource(currentDim))
+                    mapView?.setBiomeFilter(biomeFilter)
                     mapView?.clearVisited()
                     mapView?.clearSlimeCache()
                     mapView?.showSlime = slimeOn && currentDim == 0
@@ -1335,6 +1395,7 @@ class MapPageController(
                      */
                     mapView?.setGesturesEnabled(true)
                     mapView?.setBiomeSource(s.biomeSource(currentDim))
+                    mapView?.setBiomeFilter(biomeFilter)
                     mapView?.clearVisited()
                     mapView?.clearSlimeCache()
                     mapView?.showSlime = slimeOn && currentDim == 0
