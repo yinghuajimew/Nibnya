@@ -941,7 +941,7 @@ class MapPageController(
             act.getString(R.string.map_menu_tp_command),
         )
 
-        FontAlertDialog.DlgBuilder(act)
+        val dlg = FontAlertDialog.DlgBuilder(act)
             .setTitle(title)
             .setItems(items) { _, which ->
                 when (which) {
@@ -975,6 +975,25 @@ class MapPageController(
             }
             .setNegativeButton(act.getString(R.string.btn_cancel), null)
             .show()
+
+        /*
+         * 补群系名到标题（2026-12-12）。
+         *
+         * 光看色块认不出是什么群系，名字才是答案。
+         * 读库要走 IO，所以先弹窗、查到再追加，不卡住显示。
+         */
+        session?.let { s ->
+            activity.lifecycleScope.launch {
+                val name = withContext(Dispatchers.IO) {
+                    try {
+                        s.biomeNameAt(blockX, blockZ, currentDim)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+                if (name != null) dlg.setTitle("$title · $name")
+            }
+        }
     }
 
     /**

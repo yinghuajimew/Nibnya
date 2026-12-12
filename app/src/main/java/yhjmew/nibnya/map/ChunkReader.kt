@@ -130,6 +130,24 @@ class ChunkReader(private val db: LevelDb) {
     }
 
     /**
+     * 读一个区块的列高度（2026-12-12）。
+     *
+     * 1.18+ 的 `Data3D`(0x2b) 开头就是 512 字节高度图：256 个 int16，
+     * 索引 `x*16+z`，与群系数据同源。旧格式没有这张图，返回 null。
+     *
+     * 群系图层用它做山体阴影 —— Chunkbase 的 hillshade 也是同一思路：
+     * 让纯色块有起伏感，而不是一片死板的色板。
+     */
+    fun readHeights(cx: Int, cz: Int, dim: Int): ShortArray? {
+        val raw = getKey(cx, cz, KEY_DATA_3D, dim) ?: return null
+        if (raw.size < 512) return null
+        val buf = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
+        val out = ShortArray(256)
+        for (i in 0 until 256) out[i] = buf.getShort(i * 2)
+        return out
+    }
+
+    /**
      * 读群系数据。
      *
      * 1.18+ 用 `Data3D`(0x2b)，每 16³ 子区块一包；

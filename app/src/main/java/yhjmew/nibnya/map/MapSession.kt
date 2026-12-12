@@ -519,6 +519,10 @@ class MapSession private constructor(
     /** 每个维度一套群系瓦片源。 */
     private val biomeSources = HashMap<Int, BiomeTileSource>()
 
+    /** 查某坐标的群系名（长按读数用）。⚠️ 会读库，需 IO 线程。 */
+    fun biomeNameAt(x: Int, z: Int, dim: Int): String? =
+        biomeSource(dim).biomeNameAt(x, z)
+
     /** 取（或创建）该维度的群系图层数据源。 */
     @Synchronized
     fun biomeSource(dim: Int): BiomeTileSource =

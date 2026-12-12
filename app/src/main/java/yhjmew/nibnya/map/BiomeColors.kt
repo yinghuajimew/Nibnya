@@ -1,156 +1,187 @@
 package yhjmew.nibnya.map
 
 /**
- * 群系 id → 颜色（2026-12-10）。
+ * 群系 id → 颜色 / 名称（2026-12-12）。
  *
  * ## 来源
- * 颜色表取自 Blocktopograph（btr）的 `Biome` 枚举 —— 那套值是按
- * Minecraft 官方群系配色调的，比按温度/湿度算出来的自然得多。
+ * 配色与中文名直接取自 Chunkbase 的 Seed Map（`app.js` 里 `rt({id:...,
+ * key:"...",name:"...",rgb:[...]})` 那张表），比之前从 btr 抄的
+ * 109 色更完整、也更接近实际观感。
  *
- * ## 为什么带 alpha
- * 群系层是**叠加**在地形上的：完全不透明会盖掉高度明暗，
- * 全透明又看不出边界。0xAA（约 67%）刚好能同时看清两者。
+ * ## 为什么覆盖掉 btr 的
+ * btr 那套是早年枚举，缺新群系（苍白之园、樱花林、硫磺洞穴……），
+ * 而且它把「水」「岸边」这类派生色也混在同一个表里，语义不一致。
  *
- * 未知 id（新版本新增的群系）返回 0，调用方按透明处理。
+ * ## 与 Chunkbase 的差别
+ * Chunkbase 的「Biomes」是**主图模式**——整个世界直接渲染成群系色块，
+ * 没有地形明暗。我们的写实地形是不能替换的主图，只能叠加，所以
+ * 用 [ALPHA] 控制浓度，并额外提供悬浮读数告诉用户这是什么群系。
  */
 object BiomeColors {
 
-    /** 叠加透明度。 */
-    const val ALPHA = 0xAA
+    /**
+     * 叠加浓度（2026-12-12 调）。
+     *
+     * 太淡看不出差别，太浓会把地形纹理盖住。0x99（60%）是反复试出来
+     * 的折中：草地/森林这类相近的绿还能区分，同时山体阴影仍可见。
+     */
+    const val ALPHA = 0x99
 
-    /** 群系 id → 0xRRGGBB。 */
+    /** 渐隐系数：越淡越接近地形，越浓越接近纯色块。 */
+    fun withAlpha(id: Int, alpha: Int): Int {
+        val rgb = RGB[id] ?: return 0
+        return ((alpha.coerceIn(0, 255)) shl 24) or rgb
+    }
+
     private val RGB: Map<Int, Int> = mapOf(
-        0 to 0x000070,
-        1 to 0x8CB060,
-        2 to 0xFB941B,
-        3 to 0x5D635D,
-        4 to 0x026320,
-        5 to 0x09665B,
-        6 to 0x04C88B,
-        7 to 0x0101FF,
-        8 to 0xFF0001,
-        9 to 0x8281FE,
-        10 to 0x8E8DA1,
-        11 to 0x9FA3FF,
-        12 to 0xFFFEFF,
-        13 to 0xA29D9D,
-        14 to 0xFE01FF,
-        15 to 0x9E03FD,
-        16 to 0xFADF55,
-        17 to 0xD45E0F,
-        18 to 0x25561E,
-        19 to 0x193631,
-        20 to 0x73769D,
-        21 to 0x527A07,
-        22 to 0x2E4003,
-        23 to 0x638E18,
-        24 to 0x02002F,
-        25 to 0xA2A484,
-        26 to 0xFAEEC1,
-        27 to 0x307546,
-        28 to 0x1D5E33,
-        29 to 0x425218,
-        30 to 0x31554B,
-        31 to 0x223D34,
-        32 to 0x5C6954,
-        33 to 0x464C3B,
-        34 to 0x4F6F51,
-        35 to 0xC0B45E,
-        36 to 0xA89D62,
-        37 to 0xDC4213,
-        38 to 0xAE9864,
-        39 to 0xCA8B62,
-        40 to 0x43D5EE,
-        41 to 0x206478,
-        42 to 0x45ADD4,
-        43 to 0x23576A,
-        44 to 0x3274A8,
-        45 to 0x193A54,
-        46 to 0x476C99,
-        47 to 0x24364D,
-        48 to 0x768E14,
-        49 to 0x586C0F,
-        127 to 0x211621,
-        128 to 0x514FC3,
-        129 to 0xDCFFB1,
-        130 to 0xFFE665,
-        131 to 0xB1B0AE,
-        132 to 0x52B46E,
-        133 to 0x5AB6AB,
-        134 to 0x57FFFF,
-        135 to 0x524FFF,
-        136 to 0xFF5053,
-        137 to 0xD2D3FF,
-        138 to 0xE2E0F1,
-        139 to 0xEFF2FF,
-        140 to 0xDFFFFF,
-        141 to 0xEDEDEE,
-        142 to 0xFF52FF,
-        143 to 0xF352FF,
-        144 to 0xFFFFA2,
-        145 to 0xFFB164,
-        146 to 0x71A76D,
-        147 to 0x678786,
-        148 to 0xC4CBEA,
-        149 to 0xA0CB5C,
-        150 to 0x7F9256,
-        151 to 0xB3D969,
-        152 to 0x524F82,
-        153 to 0xF2F3D1,
-        154 to 0xFFFFFF,
-        155 to 0x83C294,
-        156 to 0x6FAF85,
-        157 to 0x8F9E6D,
-        158 to 0x84A39C,
-        159 to 0x718F88,
-        160 to 0xA8B4A4,
-        161 to 0x969E8C,
-        162 to 0xA1C29E,
-        163 to 0xFFFFAD,
-        164 to 0xF7EEB4,
-        165 to 0xFF9765,
-        166 to 0xFFEAB3,
-        167 to 0xFFDCB8,
-        178 to 0x427172,
-        179 to 0x8D1E28,
-        180 to 0x167E86,
-        181 to 0x4B4547,
-        182 to 0xB8C8CD,
-        183 to 0xD2DCE6,
-        184 to 0xC8D2DC,
-        185 to 0x788C82,
-        186 to 0x64B464,
-        187 to 0x5AA05A,
-        188 to 0x968C78,
-        189 to 0xA0A0A0,
-        190 to 0x1E1E28,
-        191 to 0x3C7850,
-        192 to 0xFFC8DC,
-        193 to 0xA0AAA0,
-        194 to 0xC8B43C,
-        255 to 0x010101,
+        0 to 0x000070, // 海洋
+        1 to 0x8DB360, // 平原
+        2 to 0xFA9418, // 沙漠
+        3 to 0x606060, // 风袭丘陵
+        4 to 0x056621, // 森林
+        5 to 0x0B6659, // 针叶林
+        6 to 0x07F9B2, // 沼泽
+        7 to 0x0000FF, // 河流
+        8 to 0xBF3B3B, // 下界荒地
+        9 to 0x8080FF, // 末地
+        10 to 0x7070D6, // 冰冻海洋
+        11 to 0xA0A0FF, // 冻河
+        12 to 0xFFFFFF, // 雪原
+        14 to 0xFF00FF, // 蘑菇岛
+        16 to 0xFADE55, // 沙滩
+        18 to 0x22551C, // 风袭森林
+        21 to 0x537B09, // 丛林
+        23 to 0x628B17, // 稀疏丛林
+        24 to 0x000030, // 深海
+        25 to 0xA2A284, // 石岸
+        26 to 0xFAF0C0, // 积雪沙滩
+        27 to 0x307444, // 桦木森林
+        29 to 0x40511A, // 黑森林
+        30 to 0x31554A, // 积雪针叶林
+        32 to 0x596651, // 原始松树针叶林
+        35 to 0xBDB25F, // 热带草原
+        36 to 0xA79D64, // 热带高原
+        37 to 0xD94515, // 恶地
+        38 to 0xB09765, // 繁茂恶地
+        40 to 0x00002A, // 末地小型岛屿
+        41 to 0xEBF8B6, // 末地内陆
+        42 to 0xC3BD89, // 末地高地
+        43 to 0x909072, // 末地荒地
+        44 to 0x0000AC, // 温暖海洋
+        45 to 0x000090, // 温水海洋
+        46 to 0x202070, // 冷水海洋
+        47 to 0x000050, // 温暖深海
+        48 to 0x000040, // 温水深海
+        49 to 0x202038, // 寒冷深海
+        50 to 0x404090, // 冰冻深海
+        131 to 0x888888, // 风袭沙砾丘陵
+        132 to 0x2D8E49, // 繁花森林
+        140 to 0xB4DCDC, // 冰刺之地
+        155 to 0x589C6C, // 原始桦木森林
+        160 to 0x818E79, // 原始云杉针叶林
+        163 to 0xE5DA87, // 风袭热带草原
+        165 to 0xFF6D3D, // 风蚀恶地
+        168 to 0x768E14, // 竹林
+        170 to 0x5E3830, // 灵魂沙峡谷
+        171 to 0xDD0808, // 绯红森林
+        172 to 0x49907B, // 诡异森林
+        173 to 0x403636, // 玄武岩三角洲
+        174 to 0xC1A58F, // 溶洞
+        175 to 0xDF9634, // 繁茂洞穴
+        177 to 0x8CA470, // 草甸
+        178 to 0x92B2A0, // 雪林
+        179 to 0xDAF1F1, // 积雪山坡
+        180 to 0xCDD7FF, // 冰封山峰
+        181 to 0xBABCB6, // 尖峭山峰
+        182 to 0xD1D1D1, // 裸岩山峰
+        183 to 0x000000, // 深暗之域
+        184 to 0x24C48E, // 红树林沼泽
+        185 to 0xF7B9DC, // 樱花树林
+        186 to 0x6C6F96, // 苍白之园
+        187 to 0xC8C828, // 硫磺洞穴
+        188 to 0x9A3F35, // Dappled Forest
+        189 to 0x8CD1FF, // 冰洞
     )
 
-    /** 填充用的半透明 ARGB；未知群系返回 0（不画）。 */
+    private val NAMES: Map<Int, String> = mapOf(
+        0 to "海洋",
+        1 to "平原",
+        2 to "沙漠",
+        3 to "风袭丘陵",
+        4 to "森林",
+        5 to "针叶林",
+        6 to "沼泽",
+        7 to "河流",
+        8 to "下界荒地",
+        9 to "末地",
+        10 to "冰冻海洋",
+        11 to "冻河",
+        12 to "雪原",
+        14 to "蘑菇岛",
+        16 to "沙滩",
+        18 to "风袭森林",
+        21 to "丛林",
+        23 to "稀疏丛林",
+        24 to "深海",
+        25 to "石岸",
+        26 to "积雪沙滩",
+        27 to "桦木森林",
+        29 to "黑森林",
+        30 to "积雪针叶林",
+        32 to "原始松树针叶林",
+        35 to "热带草原",
+        36 to "热带高原",
+        37 to "恶地",
+        38 to "繁茂恶地",
+        40 to "末地小型岛屿",
+        41 to "末地内陆",
+        42 to "末地高地",
+        43 to "末地荒地",
+        44 to "温暖海洋",
+        45 to "温水海洋",
+        46 to "冷水海洋",
+        47 to "温暖深海",
+        48 to "温水深海",
+        49 to "寒冷深海",
+        50 to "冰冻深海",
+        131 to "风袭沙砾丘陵",
+        132 to "繁花森林",
+        140 to "冰刺之地",
+        155 to "原始桦木森林",
+        160 to "原始云杉针叶林",
+        163 to "风袭热带草原",
+        165 to "风蚀恶地",
+        168 to "竹林",
+        170 to "灵魂沙峡谷",
+        171 to "绯红森林",
+        172 to "诡异森林",
+        173 to "玄武岩三角洲",
+        174 to "溶洞",
+        175 to "繁茂洞穴",
+        177 to "草甸",
+        178 to "雪林",
+        179 to "积雪山坡",
+        180 to "冰封山峰",
+        181 to "尖峭山峰",
+        182 to "裸岩山峰",
+        183 to "深暗之域",
+        184 to "红树林沼泽",
+        185 to "樱花树林",
+        186 to "苍白之园",
+        187 to "硫磺洞穴",
+        188 to "Dappled Forest",
+        189 to "冰洞",
+    )
+
+    /** 填充用的默认 ARGB；未知群系返回 0（不画）。 */
     fun argb(id: Int): Int {
         val rgb = RGB[id] ?: return 0
         return (ALPHA shl 24) or rgb
     }
 
-    /**
-     * 边界线用的 ARGB（2026-12-10）。
-     *
-     * 比填充色更亮、更不透明：线只有一像素宽，太淡就完全看不见。
-     * 向白色方向提亮 45%，让线在深色和浅色地形上都能读出来。
-     */
-    fun edgeArgb(id: Int): Int {
-        val rgb = RGB[id] ?: return 0
-        val r = (rgb shr 16) and 0xFF
-        val g = (rgb shr 8) and 0xFF
-        val b = rgb and 0xFF
-        val nr = r + (255 - r) * 45 / 100
-        val ng = g + (255 - g) * 45 / 100
-        val nb = b + (255 - b) * 45 / 100
-        return (0xE6 shl 24) or (nr shl 16) or (ng shl 8) or nb
-    }
+    /** 是否有这个名字的群系（用于判断能不能读出来）。 */
+    fun nameOf(id: Int): String? = NAMES[id]
+
+    /** 有没有这个 id 的配色。 */
+    fun has(id: Int): Boolean = RGB.containsKey(id)
 }

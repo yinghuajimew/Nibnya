@@ -6,7 +6,7 @@ import java.util.concurrent.Executors
 import kotlin.math.max
 
 /**
- * 生物群系图层（2026-12-10）。
+ * 生物群系图层（2026-12-12）。
  *
  * 和 [SaveTiles] 一样实现 [TileSource]，所以能直接走地图现有的
  * 瓦片管线（视野裁剪、异步生成、LRU、换世界作废）。
@@ -15,6 +15,13 @@ import kotlin.math.max
  * 存档里每个区块自带 16×16 的群系 id（[ChunkReader.readChunk] 的
  * `biomes`）。不按种子推演 —— 推演要复刻整套 noise + climate，
  * 版本一变就错。存档里有什么就画什么，没数据的区域保持透明。
+ *
+ * ## 与 Chunkbase 的关系
+ * Chunkbase 的「Biomes」是**主图模式**：整个世界直接渲染成群系色块，
+ * 底下没有地形。我们的写实地形是不能替换的主图，只能叠加 ——
+ * 所以用半透明填色，浓度在 [BiomeColors.ALPHA] 里调。
+ *
+ * 配色用的是 Chunkbase 那张表（见 [BiomeColors] 的注释）。
  *
  * ## 为什么限制到每格 8 方块
  * 一格 16 方块以上时，一张瓦片要覆盖上千个区块，光读库就要好几秒；
@@ -35,9 +42,6 @@ class BiomeTileSource(db: LevelDb) : TileSource {
 
         /** 超过这个跨度就不再生成（见类注释）。 */
         private const val MAX_STEP = 8
-
-        /** 边界线能接受的最高精度损失（方块/格）。 */
-        private const val MAX_EDGE_STEP = 4
     }
 
     private val reader = ChunkReader(db)
@@ -52,8 +56,13 @@ class BiomeTileSource(db: LevelDb) : TileSource {
             size > MAX_CHUNKS
     }
 
+    /** 区块高度图缓存（null = 这个区块没有）。 */
+    private val chunkHeights = object : LinkedHashMap<Long, ShortArray?>(MAX_CHUNKS, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ShortArray?>?) =
+            size > MAX_CHUNKS
+    }
+
     private val pending = HashSet<String>()
-    private val wanted = HashSet<String>()
 
     @Volatile
     private var generation = 0
@@ -64,14 +73,11 @@ class BiomeTileSource(db: LevelDb) : TileSource {
     @Volatile
     private var dim = 0
 
-    private val pool = Executors.newFixedThreadPool(2)
-
-    /** 只打一次诊断：第一块瓦片到底读没读到群系。 */
+    /** 只打一次：首块瓦片到底读没读到群系。 */
     @Volatile
     private var probed = false
 
-    @Volatile
-    private var loggedSkip = false
+    private val pool = Executors.newFixedThreadPool(2)
 
     /** 切维度：旧瓦片和群系缓存全部作废。 */
     @Synchronized
@@ -81,6 +87,7 @@ class BiomeTileSource(db: LevelDb) : TileSource {
         generation++
         tiles.clear()
         chunkBiomes.clear()
+        chunkHeights.clear()
         pending.clear()
     }
 
@@ -93,20 +100,12 @@ class BiomeTileSource(db: LevelDb) : TileSource {
 
     override fun request(scale: Int, tileX: Int, tileZ: Int) {
         /*
-         * 超出可生成范围直接返回（2026-12-10）。
+         * 超出可生成范围直接返回。
          *
          * 否则每次 onDraw 都会投递、render 返回 null、又不进缓存 ——
          * 同一块瓦片每帧重算一次，两个后台线程会被这个空转吃满。
          */
-        if (blocksPerCell(scale) > MAX_STEP) {
-            if (!loggedSkip) {
-                loggedSkip = true
-                yhjmew.nibnya.util.AppLogger.info(
-                    "Biome", "跳过: scale=$scale 每格=${blocksPerCell(scale)} 上限=$MAX_STEP"
-                )
-            }
-            return
-        }
+        if (blocksPerCell(scale) > MAX_STEP) return
 
         val k = key(scale, tileX, tileZ)
         synchronized(pending) {
@@ -129,10 +128,7 @@ class BiomeTileSource(db: LevelDb) : TileSource {
     }
 
     override fun setWanted(keys: Collection<String>) {
-        synchronized(wanted) {
-            wanted.clear()
-            wanted.addAll(keys)
-        }
+        // 群系层不做优先级排序：每块耗时相近，且都在后台排队
     }
 
     override fun key(scale: Int, tileX: Int, tileZ: Int): String =
@@ -153,87 +149,105 @@ class BiomeTileSource(db: LevelDb) : TileSource {
 
         val baseX = tileX.toLong() * CELLS * step
         val baseZ = tileZ.toLong() * CELLS * step
-
-        /*
-         * 只画**边界**，不整片填色（2026-12-10 改）。
-         *
-         * 原因：底图本身已经有高度明暗和植被纹理，再叠一层 67% 的
-         * 半透明色块，两者互相打架 —— 不同群系的色差被地形的
-         * 明暗差淹没，看起来「没什么区别」。
-         *
-         * 改成只在群系交界处落线，和粉色描边是同一个视觉语言：
-         * 边界清楚，地形不被糊掉。颜色仍取自具体群系，所以能顺便
-         * 看出「界线那边是哪种群系」。
-         */
         val ids = IntArray(CELLS * CELLS)
+        val heights = ShortArray(CELLS * CELLS)
         var hasData = false
+
         for (j in 0 until CELLS) {
             val bz = (baseZ + j * step + step / 2).toInt()
             for (i in 0 until CELLS) {
                 val bx = (baseX + i * step + step / 2).toInt()
-                val id = biomeAt(bx, bz)
-                ids[j * CELLS + i] = id
-                if (id >= 0) hasData = true
+                val p = j * CELLS + i
+                ids[p] = biomeAt(bx, bz)
+                heights[p] = heightAt(bx, bz)
+                if (ids[p] >= 0) hasData = true
             }
         }
 
         if (!probed) {
             probed = true
+            val p0 = CELLS * CELLS / 2 + CELLS / 2
             yhjmew.nibnya.util.AppLogger.info(
                 "Biome",
-                "首块瓦片 scale=$scale 有数据=$hasData 样本群系id=${ids[0]}",
+                "首块瓦片 scale=$scale 有数据=$hasData 样本id=${ids[p0]} " +
+                    "名称=${BiomeColors.nameOf(ids[p0])} 高度=${heights[p0]}"
             )
         }
         if (!hasData) return null
 
         val pixels = IntArray(CELLS * CELLS)
-        var anyEdge = false
-
         for (j in 0 until CELLS) {
             for (i in 0 until CELLS) {
                 val p = j * CELLS + i
-                val id = ids[p]
-                if (id < 0) continue
+                val argb = BiomeColors.argb(ids[p])
+                if (argb == 0) continue
 
                 /*
-                 * 判断「自己这一侧是不是边界」：
-                 * 只要有一侧邻居的群系不同（或缺数据），就在这一格里落线。
+                 * 山体阴影（2026-12-12）。
                  *
-                 * 用 4 邻域而不是 8 邻域：8 邻域会让斜向交界变粗，
-                 * 缩小时糊成一团。
+                 * Chunkbase 的「Biomes + Terrain」就是给纯色块加明暗，
+                 * 让平原和山脊区分开。这里用左邻和下邻的高度差算坡度：
+                 * 面向光照方向（左上）变亮，背光变暗。
+                 *
+                 * 只调亮度、不改色相 —— 否则山体阴影会把群系颜色带偏，
+                 * 反而更难分辨。
                  */
-                val left = if (i > 0) ids[p - 1] else OTHER
-                val right = if (i < CELLS - 1) ids[p + 1] else OTHER
-                val up = if (j > 0) ids[p - CELLS] else OTHER
-                val down = if (j < CELLS - 1) ids[p + CELLS] else OTHER
+                val h = heights[p].toInt()
+                val hl = if (i > 0) heights[p - 1].toInt() else h
+                val hu = if (j > 0) heights[p - CELLS].toInt() else h
+                val shade = (h - hl) + (h - hu)     // 正值 = 背光
 
-                if (id != left || id != right || id != up || id != down) {
-                    val c = BiomeColors.edgeArgb(id)
-                    if (c != 0) {
-                        pixels[p] = c
-                        anyEdge = true
-                    }
-                }
+                val f = (1f - shade * 0.045f).coerceIn(0.62f, 1.38f)
+                val r = (((argb shr 16) and 0xFF) * f).toInt().coerceIn(0, 255)
+                val g = (((argb shr 8) and 0xFF) * f).toInt().coerceIn(0, 255)
+                val b = ((argb and 0xFF) * f).toInt().coerceIn(0, 255)
+
+                pixels[p] = (argb and 0xFF000000.toInt()) or (r shl 16) or (g shl 8) or b
             }
         }
-
-        if (!anyEdge) return null
-
-        /*
-         * 每格覆盖的方块太多时，一条「界线」会变成两三个区块宽的粗带
-         * （一格 = step 个方块，画出来就有 step×bpp 像素厚）。
-         * 超过 4 方块/格就认为精度不够，整层透明 —— 与其画一条误导性的
-         * 粗带，不如不画。
-         */
-        if (step > MAX_EDGE_STEP) return null
 
         val bmp = Bitmap.createBitmap(CELLS, CELLS, Bitmap.Config.ARGB_8888)
         bmp.setPixels(pixels, 0, CELLS, 0, 0, CELLS, CELLS)
         return bmp
     }
 
-    /** 邻居缺失时的占位值，保证「瓦片边缘也算边界」。 */
-    private val OTHER = -1000
+    /** 取某坐标的列高度；没有高度图（旧格式）时返回 0。 */
+    private fun heightAt(bx: Int, bz: Int): Short {
+        val cx = bx shr 4
+        val cz = bz shr 4
+        val packed = (cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)
+
+        val cached = synchronized(chunkHeights) {
+            if (chunkHeights.containsKey(packed)) {
+                HeightBox(chunkHeights[packed])
+            } else null
+        }
+        val arr = cached?.arr ?: run {
+            val h = try {
+                reader.readHeights(cx, cz, dim)
+            } catch (_: Throwable) {
+                null
+            }
+            synchronized(chunkHeights) { chunkHeights[packed] = h }
+            h
+        } ?: return 0
+
+        return arr[(bx and 15) * 16 + (bz and 15)]
+    }
+
+    private class HeightBox(val arr: ShortArray?)
+
+    /**
+     * 查某个方块坐标的群系名（2026-12-12）。
+     *
+     * 给长按读数用 —— 光看色块认不出是什么群系，名字才是答案。
+     * 必须在 IO 线程调用（会读库）。
+     */
+    fun biomeNameAt(blockX: Int, blockZ: Int): String? {
+        val id = biomeAt(blockX, blockZ)
+        if (id < 0) return null
+        return BiomeColors.nameOf(id) ?: "群系 #$id"
+    }
 
     /** 取某坐标的群系 id；区块缓存避免同一块反复读库。 */
     private fun biomeAt(bx: Int, bz: Int): Int {
