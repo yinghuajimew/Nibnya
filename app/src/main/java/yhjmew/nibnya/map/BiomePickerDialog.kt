@@ -164,11 +164,10 @@ object BiomePickerDialog {
             .setView(root)
             .setNeutralButton(ctx.getString(yhjmew.nibnya.R.string.biome_filter_all)) { d, _ ->
                 /*
-                 * 「全部」= 清空筛选集合。
+                 * 「全部」= 清空筛选集合 = 不高亮，所有群系正常上色。
                  *
-                 * 空集合在数据层的含义是「不筛选，所有群系都上色」，
-                 * 和「一个都不选」是两回事 —— 后者在 UI 上没法表达，
-                 * 因为选完列表再全部取消和没选是一模一样的。
+                 * 空集合在数据层里表示「关掉高亮」，不是「一个都不选」——
+                 * 后者会得到一片灰图，没有意义。
                  */
                 chosen.clear()
                 onDone(emptySet())

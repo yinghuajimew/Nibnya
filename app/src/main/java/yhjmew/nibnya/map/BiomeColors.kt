@@ -195,6 +195,38 @@ object BiomeColors {
         RGB.keys.sortedBy { NAMES[it] ?: "\uffff" }
     }
 
+    /**
+     * 压灰版本（2026-12-12）。
+     *
+     * 对应 Chunkbase 的 `dimBiomes`：没被选中的群系不是消失，而是
+     * 降饱和度 + 降亮度，仍然能看出轮廓，但不再抢眼。
+     *
+     * 只降饱和不调亮度的话，深色群系（海洋、深暗之域）会变成纯黑，
+     * 和地形糊在一起；所以同时提一点亮度下限。
+     */
+    fun dimmedArgb(id: Int): Int {
+        val rgb = RGB[id] ?: return 0
+        val r = (rgb shr 16) and 0xFF
+        val g = (rgb shr 8) and 0xFF
+        val b = rgb and 0xFF
+
+        // 亮度（感知加权）
+        val lum = (r * 299 + g * 587 + b * 114) / 1000
+
+        /*
+         * 向亮度靠拢 = 降饱和。取 0.82 表示「几乎全灰、只留一点色相」，
+         * 再把整体亮度拉高一点（+18），避免深色群系压成黑块。
+         */
+        val nr = (lum + (r - lum) * 0.18f + 18).toInt().coerceIn(0, 255)
+        val ng = (lum + (g - lum) * 0.18f + 18).toInt().coerceIn(0, 255)
+        val nb = (lum + (b - lum) * 0.18f + 18).toInt().coerceIn(0, 255)
+
+        return (DIM_ALPHA shl 24) or (nr shl 16) or (ng shl 8) or nb
+    }
+
+    /** 压灰层的透明度：比正常填色淡，让地形透出来。 */
+    private const val DIM_ALPHA = 0x66
+
     /** 纯 RGB（不含 alpha），给选择器画色块用。 */
     fun rgbOf(id: Int): Int = RGB[id] ?: 0
 }

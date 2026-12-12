@@ -78,11 +78,20 @@ class BiomeTileSource(db: LevelDb) : TileSource {
     private var probed = false
 
     /**
-     * 允许上色的群系 id；null = 全部（2026-12-12）。
+     * 高亮的群系 id；null = 没有筛选（2026-12-12）。
      *
-     * 筛选的语义是「其余保持透明」，不是「其余变暗」——
-     * 没选中的群系直接不画，底下的写实地形原样露出来。
-     * 这样「只看沙漠」时沙漠是纯色块，周围是地形，对比最强。
+     * ## 语义照 Chunkbase 对齐
+     * 它的状态是三个字段：
+     *   `highlightedBiomes` 选中的群系
+     *   `highlightBiomes`   是否启用高亮
+     *   `dimBiomes`         其余是否压灰
+     *
+     * 关键的差别在于**没选中的群系不是消失，而是压灰**：
+     * 全世界仍然有群系色块，只是一片灰扑扑的底，选中的那几个
+     * 保持鲜艳 —— 这才是「高亮」，也才看得清周围是什么。
+     *
+     * 早先的实现把没选中的直接跳过，结果只剩几块颜色孤零零浮在
+     * 写实地形上，和 Chunkbase 的观感完全不同（用户 2026-12-12 反馈）。
      */
     @Volatile
     private var allowed: Set<Int>? = null
@@ -102,10 +111,10 @@ class BiomeTileSource(db: LevelDb) : TileSource {
     }
 
     /**
-     * 设置筛选。null / 空集合都表示「不筛选，全部上色」。
+     * 设置高亮。null / 空集合 = 不高亮，全部正常上色。
      *
-     * 会作废旧瓦片（generation+1），因为已经画好的位图里
-     * 含没选中的群系，不清掉就看不到筛选效果。
+     * 会作废旧瓦片（generation+1），因为已画好的位图里没有
+     * 压灰效果，不清掉就看不到变化。
      */
     @Synchronized
     fun setAllowed(ids: Set<Int>?) {
@@ -190,9 +199,7 @@ class BiomeTileSource(db: LevelDb) : TileSource {
                 val p = j * CELLS + i
                 ids[p] = biomeAt(bx, bz)
                 heights[p] = heightAt(bx, bz)
-                // 筛选时，没选中的群系当作「没有数据」，底下地形露出来
-                val keep = allowed?.let { ids[p] in it } ?: (ids[p] >= 0)
-                if (keep) hasData = true
+                if (ids[p] >= 0) hasData = true
             }
         }
 
@@ -212,8 +219,18 @@ class BiomeTileSource(db: LevelDb) : TileSource {
             for (i in 0 until CELLS) {
                 val p = j * CELLS + i
                 val id = ids[p]
-                if (allowed != null && id !in allowed!!) continue
-                val argb = BiomeColors.argb(id)
+                val highlight = allowed
+                /*
+                 * 三态（2026-12-12）：
+                 *   · 没启用高亮            → 正常上色
+                 *   · 启用了且这个群系被选中 → 正常上色（鲜艳）
+                 *   · 启用了但没被选中       → 压灰（仍然可见）
+                 */
+                val argb = when {
+                    highlight == null -> BiomeColors.argb(id)
+                    id in highlight -> BiomeColors.argb(id)
+                    else -> BiomeColors.dimmedArgb(id)
+                }
                 if (argb == 0) continue
 
                 /*
