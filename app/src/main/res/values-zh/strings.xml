@@ -1281,4 +1281,14 @@ ID：%3$s
     <string name="biome_filter_none">没有匹配的群系</string>
     <string name="biome_filter_count">群系 %1$d 个</string>
     <string name="biome_mask_alpha">遮罩 %1$d%%</string>
+    <string name="map_title_cache_size">地图缓存</string>
+    <string name="map_cache_measuring">统计中…</string>
+    <string name="map_desc_cache">工作副本让下次打开地图时只同步变化的文件，从而更快。清掉后需要重新完整复制一次。</string>
+    <string name="map_btn_clear_tiles">清理瓦片</string>
+    <string name="map_btn_clear_works">清理工作副本</string>
+    <string name="map_cache_detail_fmt">瓦片 %1$s · 工作副本 %2$s · 临时 %3$s</string>
+    <string name="map_cache_cleared">已清理 %1$s</string>
+    <string name="map_cache_confirm_works_title">清理工作副本？</string>
+    <string name="map_cache_confirm_works_msg">下次打开世界时要重新复制整个数据库，可能需要几秒钟。瓦片缓存不受影响。</string>
+    <string name="map_cache_nothing">没有可清理的内容</string>
 </resources>
