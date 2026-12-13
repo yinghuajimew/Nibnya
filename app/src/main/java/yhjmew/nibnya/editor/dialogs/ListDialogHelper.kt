@@ -150,7 +150,40 @@ private fun MainActivity.showListDialogUI(
     // 列表为空时只弹 Toast 提示，但对话框仍然继续显示（保留"更多操作"按钮供用户新建）
     if (dataList.isEmpty()) { toast(getString(R.string.toast_no_label_data, label)) }
 
-    val adapter = FuzzyListAdapter(this, dataList)
+    /*
+     * 技术键补中文（2026-12-13）。
+     *
+     * 用户原话：「小白或者普通玩家，甚至有的用户不明白这个单词是什么」
+     * —— `~local_player` 这种键是 Bedrock 的内部命名，直接摆出来
+     * 没人看得懂。补一个括号说明，既保留原键（搜索/对照日志时有用），
+     * 又让人知道它是干什么的。
+     *
+     * 只处理最常出现的几个。其余保持原样 —— 编造说明比没有说明更糟。
+     */
+    val shown = dataList.map { key ->
+        when {
+            key == "~local_player" ->
+                "$key（${getString(R.string.label_sub_local_player)}）"
+            key == "level.dat" ->
+                "$key（${getString(R.string.label_sub_world_data)}）"
+            key.startsWith("map_") -> key
+            key.startsWith("VILLAGE_") ->
+                "$key（${getString(R.string.label_sub_village)}）"
+            else -> key
+        }
+    }
+
+    val adapter = FuzzyListAdapter(this, shown.toMutableList())
+
+    /*
+     * 显示名带中文后缀，**真实键不能从 adapter 取**（2026-12-13）。
+     *
+     * 列表项的网络是「~local_player（本地玩家）」，直接拿去做
+     * loadSpecificKey / rename / delete 会找不到那条数据。
+     * 用户实际改动的必须是原始键，所以这里按位置回查 dataList。
+     */
+    fun realKeyAt(pos: Int): String =
+        dataList.getOrElse(pos) { adapter.getItem(pos) }
     val listView = ListView(this).apply { this.adapter = adapter }
     val emptyView = TextView(this).apply {
         text = getString(R.string.text_no_data); gravity = Gravity.CENTER
@@ -250,7 +283,7 @@ private fun MainActivity.showListDialogUI(
 
     listView.onItemClickListener = AdapterView.OnItemClickListener { _, _, pos, _ ->
         if (adapter.isSelectionMode()) return@OnItemClickListener
-        val key = adapter.getItem(pos)
+        val key = realKeyAt(pos)
         worldVM.loadSpecificKey(this, key)
         dialog.dismiss()
         findViewById<View?>(R.id.custom_sidebar_container)?.isVisible = false
@@ -258,7 +291,7 @@ private fun MainActivity.showListDialogUI(
 
     listView.onItemLongClickListener = AdapterView.OnItemLongClickListener { _, _, pos, _ ->
         if (adapter.isSelectionMode()) return@OnItemLongClickListener false
-        val targetKey = adapter.getItem(pos)
+        val targetKey = realKeyAt(pos)
         val ops = arrayOf(getString(R.string.msg_copy_data_json), getString(R.string.btn_paste_overlay), getString(R.string.btn_list_long_press_rename), getString(R.string.btn_list_long_press_delete))
         FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.title_manage, targetKey))
