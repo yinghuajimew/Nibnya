@@ -661,7 +661,27 @@ class MapPageController(
         rowPending?.visibility =
             if (dirty) android.view.View.VISIBLE else android.view.View.GONE
         if (dirty) {
-            tvPending?.text = activity.getString(R.string.map_pending_fmt, count)
+            /*
+             * 显示**改了什么**，而不只是「N 项」（2026-12-13）。
+             *
+             * 用户改了玩家位置和重生点，界面上只有「待保存 2 项」，
+             * 点保存前根本不知道要写什么。批处理的价值在于「确认」，
+             * 看不见内容就没法确认。
+             */
+            val parts = ArrayList<String>(2)
+            pendingPos?.let { p ->
+                parts += activity.getString(
+                    R.string.map_pending_player,
+                    p.x.toInt(), p.y.toInt(), p.z.toInt(),
+                )
+            }
+            pendingSpawn?.let { s ->
+                parts += activity.getString(
+                    R.string.map_pending_spawn,
+                    s.first, s.second, s.third,
+                )
+            }
+            tvPending?.text = parts.joinToString("\n")
         }
     }
 

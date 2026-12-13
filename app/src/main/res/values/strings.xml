@@ -1297,4 +1297,6 @@ The file will be removed permanently.</string>
     <string name="map_cache_confirm_works_title">Clear work copies?</string>
     <string name="map_cache_confirm_works_msg">The next time you open a world, its whole database will be copied again (could take several seconds). Tiles are not affected.</string>
     <string name="map_cache_nothing">Nothing to clear</string>
+    <string name="map_pending_player">Player → (%1$d, %2$d, %3$d)</string>
+    <string name="map_pending_spawn">Spawn → (%1$d, %2$d, %3$d)</string>
 </resources>
