@@ -148,15 +148,42 @@ class BiomeMask(
             }
         }
 
-        /* ── ② 预取这一片涉及的区块（每块只加一次锁）── */
-        val cx0 = (left shr 4) - 1
-        val cz0 = (top shr 4) - 1
-        val cx1 = ((left + blockW) shr 4) + 1
-        val cz1 = ((top + blockH) shr 4) + 1
-        val local = HashMap<Long, IntArray?>((cx1 - cx0 + 1) * (cz1 - cz0 + 1) * 2)
-        for (cx in cx0..cx1) {
-            for (cz in cz0..cz1) {
-                local[(cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)] = chunkAt(cx, cz)
+        /*
+         * ── ② 预取这一片涉及的区块 ──
+         *
+         * ⚠️ **缩小到一定程度就必须跳过这一步**（2026-12-13 修）。
+         *
+         * 一个区块 = 16 方块。遮罩一格覆盖 bpp*SAMPLE_STEP 方块，
+         * 当它已经盖住整个区块时，逐区块读存档毫无意义 ——
+         * 一格只会取一个样本点，看不出比区块更细的东西。
+         *
+         * 当初没加这个判断，1px=32 时要查 324 万个区块（每块 26 个
+         * LevelDB 键），直接 OOM + 卡死系统。
+         *
+         * 阈值取 32 而不是 16：一格盖 2×2 个区块时，存档数据仍能带来
+         * 明显的「真实探索边界」效果，再大就只剩噪点了。
+         */
+        val blocksPerCell = bpp * SAMPLE_STEP
+        val useSavedData = blocksPerCell < 32f
+        val local: HashMap<Long, IntArray?>? = if (!useSavedData) {
+            null
+        } else {
+            val cx0 = (left shr 4) - 1
+            val cz0 = (top shr 4) - 1
+            val cx1 = ((left + blockW) shr 4) + 1
+            val cz1 = ((top + blockH) shr 4) + 1
+            val n = (cx1 - cx0 + 1).toLong() * (cz1 - cz0 + 1)
+            if (n > 20000) {
+                // 保底：即使在阈值以内，也不让一次预取超过 2 万条
+                null
+            } else {
+                HashMap<Long, IntArray?>(n.toInt() * 2).also { m ->
+                    for (cx in cx0..cx1) {
+                        for (cz in cz0..cz1) {
+                            m[(cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)] = chunkAt(cx, cz)
+                        }
+                    }
+                }
             }
         }
 
@@ -169,7 +196,7 @@ class BiomeMask(
             for (rx in 0 until cols) {
                 val bx = left + ((rx * step) * bpp).toInt()
 
-                val saved = savedAt(bx, bzBase, local)
+                val saved = if (local != null) savedAt(bx, bzBase, local) else -1
                 val seed = seedAt(bx, bzBase, seedGrid, left, top, gridScale, gridN)
 
                 if (saved < 0 && seed < 0) continue      // 两边都未知：不盖

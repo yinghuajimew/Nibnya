@@ -54,6 +54,22 @@ class SeedTerrainSource(
         private const val CACHE_TILES = 64
 
         /**
+         * 在途请求上限（2026-12-13）。
+         *
+         * ## 为什么必须限
+         * 拖动时每隔几十毫秒换一个视口，每个视口要 21 块瓦片。
+         * 原来 `inflight` 是个无上限的 Set，请求只是往里加 ——
+         * 队列越积越长，两个线程永远追不上，而每一块积压的
+         * 瓦片最终都要算出来（几十毫秒的 CPU + 64KB 内存）。
+         *
+         * 天玑 700 这类机器上拖一会儿就能积几百条，直接卡死。
+         *
+         * 现在超出的请求直接拒绝：反正用户已经拖走了，
+         * 那块地方也不需要了 —— 视口停下后会重新请求。
+         */
+        private const val MAX_INFLIGHT = 48
+
+        /**
          * 版本档位 → cubiomes 的 MCVersion。
          *
          * 与 `nibnya_seed.c` 的 `map_mc()` **必须一致**。
@@ -358,7 +374,24 @@ class SeedTerrainSource(
     }
 
     override fun setWanted(keys: Collection<String>) {
-        wanted = if (keys.isEmpty()) emptySet() else HashSet(keys)
+        wanted = keys.toHashSet()
+
+        /*
+         * 把不再需要的请求从在途队列里踢掉（2026-12-13）。
+         *
+         * 拖动时视口一换，上一批请求就白算了。留着它们只会
+         * 占着两个线程做无用功，让新视口迟迟出不来。
+         *
+         * ⚠️ 只是移出集合，已经在跑的那一块没法中断 ——
+         * 它跑完发现 key 不在 wanted 里，结果直接丢弃。
+         * 这一点在 render 后的判断里已经处理了。
+         */
+        synchronized(lock) {
+            if (inflight.size > MAX_INFLIGHT) {
+                val keep = keys.toHashSet()
+                inflight.retainAll(keep)
+            }
+        }
     }
 
     override fun hasAnyData(): Boolean = available
@@ -368,6 +401,7 @@ class SeedTerrainSource(
         val k = key(scale, tileX, tileZ)
         if (cache.containsKey(k)) return
         synchronized(lock) {
+            if (inflight.size >= MAX_INFLIGHT) return   // 队列已满：直接丢弃
             if (!inflight.add(k)) return
         }
 
