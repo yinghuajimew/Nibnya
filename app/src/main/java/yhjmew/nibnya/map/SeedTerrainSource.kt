@@ -301,6 +301,14 @@ class SeedTerrainSource(
     /** 正在生成中的键，避免同一块瓦片重复排队。 */
     private val inflight = HashSet<String>()
 
+    /**
+     * 暂停生成（拖动/缩放期间）。
+     *
+     * 已经在跑的那几块没法中断，但它们跑完也就结束了。
+     */
+    @Volatile
+    var paused: Boolean = false
+
     /** 视图当前需要的瓦片。生成完发现不在集合里就直接丢弃。 */
     @Volatile
     private var wanted: Set<String> = emptySet()
@@ -398,6 +406,16 @@ class SeedTerrainSource(
 
     override fun request(scale: Int, tileX: Int, tileZ: Int) {
         if (!available) return
+        /*
+         * 拖动/缩放期间不生成（2026-12-13）。
+         *
+         * 用户滑得快的时候，画面上那些瓦片根本来不及看清就被
+         * 下一帧盖掉了。为它们烧 CPU 是纯浪费，而且会让积压
+         * 越来越严重（用户反馈疯狂拖拽时系统开始杀后台应用）。
+         *
+         * 停下 200ms 后 MapView 会 invalidate，届时重新请求即可。
+         */
+        if (paused) return
         val k = key(scale, tileX, tileZ)
         if (cache.containsKey(k)) return
         synchronized(lock) {

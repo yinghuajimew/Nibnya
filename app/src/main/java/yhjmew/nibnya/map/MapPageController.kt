@@ -189,6 +189,7 @@ class MapPageController(
 
         setupDrawer()
         setupFabs()
+        bindInteractionPause()
         updateDirtyUi()
 
         /*
@@ -1785,6 +1786,20 @@ class MapPageController(
      *   · 一般压力：只丢遮罩与史莱姆这类便宜货
      *   · 紧急（后台/低内存）：连瓦片与实体索引一起丢
      */
+    /**
+     * 拖动/缩放期间暂停数据源（2026-12-13）。
+     *
+     * 用户说得对：疯狂拖拽时，真正把系统拖垮的是「后台一直在算
+     * 那些马上就被盖掉的瓦片」。暂停生成之后，内存与 CPU 的
+     * 峰值只取决于停下那一瞬间要多少，和拖了多久无关。
+     */
+    private fun bindInteractionPause() {
+        mapView?.onInteractionChanged = { active ->
+            session?.tilesOrNull()?.paused = active
+            session?.seedSourceOrNull()?.paused = active
+        }
+    }
+
     fun releaseCaches(aggressive: Boolean) {
         session?.releaseCaches(aggressive)
         mapView?.dropCaches()

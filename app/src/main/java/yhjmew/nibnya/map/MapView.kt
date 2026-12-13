@@ -994,6 +994,24 @@ class MapView @JvmOverloads constructor(
          */
         if (!gesturesEnabled) return true
 
+        /*
+         * 记录「正在快速操作」（2026-12-13）。
+         *
+         * 拖动/缩放期间，底层数据源暂停生成新瓦片 —— 用户看到的
+         * 是快速滑过的画面，等停下来才有意义。这能显著减少
+         * 前后台一起算的压力（用户反馈疯狂拖拽会把系统内存拖垮，
+         * 系统开始杀其他后台应用）。
+         *
+         * 200ms 无操作后视为「停下」，恢复生成。
+         */
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN,
+            MotionEvent.ACTION_MOVE,
+            MotionEvent.ACTION_POINTER_DOWN -> markInteracting()
+            MotionEvent.ACTION_UP,
+            MotionEvent.ACTION_CANCEL -> markIdleSoon()
+        }
+
         scaleGesture.onTouchEvent(event)
         if (!scaleGesture.isInProgress) gesture.onTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
@@ -1006,6 +1024,38 @@ class MapView @JvmOverloads constructor(
             markViewportVisited()
         }
         return true
+    }
+
+    /**
+     * 正在快速操作（拖动/缩放）时为 true。
+     *
+     * 数据源据此暂停生成 —— 值不值得算，等手指停下来再说。
+     */
+    @Volatile
+    var interacting: Boolean = false
+        private set
+
+    /** 拖动状态变化回调；控制器据此暂停/恢复数据源。 */
+    var onInteractionChanged: ((Boolean) -> Unit)? = null
+
+    private val idleRunnable = Runnable {
+        interacting = false
+        onInteractionChanged?.invoke(false)
+        // 恢复后重新通知一次，让数据源把当前视口排进队列
+        invalidate()
+    }
+
+    private fun markInteracting() {
+        if (!interacting) {
+            interacting = true
+            onInteractionChanged?.invoke(true)
+        }
+        removeCallbacks(idleRunnable)
+    }
+
+    private fun markIdleSoon() {
+        removeCallbacks(idleRunnable)
+        postDelayed(idleRunnable, 200L)
     }
 
     // ── 绘制 ──

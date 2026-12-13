@@ -172,6 +172,15 @@ class SaveTiles(
     /** 有颜色的瓦片计数。0 且 [generatedTiles] 也够多 → 说明这个维度没数据。 */
     private val coloredTiles = AtomicInteger(0)
 
+    /**
+     * 暂停生成（2026-12-13）。拖动/缩放期间由控制器打开。
+     *
+     * 和种子层同理：快速滑动时生成的瓦片来不及看清就被盖掉，
+     * 白烧 CPU 与内存。停下 200ms 后恢复。
+     */
+    @Volatile
+    var paused: Boolean = false
+
     private val surfaces = ChunkSurfaceCache(reader, colors, chunkEntries)
 
     /**
@@ -235,6 +244,7 @@ class SaveTiles(
     }
 
     override fun request(scale: Int, tileX: Int, tileZ: Int) {
+        if (paused) return
         val k = key(scale, tileX, tileZ)
         if (cache.get(k) != null) return
 
