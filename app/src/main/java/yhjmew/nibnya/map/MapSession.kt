@@ -727,6 +727,52 @@ class MapSession private constructor(
     }
 
     /**
+     * 长按读数：这一列的地表方块与高度（2026-12-13）。
+     *
+     * ## 为什么不用 ChunkSurfaceCache
+     * 那个缓存只有颜色和高度，**没有方块名**。而用户长按最想知道的
+     * 正是「这里是什么方块」（btr 的标题就是
+     * `(X,Z) 区块(cx,cz) 高度:64 方块:stone 群系:平原`）。
+     *
+     * 这里直接翻子区块的调色板取名字，一次只读一个区块，代价很小。
+     *
+     * ⚠️ 会读库，必须在 IO 线程调用。
+     *
+     * @return 高度与方块名；没有地形数据时返回 null
+     */
+    fun columnInfoAt(x: Int, z: Int, dim: Int): Pair<Int, String>? {
+        val cx = x shr 4
+        val cz = z shr 4
+        val lx = x and 15
+        val lz = z and 15
+        return try {
+            val chunk = ChunkReader(database().rawDb()).readChunk(cx, cz, dim)
+                ?: return null
+
+            /*
+             * 从最高的子区块往下找第一个非空层。
+             *
+             * 不能只取「最高子区块」：它常常是全空气，真正的地表在
+             * 下面一层。逐层找比一次到位更稳。
+             */
+            val maxY = chunk.subChunks.keys.maxOrNull() ?: return null
+            for (yi in maxY downTo (chunk.subChunks.keys.minOrNull() ?: maxY)) {
+                val sub = chunk.subChunks[yi] ?: continue
+                // 子区块内的 Y 是 0..15；世界 Y = yIndex*16 + iy - 64
+                for (iy in 15 downTo 0) {
+                    val e = sub.layer.entryAt(lx, iy, lz) ?: continue
+                    if (e.name.contains("air") || e.name.contains("Air")) continue
+                    val worldY = yi * 16 + iy - 64
+                    return worldY to e.name
+                }
+            }
+            null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
      * 查某坐标的群系名（长按读数用）。⚠️ 会读库，需 IO 线程。
      *
      * 单点查询，不走遮罩那条路。

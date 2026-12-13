@@ -1054,6 +1054,15 @@ class MapPageController(
      * 风险最低。选区、改方块、改群系那些需要批量写回能力，
      * 等 bb 写回链路验证过再加。
      */
+    /**
+     * 方块名去掉命名空间（2026-12-13）。
+     *
+     * `minecraft:grass_block` → `grass_block`。
+     * 标题栏空间有限，命名空间对用户没有信息量。
+     */
+    private fun shortBlockName(full: String): String =
+        full.substringAfterLast(':').ifEmpty { full }
+
     private fun showBlockMenu(blockX: Int, blockZ: Int) {
         val act = activity
         val cx = blockX shr 4
@@ -1108,21 +1117,41 @@ class MapPageController(
             .show()
 
         /*
-         * 补群系名到标题（2026-12-12）。
+         * 补详情到标题（2026-12-12 / 2026-12-13）。
          *
-         * 光看色块认不出是什么群系，名字才是答案。
+         * 参照 btr 的做法：长按后标题直接就是「该点是什么」——
+         * ```
+         * (-1024, 512)  区块(-64, 32)  高度: 72  方块: grass_block  群系: 平原
+         * ```
+         * 用户先看到信息，再决定要做什么，比「先选工具再点地图」
+         * 少一步心理负担。
+         *
          * 读库要走 IO，所以先弹窗、查到再追加，不卡住显示。
          */
         session?.let { s ->
             activity.lifecycleScope.launch {
-                val name = withContext(Dispatchers.IO) {
-                    try {
+                val (detail, name) = withContext(Dispatchers.IO) {
+                    val info = try {
+                        s.columnInfoAt(blockX, blockZ, currentDim)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    val biome = try {
                         s.biomeNameAt(blockX, blockZ, currentDim)
                     } catch (_: Throwable) {
                         null
                     }
+                    info to biome
                 }
-                if (name != null) dlg.setTitle("$title · $name")
+
+                val extra = buildString {
+                    if (detail != null) {
+                        append("  高度: ").append(detail.first)
+                        append("  方块: ").append(shortBlockName(detail.second))
+                    }
+                    if (name != null) append("  ").append(name)
+                }
+                if (extra.isNotEmpty()) dlg.setTitle(title + extra)
             }
         }
     }
