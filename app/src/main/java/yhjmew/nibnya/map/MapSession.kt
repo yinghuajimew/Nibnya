@@ -27,7 +27,7 @@ class MapSession private constructor(
     val workDir: File,
     val worldFolder: String,
     /** 原世界目录，用来读 level.dat 的出生点。 */
-    private val worldDir: File,
+    val worldDir: File,
 ) {
     private var db: PlayerDbManager? = null
     private var seedSource: SeedTerrainSource? = null
@@ -46,6 +46,45 @@ class MapSession private constructor(
      */
     var worldHash: String = ""
         private set
+
+    /**
+     * 打开这份副本时，**原存档**的指纹（2026-12-13）。
+     *
+     * ## 为什么需要
+     * 副本是打开那一刻的快照。玩家切回游戏改了几个方块，再切回
+     * 地图，副本已经落后了 —— 但界面上看不出来，用户会以为
+     * 地图显示的是最新状态。
+     *
+     * 这里记下当时的原库指纹，[isStale] 用它判断要不要重新同步。
+     *
+     * ## 为什么不能直接用 worldHash
+     * worldHash 算的是**副本**（读不到原库时只能这样）。
+     * 这个字段专门盯原库，两者用途不同。
+     */
+    private var sourceFingerprint: String = ""
+
+    /** 记录当前原库指纹（打开世界、同步完成后调用）。 */
+    fun captureSourceFingerprint() {
+        sourceFingerprint = fingerprintOfSource()
+    }
+
+    /**
+     * 原存档在副本生成之后被改过吗？
+     *
+     * 读不到原库（Android 11+ 权限受限）时返回 false —— 那种情况下
+     * 根本无法感知，报「过期」只会让用户困惑。
+     */
+    fun isStale(): Boolean {
+        if (sourceFingerprint.isEmpty()) return false
+        val now = fingerprintOfSource()
+        return now.isNotEmpty() && now != sourceFingerprint
+    }
+
+    private fun fingerprintOfSource(): String = try {
+        yhjmew.nibnya.world.WorldFingerprint.ofDbDir(File(worldDir, "db"))
+    } catch (_: Throwable) {
+        ""
+    }
 
     /** 瓦片磁盘缓存；用户没开时为 null。 */
     var tileDiskCache: TileDiskCache? = null
@@ -258,6 +297,12 @@ class MapSession private constructor(
                 ""
             }
             AppLogger.info("MapSession", "存档哈希=${session.worldHash}")
+
+            /*
+             * 记下原库此刻的指纹（2026-12-13）。
+             * 之后回到地图页时用它判断「玩家是不是在游戏里玩过」。
+             */
+            session.captureSourceFingerprint()
 
             return session
         }

@@ -242,6 +242,59 @@ class MapPageController(
      * 设置页改完直接调它 —— 描边只是 MapView 里的两个布尔值，
      * 下一帧就生效，不必重开地图页（与缓存/线程数不同）。
      */
+    /**
+     * 原存档被改过就重建会话（2026-12-13）。
+     *
+     * ## 为什么整份重建，而不是局部更新
+     * 增量同步只解决了「复制多少」；内存里的瓦片、遮罩、实体、
+     * 区块索引全都基于旧数据。局部更新要追踪「哪个瓦片由哪些区块
+     * 构成」，这套依赖关系目前没有维护，贸然局部更新很容易出现
+     * 「一半新一半旧」的错位。
+     *
+     * 重建一次几百毫秒（增量同步很快），换来的是「绝对正确」。
+     */
+    private fun checkWorldChanged() {
+        val s = session ?: return
+        if (worldReloadBusy) return
+
+        activity.lifecycleScope.launch {
+            val stale = withContext(Dispatchers.IO) {
+                try {
+                    s.isStale()
+                } catch (_: Throwable) {
+                    false
+                }
+            }
+            if (!stale || s !== session) return@launch
+
+            worldReloadBusy = true
+            try {
+                AppLogger.info("MapPage", "原存档已被改动，重新同步地图")
+                /*
+                 * 记住视口，重建后回到原处 —— 玩家刚看完的地方
+                 * 突然跳回出生点会很困惑。
+                 */
+                val cx = mapView?.centerBlockX
+                val cz = mapView?.centerBlockZ
+                val bpp = mapView?.currentBpp
+
+                dropSessionAndWait()
+                if (visible && folder != null) {
+                    openWorld()
+                    if (cx != null && cz != null) {
+                        mapView?.centerOn(cx, cz)
+                        if (bpp != null) mapView?.setBpp(bpp)
+                    }
+                }
+            } finally {
+                worldReloadBusy = false
+            }
+        }
+    }
+
+    /** 防止重复触发重建。 */
+    private var worldReloadBusy = false
+
     fun applyBoundary() {
         mapView?.setBoundaryVisible(
             loaded = MapSettings.loadedBoundaryEnabled(activity),
@@ -253,6 +306,16 @@ class MapPageController(
     fun onShown() {
         visible = true
         syncBoundaryFromSettings()
+
+        /*
+         * 玩家可能在游戏里玩过再回来（2026-12-13）。
+         *
+         * 副本是打开那一刻的快照。如果原存档变了，界面必须重新同步，
+         * 否则用户看到的是旧地形 —— 而没有任何提示说明它是旧的。
+         *
+         * 检测放在 IO：要读 MANIFEST，虽然只有几 KB，但不该占主线程。
+         */
+        checkWorldChanged()
 
         /*
          * 把持久化的图层开关重新灌一遍并强制重绘（2026-12-10）。
@@ -1728,6 +1791,14 @@ class MapPageController(
         mapView?.setChunkMask(null)
         mapView?.setTileSource(null)
         mapView?.setBaseSource(null)
+        /*
+         * 群系遮罩也必须摘掉（2026-12-13）。
+         *
+         * 它持有自己的一份区块缓存和推演网格。以前漏了这一行，
+         * 换世界后旧遮罩仍然挂着 —— 不仅白占内存，重新打开时
+         * 还可能用到上一个世界的群系数据。
+         */
+        mapView?.setBiomeMask(null)
         mapView?.setPlayerPosition(null, null)
 
         /*
