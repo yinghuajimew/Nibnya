@@ -303,6 +303,9 @@ class MapView @JvmOverloads constructor(
     /** 生成当前位图时用的 bpp；缩放变了就要重算。 */
     private var maskBpp = 0f
 
+    /** 防抖：拖动停下 160ms 后才重建，避免每一帧都排队。 */
+    private var maskDebounce: Runnable? = null
+
     /** 遮罩生成时的视口放大倍数（多算一圈，减少拖动重算）。 */
     private val BUILD_MARGIN = 1.5f
 
@@ -325,6 +328,22 @@ class MapView @JvmOverloads constructor(
      * 位图在后台算好，这里只管画。视口或筛选变化才重算 ——
      * 拖动过程中沿用旧图（会有一点滞后），停下来后 120ms 补一张新的。
      */
+    /**
+     * 群系遮罩：选中项露出、其余压灰。
+     *
+     * ## 重建策略（2026-12-13 优化）
+     *
+     * 分三类处理，目的是让「拖动」和「调浓度」都不卡：
+     *
+     * | 变化 | 处理 |
+     * |---|---|
+     * | 筛选 / 缩放 / 首次 | 立刻重建（用户主动操作，等会显得迟钝） |
+     * | 只是拖出覆盖范围 | 防抖 160ms，停下再算 |
+     * | 拖动中 | 沿用旧图，边缘短暂露白 |
+     *
+     * 拖动时每帧都会超出边界，如果立刻重建，手指一动就排几十个
+     * 任务，每个要算九万点 —— 反而更卡。宁可短暂露边。
+     */
     private fun drawBiomeMask(canvas: Canvas) {
         val mask = biomeMask ?: return
         val hl = mask.highlightIds() ?: return
@@ -334,37 +353,59 @@ class MapView @JvmOverloads constructor(
         val bpp = this.bpp
         if (w <= 0 || h <= 0 || bpp <= 0f) return
 
-        /*
-         * 什么时候重算（2026-12-12 修）：
-         *   ① 筛选变了
-         *   ② 缩放变了（bpp 变了，旧图的比例就不对了）
-         *   ③ 没有位图
-         *   ④ **当前视口超出了位图覆盖范围**
-         *
-         * ① ④ 之外还有一条：位图只覆盖生成时的那块地方。
-         * 之前只在「位移超过半屏」时重算，但绘制又是按世界坐标贴回去的，
-         * 于是拖出去之后边缘露出一圈没盖住的地形 —— 截图里那种
-         * 「一块深色区域 + 四周亮边」就是这么来的。
-         *
-         * 现在改成直接判断「覆盖得住吗」，并且生成时多算 50%，
-         * 只在真正需要时才重算。
-         */
         val key = hl.hashCode()
-        val needRebuild = maskKey != key ||
-            maskBmp == null ||
-            maskBpp != bpp ||
-            !coversViewport(w, h, bpp)
+        val hardChange = maskKey != key || maskBmp == null || maskBpp != bpp
 
-        if (needRebuild && !maskBusy) {
+        if (hardChange) {
             maskKey = key
             maskBpp = bpp
+            requestMaskBuild(w, h, bpp, immediate = true)
+        } else if (!coversViewport(w, h, bpp)) {
+            requestMaskBuild(w, h, bpp, immediate = false)
+        }
+
+        val bmp = maskBmp ?: return
+        val mBpp = mask.blocksPerPixel
+        if (mBpp <= 0f) return
+
+        /*
+         * 把遮罩贴回世界坐标。
+         *
+         * 位图是按「某个方块原点 + 每像素 N 方块」算出来的，
+         * 这里按当前视口反算它在屏幕上的位置。
+         * ⚠️ 不能直接拉伸铺满屏幕：那样地图一平移，遮罩会停在原地，
+         * 灰色就盖到错误的群系上了。
+         */
+        val sx = w / 2f + ((mask.originX - centerX) / bpp).toFloat()
+        val sy = h / 2f + ((mask.originZ - centerZ) / bpp).toFloat()
+        val size = bmp.width * mBpp / bpp
+
+        val dst = android.graphics.RectF(sx, sy, sx + size, sy + size)
+        maskPaint.alpha = 255
+        canvas.drawBitmap(bmp, null, dst, maskPaint)
+    }
+
+    /**
+     * 请求重建遮罩。
+     *
+     * @param immediate true = 立刻投递；false = 等 160ms（拖动防抖）
+     */
+    private fun requestMaskBuild(w: Int, h: Int, bpp: Float, immediate: Boolean) {
+        val mask = biomeMask ?: return
+        if (w <= 0 || h <= 0 || bpp <= 0f) return
+        if (maskBusy) return           // 已有一个在算，不排队
+
+        val run = Runnable {
+            if (maskBusy) return@Runnable
             maskBusy = true
+
             val cx = centerX
             val cz = centerZ
             val bb = bpp
             // 多算一圈：小幅拖动不必重算，也不会露出边界
             val bw = (w * BUILD_MARGIN).toInt()
             val bh = (h * BUILD_MARGIN).toInt()
+
             maskPool.execute {
                 val bmp = try {
                     mask.build(cx, cz, bb, bw, bh)
@@ -392,24 +433,15 @@ class MapView @JvmOverloads constructor(
             }
         }
 
-        val bmp = maskBmp ?: return
-        val mBpp = mask.blocksPerPixel
-        if (mBpp <= 0f) return
-
-        /*
-         * 把遮罩贴回世界坐标。
-         *
-         * 位图是按「某个方块原点 + 每像素 N 方块」算出来的，
-         * 这里按当前视口反算它在屏幕上的位置。
-         * ⚠️ 不能直接拉伸铺满屏幕：那样地图一平移，遮罩会停在原地。
-         */
-        val sx = w / 2f + ((mask.originX - centerX) / bpp).toFloat()
-        val sy = h / 2f + ((mask.originZ - centerZ) / bpp).toFloat()
-        val size = bmp.width * mBpp / bpp
-
-        val dst = android.graphics.RectF(sx, sy, sx + size, sy + size)
-        maskPaint.alpha = 255
-        canvas.drawBitmap(bmp, null, dst, maskPaint)
+        if (immediate) {
+            maskDebounce?.let { removeCallbacks(it) }
+            maskDebounce = null
+            run.run()
+        } else {
+            maskDebounce?.let { removeCallbacks(it) }
+            maskDebounce = run
+            postDelayed(run, 160L)
+        }
     }
 
     /** 现有遮罩位图盖得住当前视口吗？ */
