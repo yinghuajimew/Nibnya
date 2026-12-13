@@ -279,8 +279,19 @@ class MapView @JvmOverloads constructor(
             invalidate()
         }
 
-    /** 史莱姆判定结果缓存：区块坐标 → 是否史莱姆。 */
-    private val slimeCache = HashMap<Long, Boolean>()
+    /**
+     * 史莱姆判定结果缓存：区块坐标 → 是否史莱姆。
+     *
+     * ⚠️ **必须有上限**（2026-12-13 修）。
+     *
+     * 原来是普通 HashMap，拖动地图时每个新区块都会塞一条，
+     * 永不清理。长时间浏览后能涨到几十万条 —— 需要 2048 条
+     * 就够了：判定本身只有几纳秒，缓存只是省重复计算。
+     */
+    private val slimeCache = object : LinkedHashMap<Long, Boolean>(512, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Boolean>?) =
+            size > 2048
+    }
 
     /*
      * ── 群系遮罩（2026-12-12 重做）──
@@ -492,6 +503,20 @@ class MapView @JvmOverloads constructor(
         invalidate()
     }
 
+
+    /**
+     * 丢掉所有可重建的缓存（2026-12-13）。
+     *
+     * 内存紧张时调用。遮罩会重算，史莱姆判定会重判 ——
+     * 都比进程被杀掉好。
+     */
+    fun dropCaches() {
+        synchronized(slimeCache) { slimeCache.clear() }
+        maskBmp = null
+        maskKey = -1
+        maskBpp = 0f
+        invalidate()
+    }
 
     fun clearSlimeCache() {
         synchronized(slimeCache) { slimeCache.clear() }

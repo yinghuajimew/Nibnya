@@ -1,5 +1,6 @@
 package yhjmew.nibnya
 
+import android.content.ComponentCallbacks2
 import yhjmew.nibnya.util.AppFont.tf
 import yhjmew.nibnya.util.FontAlertDialog
 import android.annotation.SuppressLint
@@ -711,6 +712,29 @@ class MainActivity : ComponentActivity() {
         // 进程随时可能被系统回收，离开前台前把未保存的编辑落盘到「草稿箱」
         // （崩溃场景由 CrashHandler 负责，它会在进程终止前再抢救一次）
         worldVM.persistSessionNow(this)
+    }
+
+    /**
+     * 系统内存紧张（2026-12-13）。
+     *
+     * ## 为什么必须有
+     * 地图的地形推演、瓦片、群系遮罩都能重算，但都要占几十 MB。
+     * 不在这个回调里主动放弃缓存，系统就会直接杀掉进程 ——
+     * 用户看到的是「用久了闪退」，而日志里什么都没有。
+     *
+     * 尤其要注意 `TRIM_MEMORY_UI_HIDDEN`：应用退到后台后，
+     * 那些缓存已经没有任何用处，但仍在占内存。
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        val aggressive = level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+        mapPage?.releaseCaches(aggressive)
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        mapPage?.releaseCaches(aggressive = true)
     }
 
     override fun onDestroy() {

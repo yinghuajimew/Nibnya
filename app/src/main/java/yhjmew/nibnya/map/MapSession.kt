@@ -520,6 +520,47 @@ class MapSession private constructor(
     private val biomeMasks = HashMap<Int, BiomeMask>()
 
     /**
+     * 释放**所有可重建**的缓存（2026-12-13）。
+     *
+     * 这些数据都能重新算出来，只是慢一点 —— 系统内存紧张时
+     * 优先牺牲它们，避免被 LMK 杀掉整个进程。
+     *
+     * @param aggressive true = 连种子层瓦片也清（重建成本最高，
+     *                   非紧急情况不要用）
+     */
+    @Synchronized
+    fun releaseCaches(aggressive: Boolean) {
+        biomeMasks.values.forEach { it.clear() }
+        biomeMasks.clear()
+
+        // 实体与区块索引是整库扫描的结果，重建要几秒 —— 只在紧急时丢
+        if (aggressive) {
+            entitiesByDim.clear()
+            chunkKeysByDim.clear()
+            tiles?.dropCache()
+        }
+    }
+
+    /**
+     * 只保留当前维度的遮罩缓存（2026-12-13）。
+     *
+     * 每个 [BiomeMask] 有自己的区块缓存（4096 条 × 1 KB ≈ 4 MB）
+     * 和推演网格。三个维度都留着就是 12 MB 常驻，切来切去还会
+     * 继续累积。切维度时把别的清掉即可 —— 重建成本很低。
+     */
+    @Synchronized
+    fun trimBiomeMasks(keep: Int) {
+        val it = biomeMasks.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            if (e.key != keep) {
+                e.value.clear()
+                it.remove()
+            }
+        }
+    }
+
+    /**
      * 查某坐标的群系名（长按读数用）。⚠️ 会读库，需 IO 线程。
      *
      * 单点查询，不走遮罩那条路。

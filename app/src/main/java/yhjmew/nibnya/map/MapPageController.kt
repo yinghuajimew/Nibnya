@@ -1123,6 +1123,7 @@ class MapPageController(
                     mapView?.centerOn(anchor.first * 16 + 8, anchor.second * 16 + 8)
                     mapView?.setGesturesEnabled(true)
                     setReadoutVisible(true)
+                    s.trimBiomeMasks(currentDim)
                     mapView?.setBiomeMask(s.biomeMask(currentDim))
                     mapView?.setBiomeFilter(biomeFilter)
                     mapView?.setBiomeMaskAlpha(biomeMaskAlpha)
@@ -1403,6 +1404,7 @@ class MapPageController(
                      * 必须先切回主页再切回来才恢复（用户 2026-11-28 反馈）。
                      */
                     mapView?.setGesturesEnabled(true)
+                    s.trimBiomeMasks(currentDim)
                     mapView?.setBiomeMask(s.biomeMask(currentDim))
                     mapView?.setBiomeFilter(biomeFilter)
                     mapView?.setBiomeMaskAlpha(biomeMaskAlpha)
@@ -1771,6 +1773,23 @@ class MapPageController(
     }
 
     /** Activity 销毁：关库、删临时目录、取消任务。 */
+    /**
+     * 响应系统内存压力（2026-12-13）。
+     *
+     * ## 为什么必须有这个
+     * 种子推演、瓦片、遮罩这三层都能重算，但都要占几十 MB 堆内存。
+     * Android 在内存紧张时会回调 onTrimMemory —— 如果这里不主动
+     * 放弃缓存，系统会直接杀掉进程（用户看到的就是「用久了闪退」）。
+     *
+     * 分两档：
+     *   · 一般压力：只丢遮罩与史莱姆这类便宜货
+     *   · 紧急（后台/低内存）：连瓦片与实体索引一起丢
+     */
+    fun releaseCaches(aggressive: Boolean) {
+        session?.releaseCaches(aggressive)
+        mapView?.dropCaches()
+    }
+
     fun release() {
         try {
             mapPrefs.unregisterOnSharedPreferenceChangeListener(mapPrefsListener)

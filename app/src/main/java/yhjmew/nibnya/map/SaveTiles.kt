@@ -175,6 +175,19 @@ class SaveTiles(
     private val surfaces = ChunkSurfaceCache(reader, colors, chunkEntries)
 
     /**
+     * 清掉内存里的瓦片与表面缓存（2026-12-13）。
+     *
+     * 系统内存紧张时调用。瓦片可以重新生成（只是慢），
+     * 留着它们反而会让进程先被 LMK 杀掉。
+     *
+     * ⚠️ 不动磁盘缓存 —— 那是持久化的，本来就不占堆内存。
+     */
+    fun dropCache() {
+        cache.evictAll()
+        surfaces.clear()
+    }
+
+    /**
      * 更新视野中心（瓦片坐标），供 [request] 计算优先级。
      *
      * 由 MapView 在每帧算完视口后调用 —— 不这么做的话，
