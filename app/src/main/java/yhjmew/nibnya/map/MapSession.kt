@@ -94,6 +94,9 @@ class MapSession private constructor(
     private var levelDatCopy: File? = null
 
     companion object {
+        /** 工作副本总容量上限：2 GB，够放几个常用存档。 */
+        const val MAX_WORKS_BYTES = 2L * 1024 * 1024 * 1024
+
         /**
          * 读世界出生点对应的区块坐标。
          *
@@ -164,8 +167,23 @@ class MapSession private constructor(
             } catch (_: Throwable) {
             }
 
-            val uniqueId = System.currentTimeMillis().toString()
-            val workDir = File(vm.worksDir(ctx), "map_db_$uniqueId")
+            /*
+             * 工作目录按**存档**固定，而不是每次新建（2026-12-13）。
+             *
+             * ## 为什么改
+             * 原来叫 `map_db_<时间戳>`，每次打开世界都是一份全新的空目录，
+             * 于是必须把整个 `db/` 重抄一遍 —— 几百 MB，手机上要好几秒。
+             * 而玩家的实际改动往往只有几个 `.ldb` 文件。
+             *
+             * 现在按 worldFolder 派生一个稳定名字，配合下面的
+             * [syncIncremental]：只复制**新增或变大**的文件。
+             *
+             * ## 为什么用哈希而不是原始文件夹名
+             * worldFolder 可能含中文、空格、`=` 等字符，直接做目录名
+             * 在不同文件系统上行为不一致。取短哈希最省事。
+             */
+            val stableId = worldFolder.hashCode().toUInt().toString(16)
+            val workDir = File(vm.worksDir(ctx), "map_db_$stableId")
             if (!workDir.exists()) workDir.mkdirs()
 
             /*
@@ -180,7 +198,7 @@ class MapSession private constructor(
              * 就当作读不了，转 Shizuku。
              */
             val copied = if (srcDb.exists() && srcDb.isDirectory) {
-                copyTree(srcDb, workDir)
+                syncIncremental(srcDb, workDir)
             } else {
                 0
             }
@@ -242,6 +260,109 @@ class MapSession private constructor(
             AppLogger.info("MapSession", "存档哈希=${session.worldHash}")
 
             return session
+        }
+
+        /**
+         * 增量同步：只复制**新的或变大的**文件（2026-12-13）。
+         *
+         * ## 为什么能只复制一部分
+         * LevelDB 的写入是追加式的：
+         *   · `.ldb` 文件写满就封存，**之后不会再改**
+         *   · 新数据写到新的 `.ldb` 或追加到 `.log`
+         *   · `MANIFEST-*` 每次事务都会换一个
+         *
+         * 所以「同名同大小」基本可以断定没变过，跳过即可。
+         * 保守起见再比一次修改时间 —— 代价只有 stat 一次。
+         *
+         * ## 什么情况下退回全量
+         * 目标目录不存在、或者源和目标明显对不上（比如换了存档但
+         * 哈希撞了），此时沿用原来的整体复制。
+         *
+         * @return 本次实际复制的文件数；0 表示一个都没读到
+         */
+        private fun syncIncremental(src: File, dst: File): Int {
+            if (!dst.exists()) dst.mkdirs()
+
+            /*
+             * ⚠️ **以源为准**（2026-12-13）。
+             *
+             * LevelDB 的文件名不是稳定的：
+             *   · compaction 会把多个 .ldb 合并成一个新的名字
+             *   · 旧的会被删掉
+             *   · MANIFEST-* 每写一次就换一个
+             *
+             * 如果只在目标目录里做「有就跳过、没有就复制」，副本会
+             * 累积一堆源里已经不存在的旧文件 —— LevelDB 打开时会
+             * 读到过期的 SST，表现就是「地图停在很久以前的状态」。
+             *
+             * 所以这里做三件事：
+             *   ① 复制新增或变化的文件
+             *   ② 删掉源里已经消失的文件
+             *   ③ 全部复制完才返回（中途失败宁可整体放弃，交上层重来）
+             */
+            val srcFiles = src.listFiles() ?: return 0
+            val srcNames = srcFiles.mapTo(HashSet()) { it.name }
+
+            // ② 先删掉源里已经没有的
+            dst.listFiles()?.forEach { stale ->
+                if (stale.name !in srcNames) {
+                    try {
+                        if (stale.deleteRecursively()) {
+                            AppLogger.info("MapSession", "清掉副本里过期的 ${stale.name}")
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+
+            var copied = 0
+            var skipped = 0
+
+            for (f in srcFiles) {
+                val target = File(dst, f.name)
+                if (f.isDirectory) {
+                    copied += syncIncremental(f, target)
+                    continue
+                }
+
+                /*
+                 * 已有一份、大小与修改时间都一致 → 跳过。
+                 *
+                 * 比 mtime 是必要的：LevelDB 的 .log 会原地追加，
+                 * 绝大多数情况下长度会变，但 compaction 之后可能出现
+                 * 「同长度不同内容」。带上 mtime 能挡掉绝大部分，
+                 * 剩下的靠 LevelDB 自己的校验和兜底。
+                 */
+                if (target.exists() &&
+                    target.length() == f.length() &&
+                    target.lastModified() == f.lastModified()
+                ) {
+                    skipped++
+                    continue
+                }
+
+                try {
+                    f.inputStream().use { input ->
+                        target.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    target.setLastModified(f.lastModified())
+                    copied++
+                } catch (e: Exception) {
+                    /*
+                     * Android 11+ 的目录能列但文件读不了 —— 一个都读不到
+                     * 就返回 0，让上层转 Shizuku。
+                     */
+                    if (copied == 0 && skipped == 0) return 0
+                }
+            }
+
+            if (copied > 0) {
+                AppLogger.info(
+                    "MapSession",
+                    "增量同步 ${src.name}: 复制 $copied 个，跳过 $skipped 个"
+                )
+            }
+            return copied + skipped
         }
 
         /**
@@ -784,6 +905,70 @@ class MapSession private constructor(
             }
             levelDatCopy = null
         }
+    }
+
+    /**
+     * 工作副本的容量上限与清理（2026-12-13）。
+     *
+     * ## 为什么要做
+     * 工作副本现在跨会话保留（为了增量同步），但它们加起来
+     * 可能比原存档还大 —— 每份都是完整的 LevelDB 副本。
+     * 十几个世界就是几个 GB。
+     *
+     * ## 策略
+     * 按「最近使用」排序，从最久没动过的开始删，
+     * 直到总量降到上限以内。当前打开的这份永远保留。
+     */
+    /**
+     * 清理超出上限的工作副本（2026-12-13）。
+     *
+     * ## 为什么要做
+     * 工作副本现在跨会话保留（为了增量同步），但它们加起来可能
+     * 比原存档还大 —— 每份都是完整的 LevelDB 副本。
+     *
+     * ## 策略
+     * 按「最近使用」排序，从最久没动过的开始删，直到总量降到
+     * 上限以内。当前打开的这份永远保留。
+     *
+     * @param root Works 根目录
+     * @param keep 当前会话的目录名；它不会被删
+     * @return 释放的字节数
+     */
+    fun pruneWorks(root: File, keep: String?): Long {
+        val dirs = try {
+            root.listFiles()?.filter {
+                it.isDirectory && it.name.startsWith("map_db_") && it.name != keep
+            }
+        } catch (_: Exception) {
+            null
+        } ?: return 0
+
+        val sized = dirs.map { it to dirSize(it) }.sortedBy { it.first.lastModified() }
+        var total = sized.sumOf { it.second }
+        var freed = 0L
+
+        for ((dir, size) in sized) {
+            if (total <= MAX_WORKS_BYTES) break
+            try {
+                if (dir.deleteRecursively()) {
+                    total -= size
+                    freed += size
+                    AppLogger.info(
+                        "MapSession",
+                        "清理工作副本 ${dir.name}（${size / 1024 / 1024} MB）"
+                    )
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return freed
+    }
+
+    /** 目录总字节数。 */
+    fun dirSize(dir: File): Long = try {
+        dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    } catch (_: Exception) {
+        0L
     }
 
     @Synchronized

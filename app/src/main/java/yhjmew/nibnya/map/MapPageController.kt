@@ -1123,6 +1123,24 @@ class MapPageController(
                     mapView?.setBaseSource(s.seedSourceOrNull())
                     mapView?.centerOn(anchor.first * 16 + 8, anchor.second * 16 + 8)
                     mapView?.setGesturesEnabled(true)
+
+                    /*
+                     * 打开成功后做一次容量清理（2026-12-13）。
+                     *
+                     * 工作副本现在跨会话保留，多个世界加起来可能很大。
+                     * 这里在**后台**按「最久没用」的顺序删到 2 GB 以内，
+                     * 当前这份永远保留，所以不影响正在看的地图。
+                     */
+                    withContext(Dispatchers.IO) {
+                        try {
+                            s.pruneWorks(
+                                vm.worksDir(activity),
+                                s.workDir.name,
+                            )
+                        } catch (e: Throwable) {
+                            AppLogger.warn("MapPage", "清理工作副本失败：${e.message}")
+                        }
+                    }
                     setReadoutVisible(true)
                     s.trimBiomeMasks(currentDim)
                     mapView?.setBiomeMask(s.biomeMask(currentDim))
@@ -1667,10 +1685,16 @@ class MapPageController(
                     s.cleanupCopies()
                 } catch (_: Exception) {
                 }
-                try {
-                    s.workDir.deleteRecursively()
-                } catch (_: Exception) {
-                }
+                /*
+                 * ⚠️ **不再删工作目录**（2026-12-13）。
+                 *
+                 * db 副本现在跨会话保留（按存档固定命名），下次打开时
+                 * 只做增量同步 —— 玩家改了几个区块，就只复制那几个
+                 * `.ldb`，不需要重抄几百 MB。
+                 *
+                 * 删除改由「设置 → 清理地图缓存」与
+                 * [sweepStaleCopies] 负责，它们知道哪份该留。
+                 */
             }
         }
     }
@@ -1720,10 +1744,7 @@ class MapPageController(
                     s.cleanupCopies()
                 } catch (_: Exception) {
                 }
-                try {
-                    s.workDir.deleteRecursively()
-                } catch (_: Exception) {
-                }
+                // 工作目录要留着给下次增量同步用（见上面那段说明）
             }, "map-session-close").start()
         }
     }
@@ -1750,13 +1771,14 @@ class MapPageController(
 
         works.listFiles()?.forEach { f ->
             if (f.isDirectory) {
-                if (!f.name.startsWith("map_db_")) return@forEach
-                if (keepDir != null && f.absolutePath == keepDir) return@forEach
-                try {
-                    if (f.deleteRecursively()) removedDirs++
-                } catch (e: Exception) {
-                    AppLogger.warn("MapPage", "清理地图副本失败 ${f.name}: ${e.message}")
-                }
+                /*
+                 * ⚠️ 不要再无差别删除 `map_db_*`（2026-12-13）。
+                 *
+                 * 它们现在是**跨会话保留的工作副本**，删掉下次就得
+                 * 重新把整个 db 抄一遍（几百 MB）。清理交给设置页的
+                 * 「清理地图缓存」和容量上限（[MapSession.pruneWorks]）。
+                 */
+                return@forEach
             } else {
                 if (!f.name.startsWith("map_level_") || !f.name.endsWith(".dat")) return@forEach
                 if (keepDat != null && f.absolutePath == keepDat) return@forEach
