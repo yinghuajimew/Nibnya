@@ -899,12 +899,43 @@ class MapPageController(
 
     /** 长按地图 → 设为重生点。同样只记录，不写盘。 */
     private fun setPendingSpawn(blockX: Int, blockZ: Int) {
+        /*
+         * 重生点也要按地形修正 Y（2026-12-13）。
+         *
+         * 传送那边早就有这一步，重生点没有 —— 结果是「玩家站在
+         * 山脚下，长按山顶设重生点，Y 还是山脚的 64」，重进世界后
+         * 人卡在石头里或者悬空。
+         *
+         * 先落一个即时值让界面不卡，后台算完再覆盖。
+         */
         val y = baseY()
         pendingSpawn = Triple(blockX, y, blockZ)
         updateDirtyUi()
         setStatus(
             activity.getString(R.string.map_spawn_set, blockX, y, blockZ)
         )
+
+        val s = session ?: return
+        activity.lifecycleScope.launch {
+            val fixedY = withContext(Dispatchers.IO) {
+                try {
+                    s.safeY(blockX, blockZ, currentDim, y)
+                } catch (_: Throwable) {
+                    null
+                }
+            } ?: return@launch
+
+            // 期间用户可能又点了别处
+            val cur = pendingSpawn ?: return@launch
+            if (cur.first != blockX || cur.third != blockZ) return@launch
+            if (cur.second != y) return@launch
+
+            pendingSpawn = Triple(blockX, fixedY, blockZ)
+            updateDirtyUi()
+            setStatus(
+                activity.getString(R.string.map_spawn_set, blockX, fixedY, blockZ)
+            )
+        }
     }
 
     /**
