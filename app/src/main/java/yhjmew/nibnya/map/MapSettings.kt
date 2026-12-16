@@ -52,6 +52,47 @@ object MapSettings {
         prefs(ctx).edit().putInt("cache_mb", mb.coerceIn(CACHE_MB_MIN, CACHE_MB_MAX)).apply()
     }
 
+    // ── 存档更新检测（2026-12-16）──
+
+    /**
+     * 检测到原存档被游戏改过时，是否先弹窗询问。
+     *
+     * ## 默认关闭 = 自动重载
+     *
+     * 重新同步本身很快（增量同步只复制变化的几个文件），而且
+     * **不重载就意味着看到旧地形** —— 那不是「多一个选项」，
+     * 是数据错了。所以默认直接重载，只用状态栏说一声。
+     *
+     * ## 打开后
+     * 弹窗让用户决定。适合「正在对比新旧地形」这类场景 ——
+     * 自动刷新会把画面换掉。弹窗里带「不再提示」，勾了就
+     * 自动关掉这个开关（与「生成前询问裁剪」同一套做法）。
+     */
+    fun askBeforeReload(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("ask_before_reload", false)
+
+    fun setAskBeforeReload(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean("ask_before_reload", on).apply()
+    }
+
+    /**
+     * 是否保留地图工作副本（`Works/map_db_*`）。
+     *
+     * ## 默认开启
+     * 开着才能做增量同步：下次打开同一存档只复制变化的文件。
+     * 关掉后每次打开都全量复制（几百 MB），第二次打开明显变慢。
+     *
+     * 与「保留工作副本」（编辑器自己的 `working_db_*`）**不是同一个东西**：
+     *   · working_db_*  → 编辑器打开存档时的可写副本，可能含未保存的编辑
+     *   · map_db_*      → 地图页的只读快照，随时可重建
+     */
+    fun keepMapCopies(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("keep_map_copies", true)
+
+    fun setKeepMapCopies(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean("keep_map_copies", on).apply()
+    }
+
     // ── 瓦片磁盘缓存（U3，2026-12-07）──
 
     /**

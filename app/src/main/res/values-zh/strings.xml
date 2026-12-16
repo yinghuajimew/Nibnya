@@ -1293,4 +1293,15 @@ ID：%3$s
     <string name="map_cache_nothing">没有可清理的内容</string>
     <string name="map_pending_player">玩家 → (%1$d, %2$d, %3$d)</string>
     <string name="map_pending_spawn">重生点 → (%1$d, %2$d, %3$d)</string>
+    <string name="map_keep_copies_label">保留地图工作副本</string>
+    <string name="map_keep_copies_desc">下次打开同一存档时只同步变化的文件，不必重新复制整个数据库。关闭后每次打开都要完整复制一次。</string>
+    <string name="map_ask_reload_label">存档被修改时先询问</string>
+    <string name="map_ask_reload_desc">在游戏里改过存档后，地图会自动重新同步。打开这项则先弹窗询问。</string>
+    <string name="map_reload_title">存档已更新</string>
+    <string name="map_reload_msg">打开地图之后，这个存档在游戏里被修改过。要重新加载以显示最新地形吗？</string>
+    <string name="map_reload_btn">重新加载</string>
+    <string name="map_reload_syncing">存档已更新，正在重新同步…</string>
+    <string name="map_reload_done">地图已更新</string>
+    <string name="map_reload_later">稍后</string>
+    <string name="tile_cache_clear_confirm_hint">清理后下次打开地图会重新生成这些图块，只是第一次会慢一些。</string>
 </resources>

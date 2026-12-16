@@ -48,6 +48,15 @@ class MapSession private constructor(
         private set
 
     /**
+     * 这个工作副本是临时的吗（2026-12-16）。
+     *
+     * 用户在设置里关掉「保留工作副本」时为 true：
+     * 目录名带 `_tmp_`，会话结束时删除。关掉的意义就是不占磁盘，
+     * 留着反而违背了用户的意图。
+     */
+    val isTemporary: Boolean get() = workDir.name.startsWith("map_db_tmp_")
+
+    /**
      * 打开这份副本时，**原存档**的指纹（2026-12-13）。
      *
      * ## 为什么需要
@@ -222,7 +231,17 @@ class MapSession private constructor(
              * 在不同文件系统上行为不一致。取短哈希最省事。
              */
             val stableId = worldFolder.hashCode().toUInt().toString(16)
-            val workDir = File(vm.worksDir(ctx), "map_db_$stableId")
+            val keepCopy = MapSettings.keepMapCopies(ctx)
+            /*
+             * 关掉「保留工作副本」时用时间戳命名 —— 每个都是新目录，
+             * 等价于每次都全量复制，且在会话结束时删除（见 [isTemporary]）。
+             *
+             * 留着固定名却每次全量复制是矛盾的：目录里会混着上一次的
+             * 旧文件，而 syncIncremental 的「删掉源里没有的」虽然能
+             * 兜住，但用户既然明确关掉了保留，就不该还占着磁盘。
+             */
+            val dirName = if (keepCopy) "map_db_$stableId" else "map_db_tmp_${System.currentTimeMillis()}"
+            val workDir = File(vm.worksDir(ctx), dirName)
             if (!workDir.exists()) workDir.mkdirs()
 
             /*

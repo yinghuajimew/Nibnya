@@ -1,6 +1,7 @@
 package yhjmew.nibnya.editor.dialogs
 
 import yhjmew.nibnya.map.MapSettings
+import yhjmew.nibnya.map.MapCacheInfo
 import yhjmew.nibnya.util.AppFont.tf
 import yhjmew.nibnya.util.FontAlertDialog
 import android.app.AlertDialog
@@ -1002,116 +1003,143 @@ fun MainActivity.showAppInfoDialog() {
         }
     }
 
-    // ---- 瓦片磁盘缓存（U3，2026-12-07）----
+    // ---- 地图缓存（2026-12-16 合并）----
+    //
+    // 原来这里只管「瓦片磁盘缓存」，另有一套统计我在「编辑器」页里
+    // 加过（工作副本 / 临时文件）。两处都在说「地图占了多少磁盘」，
+    // 数字还不一样 —— 用户只会更困惑。现在统一到这里：
+    //   开关：瓦片写入磁盘 / 保留工作副本
+    //   统计：瓦片 + 工作副本 + 临时
+    //   清理：两个按钮，代价不同
     run {
         val act = this@showAppInfoDialog
-        val cb = dialogView.findViewById<android.widget.CheckBox?>(R.id.cb_tile_disk_cache)
+        val cbTile = dialogView.findViewById<android.widget.CheckBox?>(R.id.cb_tile_disk_cache)
+        val cbKeep = dialogView.findViewById<android.widget.CheckBox?>(R.id.cb_map_keep_copies)
         val tvSize = dialogView.findViewById<TextView?>(R.id.tv_tile_cache_size)
-        val btnClear = dialogView.findViewById<Button?>(R.id.btn_tile_cache_clear)
+        val btnClearTiles = dialogView.findViewById<Button?>(R.id.btn_tile_cache_clear)
+        val btnClearWorks = dialogView.findViewById<Button?>(R.id.btn_map_clear_works)
+
+        val worksRoot = worldVM.worksDir(act)
 
         /**
-         * 缓存根目录。
+         * 统计并刷新显示。
          *
-         * 必须与 MapSession 用同一个路径（由 WorldViewModel.worksDir 决定），
-         * 否则这里显示的占用和实际写入的地方对不上。
+         * 要遍历目录，务必在 IO 线程里跑 —— 瓦片多的时候
+         * 几万个文件，主线程数一遍就是几百毫秒的卡顿。
          */
-        fun cacheRoot(): java.io.File = java.io.File(worldVM.worksDir(act), "tiles")
-
-        /**
-         * 统计缓存：字节数 + 块数。
-         *
-         * ## 为什么要显示块数
-         * 用户反馈「开了没增加」—— 只显示大小的话，
-         * 刚生成的十几块瓦片可能只有几十 KB，显示成「0.0 MB」，
-         * 看起来像没生效。块数是整数，能立刻看出「确实在写」。
-         */
-        fun statsOf(): Pair<Long, Int> = try {
-            var bytes = 0L
-            var count = 0
-            cacheRoot().walkTopDown().forEach {
-                if (it.isFile) {
-                    bytes += it.length()
-                    count++
+        fun refresh() {
+            tvSize?.text = getString(R.string.map_cache_measuring)
+            Thread {
+                val b = MapCacheInfo.measure(act, worksRoot)
+                runOnUiThread {
+                    tvSize?.text = getString(
+                        R.string.map_cache_detail_fmt,
+                        MapCacheInfo.format(b.tiles),
+                        MapCacheInfo.format(b.workCopies),
+                        MapCacheInfo.format(b.tempLevelDat),
+                    )
+                    // 没有内容时禁用，避免误点后什么都没发生
+                    btnClearTiles?.isEnabled = b.tiles > 0
+                    btnClearTiles?.alpha = if (b.tiles > 0) 1f else 0.4f
+                    btnClearWorks?.isEnabled = b.workCopies > 0
+                    btnClearWorks?.alpha = if (b.workCopies > 0) 1f else 0.4f
                 }
-            }
-            bytes to count
-        } catch (_: Throwable) {
-            0L to 0
+            }.start()
         }
 
-        fun refreshSize() {
-            val (bytes, count) = statsOf()
-            tvSize?.text = if (count > 0) {
-                getString(R.string.tile_cache_size_count, formatBytesForAudit(bytes), count)
-            } else {
-                getString(R.string.tile_cache_empty)
-            }
-            // 缓存为空时「清理」没有意义，禁用掉避免误点
-            btnClear?.isEnabled = bytes > 0
-            btnClear?.alpha = if (bytes > 0) 1f else 0.4f
-        }
-
-        cb?.isChecked = MapSettings.diskCacheEnabled(act)
-        refreshSize()
-
-        cb?.setOnCheckedChangeListener { _, checked ->
+        // ── 瓦片写入磁盘 ──
+        cbTile?.isChecked = MapSettings.diskCacheEnabled(act)
+        cbTile?.setOnCheckedChangeListener { _, checked ->
             MapSettings.setDiskCacheEnabled(act, checked)
             /*
              * 不重建界面：开关只影响「下次生成瓦片时写不写磁盘」，
              * 当前已经画出来的图不受影响。下次进地图页自然生效。
              */
-            toast(
-                getString(
-                    if (checked) R.string.tile_cache_on else R.string.tile_cache_off
-                )
-            )
-            refreshSize()
+            val msg = getString(if (checked) R.string.tile_cache_on else R.string.tile_cache_off)
+            Toast.makeText(act, msg, Toast.LENGTH_SHORT).show()
+            refresh()
+        }
 
+        // ── 保留地图工作副本 ──
+        cbKeep?.isChecked = MapSettings.keepMapCopies(act)
+        cbKeep?.setOnCheckedChangeListener { _, checked ->
+            MapSettings.setKeepMapCopies(act, checked)
             /*
-             * 打开之后**立刻给一次实测说明**（2026-12-07）。
+             * 关掉时**立刻**清掉现有副本。
              *
-             * 用户反馈「开了没有任何提示、占用也不增加」—— 因为
-             * 缓存只在真正画地图时才写入，而设置页里完全看不出来。
-             * 这里直接把状态说清楚：要么已经有数据，要么告诉他
-             * 「去打开一次地图才会开始写」。
+             * 和「保留工作副本」那边同样的道理：用户关掉开关的直觉
+             * 含义是「不要再占我的空间」，而不是「从下次开始」。
+             * 不过要留着一个：没有当前正在用的那份，切回地图页
+             * 会断开。
              */
-            if (checked) {
-                val (bytes, count) = statsOf()
-                if (count > 0) {
-                    toast(
-                        getString(
-                            R.string.tile_cache_on_has_data,
-                            formatBytesForAudit(bytes),
-                            count,
-                        )
-                    )
-                }
+            if (!checked) {
+                Thread {
+                    MapCacheInfo.clearWorkCopies(worksRoot, keep = null)
+                    runOnUiThread { refresh() }
+                }.start()
+            } else {
+                refresh()
             }
         }
 
-        btnClear?.setOnClickListener {
-            val (bytes, count) = statsOf()
-            if (bytes <= 0) return@setOnClickListener
-
-            AlertDialog.Builder(act)
-                .setTitle(getString(R.string.tile_cache_clear))
-                .setMessage(
-                    getString(
-                        R.string.tile_cache_clear_confirm,
-                        formatBytesForAudit(bytes),
-                        count,
-                    )
-                )
+        // ── 清理瓦片（代价小）──
+        btnClearTiles?.setOnClickListener {
+            FontAlertDialog.DlgBuilder(act)
+                .setTitle(getString(R.string.map_btn_clear_tiles))
+                .setMessage(getString(R.string.tile_cache_clear_confirm_hint))
                 .setPositiveButton(getString(R.string.btn_clear)) { _, _ ->
-                    try {
-                        cacheRoot().deleteRecursively()
-                    } catch (_: Throwable) {
-                    }
-                    refreshSize()
-                    toast(getString(R.string.tile_cache_cleared))
+                    Thread {
+                        val before = MapCacheInfo.measure(act, worksRoot).tiles
+                        MapCacheInfo.clearTiles(worksRoot)
+                        runOnUiThread {
+                            Toast.makeText(
+                                act,
+                                if (before > 0)
+                                    getString(R.string.map_cache_cleared, MapCacheInfo.format(before))
+                                else getString(R.string.map_cache_nothing),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                            refresh()
+                        }
+                    }.start()
                 }
                 .setNegativeButton(getString(R.string.btn_cancel), null)
                 .show()
+        }
+
+        // ── 清理工作副本（代价大：下次要重新全量复制）──
+        btnClearWorks?.setOnClickListener {
+            FontAlertDialog.DlgBuilder(act)
+                .setTitle(getString(R.string.map_cache_confirm_works_title))
+                .setMessage(getString(R.string.map_cache_confirm_works_msg))
+                .setPositiveButton(getString(R.string.btn_ok)) { _, _ ->
+                    Thread {
+                        val before = MapCacheInfo.measure(act, worksRoot).workCopies
+                        MapCacheInfo.clearWorkCopies(worksRoot)
+                        runOnUiThread {
+                            Toast.makeText(
+                                act,
+                                if (before > 0)
+                                    getString(R.string.map_cache_cleared, MapCacheInfo.format(before))
+                                else getString(R.string.map_cache_nothing),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                            refresh()
+                        }
+                    }.start()
+                }
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .show()
+        }
+
+        refresh()
+    }
+
+    // ---- 存档被修改时先询问（2026-12-16）----
+    dialogView.findViewById<CheckBox?>(R.id.cb_map_ask_reload)?.let { cb ->
+        cb.isChecked = MapSettings.askBeforeReload(this@showAppInfoDialog)
+        cb.setOnCheckedChangeListener { _, checked ->
+            MapSettings.setAskBeforeReload(this@showAppInfoDialog, checked)
         }
     }
 

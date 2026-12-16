@@ -9,11 +9,6 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import yhjmew.nibnya.R
 import yhjmew.nibnya.map.MapSettings
-import yhjmew.nibnya.map.MapCacheInfo
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * 设置页「编辑器」标签里的地图渲染设置。
@@ -95,9 +90,6 @@ object MapSettingsUi {
 
         // bindPresetSpinner 是 MainActivity 的扩展函数，receiver 必须是它
         val act = ctx as? yhjmew.nibnya.MainActivity ?: return
-
-        // 地图缓存统计与清理（2026-12-13）
-        bindCache(ctx, root, act)
 
         for (spec in specs) {
             val sp = root.findViewById<Spinner?>(spec.spinnerId) ?: continue
@@ -219,96 +211,13 @@ object MapSettingsUi {
         }
     }
 
-    /**
-     * 绑定「地图缓存」区块（2026-12-13）。
+    /*
+     * 地图缓存的统计与清理已合并到「设置 → 数据」页（2026-12-16）。
      *
-     * ## 为什么要单独一个函数
-     * 统计要遍历目录（可能几十万个文件），必须离开主线程；
-     * 清理之后还要重新统计。这段逻辑和前面的数值设置没有交集。
+     * 原来这里（「编辑器」页）也有一份，和「数据」页的瓦片缓存
+     * 说的是同一件事，数字却不一样。地图缓存属于「数据」，
+     * 不属于「编辑器」的渲染参数。
      */
-    private fun bindCache(
-        ctx: Context,
-        root: android.view.View,
-        act: yhjmew.nibnya.MainActivity,
-    ) {
-        val tvTotal = root.findViewById<android.widget.TextView?>(R.id.tv_map_cache_total)
-            ?: return
-        val tvDetail = root.findViewById<android.widget.TextView?>(R.id.tv_map_cache_detail)
-        val btnTiles = root.findViewById<android.widget.Button?>(R.id.btn_map_clear_tiles)
-        val btnWorks = root.findViewById<android.view.View?>(R.id.btn_map_clear_works)
-
-        val worksRoot = act.worldVM.worksDir(act)
-
-        /*
-         * 重新统计。用 activity 的协程作用域，对话框关掉时自动取消。
-         */
-        fun refresh() {
-            tvTotal.text = ctx.getString(R.string.map_cache_measuring)
-            act.lifecycleScope.launch {
-                val b = withContext(Dispatchers.IO) {
-                    MapCacheInfo.measure(ctx, worksRoot)
-                }
-                tvTotal.text = MapCacheInfo.format(b.total)
-                tvDetail?.text = ctx.getString(
-                    R.string.map_cache_detail_fmt,
-                    MapCacheInfo.format(b.tiles),
-                    MapCacheInfo.format(b.workCopies),
-                    MapCacheInfo.format(b.tempLevelDat),
-                )
-            }
-        }
-
-        btnTiles?.setOnClickListener {
-            act.lifecycleScope.launch {
-                val freed = withContext(Dispatchers.IO) {
-                    // 先量一次，清完才知道释放了多少
-                    val before = MapCacheInfo.measure(ctx, worksRoot).tiles
-                    MapCacheInfo.clearTiles(worksRoot)
-                    before
-                }
-                toast(act, if (freed > 0) {
-                    ctx.getString(R.string.map_cache_cleared, MapCacheInfo.format(freed))
-                } else {
-                    ctx.getString(R.string.map_cache_nothing)
-                })
-                refresh()
-            }
-        }
-
-        btnWorks?.setOnClickListener {
-            /*
-             * 清工作副本的代价比清瓦片大得多：下次打开世界要重新
-             * 复制整个 db。先问一句，别让用户手滑。
-             */
-            yhjmew.nibnya.util.FontAlertDialog.DlgBuilder(act)
-                .setTitle(ctx.getString(R.string.map_cache_confirm_works_title))
-                .setMessage(ctx.getString(R.string.map_cache_confirm_works_msg))
-                .setPositiveButton(ctx.getString(R.string.btn_ok)) { d, _ ->
-                    act.lifecycleScope.launch {
-                        val freed = withContext(Dispatchers.IO) {
-                            val before = MapCacheInfo.measure(ctx, worksRoot).workCopies
-                            MapCacheInfo.clearWorkCopies(worksRoot)
-                            before
-                        }
-                        toast(act, if (freed > 0) {
-                            ctx.getString(R.string.map_cache_cleared, MapCacheInfo.format(freed))
-                        } else {
-                            ctx.getString(R.string.map_cache_nothing)
-                        })
-                        refresh()
-                    }
-                    d.dismiss()
-                }
-                .setNegativeButton(ctx.getString(R.string.btn_cancel)) { d, _ -> d.dismiss() }
-                .show()
-        }
-
-        refresh()
-    }
-
-    private fun toast(act: android.app.Activity, msg: String) {
-        android.widget.Toast.makeText(act, msg, android.widget.Toast.LENGTH_SHORT).show()
-    }
 
     private fun bindCheck(
         root: android.view.View,

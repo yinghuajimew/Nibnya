@@ -1292,11 +1292,22 @@ The file will be removed permanently.</string>
     <string name="map_desc_cache">Work copies let the map open quickly next time by syncing only changed files. Clearing them forces a full copy again.</string>
     <string name="map_btn_clear_tiles">Clear tiles</string>
     <string name="map_btn_clear_works">Clear work copies</string>
-    <string name="map_cache_detail_fmt">%1$s tiles · %2$s work copies · %3$s temp</string>
+    <string name="map_cache_detail_fmt">Tiles %1$s · Work copies %2$s · Temp %3$s</string>
     <string name="map_cache_cleared">Cleared %1$s</string>
     <string name="map_cache_confirm_works_title">Clear work copies?</string>
     <string name="map_cache_confirm_works_msg">The next time you open a world, its whole database will be copied again (could take several seconds). Tiles are not affected.</string>
     <string name="map_cache_nothing">Nothing to clear</string>
     <string name="map_pending_player">Player → (%1$d, %2$d, %3$d)</string>
     <string name="map_pending_spawn">Spawn → (%1$d, %2$d, %3$d)</string>
+    <string name="map_keep_copies_label">Keep map work copies</string>
+    <string name="map_keep_copies_desc">Lets the next open of the same world copy only changed files instead of the whole database. Turning this off makes every open a full copy.</string>
+    <string name="map_ask_reload_label">Ask before reloading a changed world</string>
+    <string name="map_ask_reload_desc">When the world was changed in-game, the map reloads and syncs automatically. Turn this on to be asked first.</string>
+    <string name="map_reload_title">World changed</string>
+    <string name="map_reload_msg">This world was modified in-game since the map was opened. Reload to show the latest terrain?</string>
+    <string name="map_reload_btn">Reload</string>
+    <string name="map_reload_syncing">World changed — reloading…</string>
+    <string name="map_reload_done">Map updated</string>
+    <string name="map_reload_later">Not now</string>
+    <string name="tile_cache_clear_confirm_hint">Tiles will be regenerated the next time you open the map; the first load will be slower.</string>
 </resources>

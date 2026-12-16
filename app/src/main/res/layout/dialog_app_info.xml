@@ -890,92 +890,22 @@
                 android:textColor="@color/app_text_secondary"
                 android:layout_marginBottom="8dp" />
 
-            <!-- ===== 地图缓存（2026-12-13）===== -->
+            <!-- 存档更新时先询问（2026-12-16） -->
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginTop="12dp"
-                android:layout_marginBottom="10dp"
-                android:background="@color/app_divider" />
-
-            <LinearLayout
+            <CheckBox
+                android:id="@+id/cb_map_ask_reload"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:layout_height="wrap_content"
-                    android:text="@string/map_title_cache_size"
-                    android:textColor="@color/app_text_primary"
-                    android:textSize="14sp" />
-
-                <TextView
-                    android:id="@+id/tv_map_cache_total"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/map_cache_measuring"
-                    android:textColor="@color/app_text_secondary"
-                    android:textSize="14sp" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/tv_map_cache_detail"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text=""
-                android:textSize="12sp"
-                android:textColor="@color/app_text_secondary"
-                android:layout_marginTop="2dp" />
+                android:text="@string/map_ask_reload_label"
+                android:textSize="14sp" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/map_desc_cache"
+                android:text="@string/map_ask_reload_desc"
                 android:textSize="12sp"
                 android:textColor="@color/app_text_secondary"
-                android:layout_marginTop="4dp"
                 android:layout_marginBottom="8dp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginBottom="6dp">
-
-                <Button
-                    android:id="@+id/btn_map_clear_tiles"
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:layout_height="wrap_content"
-                    android:text="@string/map_btn_clear_tiles"
-                    android:textSize="12sp"
-                    android:textAllCaps="false"
-                    android:maxLines="2"
-                    android:minHeight="0dp"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp"
-                    android:textColor="#2196F3"
-                    android:backgroundTint="#00000000" />
-
-                <Button
-                    android:id="@+id/btn_map_clear_works"
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:layout_height="wrap_content"
-                    android:text="@string/map_btn_clear_works"
-                    android:textSize="12sp"
-                    android:textAllCaps="false"
-                    android:maxLines="2"
-                    android:minHeight="0dp"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp"
-                    android:textColor="#E53935"
-                    android:backgroundTint="#00000000" />
-            </LinearLayout>
 
             <!-- 提示停留 -->
             <LinearLayout
@@ -1074,10 +1004,17 @@
                 android:layout_marginBottom="14dp" />
 
             <!--
-              瓦片磁盘缓存（U3，2026-12-07）
+              地图缓存（2026-12-16 合并）
 
-              放在会话保留下面：两者都是「省一次重新生成」，
-              而且都会占磁盘 —— 用户看的时候应该放在一起比较。
+              原来「编辑器」页和这里各有一套：
+                · 编辑器页：我先前加的工作副本 / 临时文件统计
+                · 数据页：  早先有的瓦片磁盘缓存开关
+              两处都在说「地图占了多少磁盘」，用户看到两个不同的数字
+              只会更困惑。现在统一到这一处 —— 地图缓存本来就是
+              「数据」的事，不是「编辑器外观」的事。
+
+              顺序：开关 → 占用明细 → 清理。先决定要不要存，
+              再看存了多少，最后才是清。
             -->
             <CheckBox
                 android:id="@+id/cb_tile_disk_cache"
@@ -1094,6 +1031,23 @@
                 android:textColor="@color/app_text_secondary"
                 android:layout_marginBottom="4dp" />
 
+            <!-- 保留地图工作副本（增量同步的前提） -->
+            <CheckBox
+                android:id="@+id/cb_map_keep_copies"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/map_keep_copies_label"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/map_keep_copies_desc"
+                android:textSize="12sp"
+                android:textColor="@color/app_text_secondary"
+                android:layout_marginBottom="10dp" />
+
+            <!-- 占用明细 -->
             <TextView
                 android:id="@+id/tv_tile_cache_size"
                 android:layout_width="match_parent"
@@ -1102,21 +1056,45 @@
                 android:textColor="@color/app_text_tertiary"
                 android:layout_marginBottom="6dp" />
 
-            <Button
-                android:tag="plain"
-                android:id="@+id/btn_tile_cache_clear"
-                style="?android:attr/borderlessButtonStyle"
+            <!-- 两个清理按钮并排：代价不同，放一起便于比较 -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="36dp"
-                android:text="@string/tile_cache_clear"
-                android:textAllCaps="false"
-                android:textColor="@color/c_danger"
-                android:textSize="13sp"
-                android:gravity="start|center_vertical"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
-                android:layout_marginBottom="14dp" />
+                android:orientation="horizontal"
+                android:layout_marginBottom="14dp">
+
+                <Button
+                    android:tag="plain"
+                    android:id="@+id/btn_tile_cache_clear"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:minHeight="36dp"
+                    android:text="@string/map_btn_clear_tiles"
+                    android:textAllCaps="false"
+                    android:textColor="@color/c_danger"
+                    android:textSize="13sp"
+                    android:gravity="center"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp" />
+
+                <Button
+                    android:tag="plain"
+                    android:id="@+id/btn_map_clear_works"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:minHeight="36dp"
+                    android:text="@string/map_btn_clear_works"
+                    android:textAllCaps="false"
+                    android:textColor="@color/c_danger"
+                    android:textSize="13sp"
+                    android:gravity="center"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp" />
+            </LinearLayout>
 
 <!-- 保存前自动备份 -->
             <CheckBox

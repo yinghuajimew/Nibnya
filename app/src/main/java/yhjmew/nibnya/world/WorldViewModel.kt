@@ -3318,18 +3318,27 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
 
         dir.listFiles()?.forEach {
             /*
-             * ⚠️ `map_db_` 必须在这里清。
+             * 地图工作副本（`map_db_<存档哈希>`）。
              *
-             * 地图页每次 open() 都会把整个存档 db 复制进 Works/map_db_<时间戳>，
-             * 一个存档动辄几十 MB。以前这里只清 working_db_ / db_restore_，
-             * 地图副本就一直躺着，积累到十几个目录、占掉几百 MB —— 而且
-             * 用户在文件管理器里看得见，观感很差。
+             * ## 历史
+             * 早期地图页每次 open() 都新建一个 `map_db_<时间戳>` 并全量
+             * 复制存档 db。那时无条件删除是对的 —— 删了只是重抄一遍。
              *
-             * 地图是只读预览，没有「没保存的编辑」会丢，重启时直接删是安全的。
-             * 它**不参与**会话保留。
+             * ## 现在（2026-12-16）
+             * 目录名改成了**按存档固定**，跨会话保留，配合增量同步
+             * 只复制变化的文件。无条件删除会把这份收益整个抹掉：
+             * 每次启动后第一次打开世界又回到全量复制几百 MB。
+             *
+             * 所以改成跟 `working_db_` 一样的策略：
+             *   · 容量由 MapSession.pruneWorks（2 GB，最久未用优先）控制
+             *   · 用户可在「设置 → 数据 → 地图缓存」里手动清空
+             *   · 这里只清「超龄」的，防止几个月不用的存档一直占地方
              */
             if (it.isDirectory && it.name.startsWith("map_db_")) {
-                deleteRecursive(it)
+                val age = now - it.lastModified()
+                if (age > maxAgeMs) {
+                    deleteRecursive(it)
+                }
                 return@forEach
             }
 

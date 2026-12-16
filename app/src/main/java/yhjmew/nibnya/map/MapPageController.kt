@@ -267,28 +267,96 @@ class MapPageController(
             }
             if (!stale || s !== session) return@launch
 
-            worldReloadBusy = true
-            try {
-                AppLogger.info("MapPage", "原存档已被改动，重新同步地图")
-                /*
-                 * 记住视口，重建后回到原处 —— 玩家刚看完的地方
-                 * 突然跳回出生点会很困惑。
-                 */
-                val cx = mapView?.centerBlockX
-                val cz = mapView?.centerBlockZ
-                val bpp = mapView?.currentBpp
-
-                dropSessionAndWait()
-                if (visible && folder != null) {
-                    openWorld()
-                    if (cx != null && cz != null) {
-                        mapView?.centerOn(cx, cz)
-                        if (bpp != null) mapView?.setBpp(bpp)
-                    }
-                }
-            } finally {
-                worldReloadBusy = false
+            /*
+             * 默认直接重载（2026-12-16）。
+             *
+             * 用户反馈：「问题是不管第二点还是第三点都没有一个弹窗
+             * 去告诉用户要不要去决定？虽然是无感」。
+             *
+             * 无感本身是对的 —— 重载只是把旧地形换成新地形，没有
+             * 任何数据会被丢弃，让用户决策反而是把内部实现细节
+             * 推给他。但完全不说是另一个问题：画面突然刷新、瓦片
+             * 重新加载，用户会以为出故障了。
+             *
+             * 所以默认 = 自动重载 + 状态栏说一句。
+             * 需要先决定的人可以在设置里打开「存档被修改时先询问」。
+             */
+            if (MapSettings.askBeforeReload(activity)) {
+                promptReload()
+            } else {
+                reloadSession(announce = true)
             }
+        }
+    }
+
+    /**
+     * 询问后再重载。
+     *
+     * 弹窗带「不再提示」—— 和「生成前询问裁剪」同一套做法：
+     * 用户一旦表示「以后都这样」，就不该再问第二次。
+     */
+    private fun promptReload() {
+        if (worldReloadBusy) return
+        val act = activity
+
+        val chk = android.widget.CheckBox(act).apply {
+            text = act.getString(R.string.chk_dont_ask_again)
+            val pad = (10 * act.resources.displayMetrics.density).toInt()
+            setPadding(pad * 2, pad, 0, pad)
+        }
+
+        FontAlertDialog.DlgBuilder(act)
+            .setTitle(act.getString(R.string.map_reload_title))
+            .setMessage(act.getString(R.string.map_reload_msg))
+            .setView(chk)
+            .setPositiveButton(act.getString(R.string.map_reload_btn)) { _, _ ->
+                if (chk.isChecked) MapSettings.setAskBeforeReload(act, false)
+                activity.lifecycleScope.launch { reloadSession(announce = true) }
+            }
+            .setNegativeButton(act.getString(R.string.map_reload_later), null)
+            .show()
+    }
+
+    /**
+     * 重建会话（增量同步 + 重建内存缓存）。
+     *
+     * ## 为什么整份重建，而不是局部更新
+     * 增量同步只解决了「复制多少」；内存里的瓦片、遮罩、实体、
+     * 区块索引全都基于旧数据。局部更新要追踪「哪个瓦片由哪些区块
+     * 构成」，这套依赖关系目前没有维护，贸然局部更新很容易出现
+     * 「一半新一半旧」的错位。
+     *
+     * 重建一次几百毫秒（增量同步很快），换来的是「绝对正确」。
+     *
+     * @param announce 是否在状态栏提示 —— 用户主动点「重新加载」
+     *                 时不需要再告诉他「正在重新加载」
+     */
+    private suspend fun reloadSession(announce: Boolean) {
+        if (worldReloadBusy) return
+        worldReloadBusy = true
+        try {
+            AppLogger.info("MapPage", "原存档已被改动，重新同步地图")
+            if (announce) setStatus(activity.getString(R.string.map_reload_syncing))
+
+            /*
+             * 记住视口，重建后回到原处 —— 玩家刚看完的地方
+             * 突然跳回出生点会很困惑。
+             */
+            val cx = mapView?.centerBlockX
+            val cz = mapView?.centerBlockZ
+            val bpp = mapView?.currentBpp
+
+            dropSessionAndWait()
+            if (visible && folder != null) {
+                openWorld()
+                if (cx != null && cz != null) {
+                    mapView?.centerOn(cx, cz)
+                    if (bpp != null) mapView?.setBpp(bpp)
+                }
+                if (announce) setStatus(activity.getString(R.string.map_reload_done))
+            }
+        } finally {
+            worldReloadBusy = false
         }
     }
 
