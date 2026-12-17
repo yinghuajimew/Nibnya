@@ -808,6 +808,23 @@ class MapView @JvmOverloads constructor(
     private var downBlockX: Int = 0
     private var downBlockZ: Int = 0
 
+    /**
+     * 本次手势是否已经是多指（2026-12-17）。
+     *
+     * ## 为什么需要这个标记
+     * 多选模式下「单指 = 框选、双指 = 平移」。但触摸事件是**同一个序列**：
+     * ```
+     * ACTION_DOWN         第一根手指落下 → 被当成框选起点
+     * ACTION_POINTER_DOWN 第二根手指落下 → 此时必须放弃框选
+     * ACTION_MOVE         → 走双指平移
+     * ACTION_POINTER_UP   一根抬起       → 仍未结束
+     * ACTION_UP           最后一根抬起   → 不能提交框选
+     * ```
+     * 之前没处理 POINTER_DOWN/POINTER_UP，结果双指平移时：
+     * 起点还留在第一根手指的位置，松手就被当成一次框选提交了。
+     */
+    private var multiTouch = false
+
     /** 选区变化回调。传的是已选区块数。 */
     var onSelectionChanged: ((chunkCount: Int) -> Unit)? = null
 
@@ -962,13 +979,17 @@ class MapView @JvmOverloads constructor(
                 if (!gesturesEnabled) return false
 
                 /*
-                 * 多选模式下，单指拖动 = 框选，而不是平移（2026-12-17）。
+                 * 多选模式：单指 = 框选，双指 = 平移（2026-12-17）。
                  *
-                 * 平移在这时要靠双指 —— 见 onTouchEvent 里对
-                 * pointerCount 的处理。两者不能共用同一根手指：
-                 * 用户既想框选又想让地图跟着走，结果会两边都不准。
+                 * ⚠️ GestureDetector 在双指期间**仍会**回调 onScroll
+                 * （它只看到「有指针在移动」）。如果只判断 selectionMode，
+                 * 双指平移会同时画出框选矩形 —— 用户反馈的正是这个。
+                 *
+                 * 判据用 multiTouch（在 ACTION_POINTER_DOWN 置位）
+                 * 而不是 pointerCount：后者在两根手指落下、抬起一根之后
+                 * 就变成 1，会让余下的那根手指突然开始框选。
                  */
-                if (selectionMode) {
+                if (selectionMode && !multiTouch && e2.pointerCount <= 1) {
                     val (bx, bz) = screenToBlock(e2.x, e2.y)
                     dragToX = bx
                     dragToZ = bz
@@ -1165,6 +1186,7 @@ class MapView @JvmOverloads constructor(
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                multiTouch = false
                 downX = event.x
                 downY = event.y
                 val (bx, bz) = screenToBlock(event.x, event.y)
@@ -1178,14 +1200,47 @@ class MapView @JvmOverloads constructor(
                     dragToZ = bz
                 }
             }
-            MotionEvent.ACTION_UP -> {
-                if (selectionMode) finishSelectionGesture(event)
+
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                /*
+                 * 第二根手指落下 = 用户要缩放/平移，不是框选（2026-12-17）。
+                 *
+                 * 立刻作废框选预览，并把整段手势标记成多指 ——
+                 * 后面哪怕只剩一根手指，「松手提交框选」也不能发生，
+                 * 否则就会凭空多出一块根本没拖过的选区。
+                 */
+                multiTouch = true
+                dragFromX = null
+                dragFromZ = null
+                dragToX = null
+                dragToZ = null
+                invalidate()
             }
+
+            MotionEvent.ACTION_POINTER_UP -> {
+                /*
+                 * 抬起一根、还剩一根：手势仍在进行中。
+                 * 这里**不**重置 multiTouch —— 双指平移完接着用单指平移
+                 * 是自然的连贯动作，不该在中途突然变成框选。
+                 * 真正重置要等整段手势结束（ACTION_UP）。
+                 */
+            }
+
+            MotionEvent.ACTION_UP -> {
+                if (selectionMode && !multiTouch) finishSelectionGesture(event)
+                dragFromX = null
+                dragFromZ = null
+                dragToX = null
+                dragToZ = null
+                multiTouch = false
+            }
+
             MotionEvent.ACTION_CANCEL -> {
                 dragFromX = null
                 dragFromZ = null
                 dragToX = null
                 dragToZ = null
+                multiTouch = false
                 invalidate()
             }
         }
