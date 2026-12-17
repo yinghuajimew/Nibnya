@@ -511,13 +511,22 @@ class ChunkReader(private val db: LevelDb) {
                     val bi = indices[idx]
                     if (bi in palette.indices) {
                         val id = palette[bi]
-                        if (id > 0) {
+                        /*
+                         * ⚠️ 必须是 `>= 0`，不能是 `> 0`（2026-12-17 修）。
+                         *
+                         * 群系 id 0 = 海洋，是**合法群系**。写成 `> 0`
+                         * 会让整片海洋被判成「没有群系数据」：地图上那片
+                         * 灰掉、长按也读不出群系名。
+                         *
+                         * 无效值用的是 -1（palette 里的 none），不是 0。
+                         */
+                        if (id >= 0) {
                             found = id
                             break
                         }
                     }
                 }
-                if (found > 0) {
+                if (found >= 0) {
                     top[x * 16 + z] = found
                 }
             }
