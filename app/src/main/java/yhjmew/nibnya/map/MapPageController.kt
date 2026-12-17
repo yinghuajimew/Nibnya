@@ -320,9 +320,32 @@ class MapPageController(
         activity.pickWorldForMap()
     }
 
+    /**
+     * 切换「没有打开世界」的空态（2026-12-17 扩展）。
+     *
+     * ## 为什么不只隐藏覆盖层
+     * 以前这里只控制那块黑色覆盖层。但顶栏的维度胶囊、⋮ 菜单、
+     * 网格图标、两个浮动按钮都还在 —— 用户在没有存档的页面上
+     * 点它们，要么弹出「请先打开世界」，要么干脆什么都不发生。
+     *
+     * 这就是「永远不可用的菜单项」：它们看着能点，实际无意义。
+     * 按上下文直接隐藏，比点了给一句提示更诚实。
+     *
+     * ## 保留什么
+     * 世界名那一栏保留 —— 它是「点击选择存档」的入口。
+     */
     private fun showEmptyOverlay(on: Boolean) {
         emptyOverlay?.visibility =
             if (on) android.view.View.VISIBLE else android.view.View.GONE
+
+        val v = if (on) android.view.View.GONE else android.view.View.VISIBLE
+        tvDim?.visibility = v
+        tvGrid?.visibility = v
+        btnMore?.visibility = v
+        btnLocate?.visibility = v
+        btnFit?.visibility = v
+        // 抽屉在空态下也没有内容可操作，整块收起
+        activity.findViewById<android.view.View?>(R.id.layout_map_drawer)?.visibility = v
     }
 
     // ── 底部抽屉（2026-12-09）──
@@ -1056,44 +1079,51 @@ class MapPageController(
             append("  区块($cx, $cz)")
         }
 
-        val items = arrayOf(
-            act.getString(R.string.map_menu_teleport_here),
-            act.getString(R.string.map_menu_set_spawn),
-            act.getString(R.string.map_menu_copy_coords),
-            act.getString(R.string.map_menu_tp_command),
-        )
+        /*
+         * 菜单按上下文显隐（2026-12-17）。
+         *
+         * 「设为重生点」写的是**世界级**的 SpawnX/SpawnY/SpawnZ ——
+         * Bedrock 的 level.dat 里没有「每个维度的重生点」。所以玩家在
+         * 下界/末地长按选点时，写进去的坐标会被当成主世界坐标，
+         * 重生后直接掉进主世界的某个地方。这是错的，不是「不太合适」。
+         *
+         * 与其让用户点完才发现，不如在下界/末地干脆不列这一项。
+         */
+        val actions = ArrayList<Pair<String, () -> Unit>>(4)
+
+        actions += act.getString(R.string.map_menu_teleport_here) to {
+            setPendingTarget(blockX, blockZ)
+        }
+
+        if (currentDim == MapSettings.DIM_OVERWORLD) {
+            actions += act.getString(R.string.map_menu_set_spawn) to {
+                setPendingSpawn(blockX, blockZ)
+            }
+        }
+
+        actions += act.getString(R.string.map_menu_copy_coords) to {
+            val text = "$blockX $blockZ"
+            copyText(text)
+            setStatus(act.getString(R.string.map_menu_coords_copied, text))
+        }
+
+        actions += act.getString(R.string.map_menu_tp_command) to {
+            /*
+             * 直接给一条能粘进游戏聊天的指令。
+             *
+             * 这是「没有写回权限也能用」的传送方式：用户自己粘到聊天框
+             * 执行，游戏自己负责改存档 —— 我们不碰数据，也就没有风险。
+             */
+            val y = playerYForCommand()
+            val cmd = "/tp @s $blockX $y $blockZ"
+            copyText(cmd)
+            setStatus(act.getString(R.string.map_menu_cmd_copied, cmd))
+        }
 
         val dlg = FontAlertDialog.DlgBuilder(act)
             .setTitle(title)
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> setPendingTarget(blockX, blockZ)
-                    1 -> setPendingSpawn(blockX, blockZ)
-                    2 -> {
-                        val text = "$blockX $blockZ"
-                        copyText(text)
-                        setStatus(act.getString(R.string.map_menu_coords_copied, text))
-                    }
-                    3 -> {
-                        /*
-                         * 直接给一条能粘进游戏聊天的指令。
-                         *
-                         * 这是「没有写回权限也能用」的传送方式：
-                         * 用户自己粘到聊天框执行，游戏自己负责改存档 ——
-                         * 我们不碰数据，也就没有任何风险。
-                         */
-                        val y = playerYForCommand()
-                        val dim = currentDim
-                        val cmd = buildString {
-                            append("/tp @s $blockX $y $blockZ")
-                            if (dim == MapSettings.DIM_NETHER || dim == MapSettings.DIM_END) {
-                                // 跨维度传送需要额外指定维度，这里只提示
-                            }
-                        }
-                        copyText(cmd)
-                        setStatus(act.getString(R.string.map_menu_cmd_copied, cmd))
-                    }
-                }
+            .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
+                actions.getOrNull(which)?.second?.invoke()
             }
             .setNegativeButton(act.getString(R.string.btn_cancel), null)
             .show()
@@ -1247,34 +1277,74 @@ class MapPageController(
      * 不放「回到玩家」「适配范围」：那两个已经有浮动按钮，
      * 重复出现只会让菜单变长。
      */
+    /**
+     * 顶栏 ⋮ 菜单（2026-12-17 按上下文收敛）。
+     *
+     * ## 之前的问题
+     * 两项是**无条件**列出的：
+     *   · 预加载半径 —— 没有会话时 `schedulePreload()` 第一行就 return，
+     *     改了也不会有任何效果
+     *   · 清理旧副本 —— 现在 `sweepStaleCopies()` 只剩清临时 level.dat，
+     *     绝大多数时候返回 0，用户点了只看到「没有需要清理的副本」
+     *
+     * 菜单里不该有「点了什么都不会变」的项。按当前状态筛：
+     *   · 没有打开世界 → 两项都不显示（此时整个 ⋮ 也在空态里被隐藏了）
+     *   · 有世界 → 显示半径；清理项只在真有临时文件时才给
+     */
     private fun showMoreMenu() {
-        val r = preloadRadius
-        val radiusText = if (r == null) {
-            activity.getString(R.string.map_radius_auto)
-        } else {
-            activity.getString(R.string.map_radius_fmt, r)
+        val hasSession = session != null
+
+        val items = ArrayList<Pair<String, () -> Unit>>(2)
+
+        if (hasSession) {
+            val r = preloadRadius
+            val radiusText = if (r == null) {
+                activity.getString(R.string.map_radius_auto)
+            } else {
+                activity.getString(R.string.map_radius_fmt, r)
+            }
+            items += activity.getString(R.string.map_more_radius_fmt, radiusText) to
+                { showRadiusMenu() }
         }
 
-        val items = arrayOf(
-            activity.getString(R.string.map_more_radius_fmt, radiusText),
-            activity.getString(R.string.map_more_sweep),
-        )
+        if (hasSession && hasStaleTempFiles()) {
+            items += activity.getString(R.string.map_more_sweep) to {
+                val n = sweepStaleCopies()
+                setStatus(
+                    if (n > 0) activity.getString(R.string.map_more_swept, n)
+                    else activity.getString(R.string.map_more_swept_none)
+                )
+            }
+        }
+
+        if (items.isEmpty()) {
+            setStatus(activity.getString(R.string.map_more_nothing_here))
+            return
+        }
 
         FontAlertDialog.DlgBuilder(activity)
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> showRadiusMenu()
-                    1 -> {
-                        val n = sweepStaleCopies()
-                        setStatus(
-                            if (n > 0) activity.getString(R.string.map_more_swept, n)
-                            else activity.getString(R.string.map_more_swept_none)
-                        )
-                    }
-                }
+            .setItems(items.map { it.first }.toTypedArray()) { _, which ->
+                items.getOrNull(which)?.second?.invoke()
             }
             .setNegativeButton(activity.getString(R.string.btn_cancel), null)
             .show()
+    }
+
+    /**
+     * 有没有可清的临时文件（2026-12-17）。
+     *
+     * ⚠️ 要在 IO 上跑：`Works` 下目录多时列一遍不便宜。
+     * 但这是点 ⋮ 的瞬间，一次几十毫秒可以接受 —— 比起弹一个
+     * 「没有需要清理的副本」，先判断更符合「菜单只列能做的事」。
+     */
+    private fun hasStaleTempFiles(): Boolean = try {
+        val keepDat = session?.currentLevelDatPath()
+        vm.worksDir(activity).listFiles()?.any { f ->
+            f.isFile && f.name.startsWith("map_level_") &&
+                (keepDat == null || f.absolutePath != keepDat)
+        } ?: false
+    } catch (_: Throwable) {
+        false
     }
 
     private fun showRadiusMenu() {

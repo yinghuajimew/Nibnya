@@ -99,8 +99,6 @@
     <string name="nav_home">主页</string>
     <string name="nav_map">地图</string>
     <string name="nav_more">其他</string>
-    <string name="page_map_placeholder_title">地图功能正在建设中</string>
-    <string name="page_map_placeholder_body">这里以后会是一个可以直接编辑玩家地图的界面：\n查看已探索的区块、修改地图画、调整地图配色。\n\n现在还只是个占位页，用来先验证底部导航能不能正常切换。</string>
     <string name="page_more_placeholder_title">这里还什么都没有</string>
     <string name="page_more_placeholder_body">「其他」用来放和主页不冲突的功能入口，\n具体放什么还没定。\n\n同样是占位页，先验证底部导航的切换。</string>
     <!-- ============================================ -->
@@ -311,7 +309,6 @@
     <string name="label_sub_workdir_lost">工作目录丢失</string>
     <string name="msg_restore_failed">恢复失败: %s</string>
     <string name="msg_invalid_hex">无效十六进制: %s</string>
-    <string name="msg_shizuku_api_error">Shizuku API 错误</string>
     <string name="msg_generation_failed">生成失败: %s</string>
     <string name="msg_worldvm_missing">世界 VM 丢失</string>
     <string name="label_sub_db_not_loaded">数据库未加载</string>
@@ -487,7 +484,6 @@
     <!-- ============================================ -->
     <string name="toast_shizuku_granted">Shizuku 授权成功！</string>
     <string name="toast_shizuku_denied">Shizuku 授权被拒绝</string>
-    <string name="toast_shizuku_normal">Shizuku 正常</string>
     <string name="toast_shizuku_not_running">Shizuku 未运行</string>
     <string name="toast_shizuku_perm_failed">获取 Shizuku 权限失败</string>
     <string name="toast_open_browser_failed">打开浏览器失败</string>
@@ -515,7 +511,6 @@
     <string name="draft_interval_custom">✎</string>
     <string name="msg_draft_interval_invalid">请输入 1 到 10000 之间的数字</string>
     <string name="title_custom_draft_max">自定义草稿上限 (1-99)</string>
-    <string name="box_skip_shizuku">跳过 Shizuku（适用于 Android 10 及以下）</string>
     <string name="toast_shizuku_init">shizuku 初始化: %s</string>
     <!-- ============================================ -->
     <!-- Debug Module -->
@@ -571,14 +566,12 @@
     <string name="settings_tab_editor">编辑器</string>
     <string name="settings_tab_data">数据</string>
     <string name="settings_tab_advanced">高级</string>
-    <string name="settings_tab_hint">点击上方的子选项，展示对应的功能。</string>
     <string name="box_multithread_io">文件操作多线程加速</string>
     <string name="subtitle_io_multithread">仅影响存档读写，关闭后使用单线程</string>
     <string name="box_puzzle_multithread">拼图生成多线程加速</string>
     <string name="subtitle_puzzle_multithread">关闭可降低内存占用，但生成更慢</string>
     <string name="label_thread_count">并发线程数：</string>
     <string name="thread_count_auto">自动</string>
-    <string name="thread_count_custom">自定义…</string>
     <string name="title_custom_thread_count">自定义线程数</string>
     <string name="msg_thread_count_invalid">请输入 1 到 10000 之间的数字</string>
     <string name="msg_about_content_full"><![CDATA[B 站空间：<a href="https://space.bilibili.com/648037057">点击访问</a><br>GitHub：<a href="https://github.com/yinghuajimew/Nibnya">点击访问</a><br>QQ 交流群：<a href="https://qm.qq.com/cgi-bin/qm/qr?_wv=1027&group_code=1077349003">点击加入樱喵 NBT 交流</a><br>Discord：<a href="https://discord.gg/JpUMJYyxcE">点击加入</a><br><br>致谢：<a href="https://space.bilibili.com/628906424">Yejdhi</a> · <a href="https://github.com/LiteLDev">LeviMC 成员</a><br>有了他们才有了现在的点子，更好的修改方法]]></string>
@@ -622,7 +615,6 @@
     <string name="status_backup_save">正在备份并保存… %1$d%%</string>
     <string name="title_custom_backup_max">自定义备份上限</string>
     <string name="btn_switch">切换</string>
-        <string name="custom_tap_to_edit">（点此修改）</string>
     <string name="hint_number_range">%1$d - %2$d</string>
     <!-- 日志 / 崩溃日志：标题、时间、设备信息 -->
     <string name="log_header">樱喵NBT 日志</string>
@@ -815,31 +807,26 @@ ID：%3$s
     <string name="color_red">红色</string>
     <string name="color_black">黑色</string>
     <string name="color_undyed">原色（未染色）</string>
-    <string name="default_puzzle_box_title">拼图画</string>
     <string name="default_puzzle_map_prefix">拼图</string>
     <string name="default_puzzle_box_prefix">拼图画</string>
     <string name="btn_custom">自定义</string>
     <string name="msg_no_world_icon">无预览图
 （未保存最后一刻画面）</string>
     <string name="toast_seed_copied">种子已复制</string>
-    <string name="label_permission_status">权限状态</string>
     <string name="toast_perm_all_granted">权限检查：Shizuku 正常，所有文件访问已授予 ✓</string>
     <string name="toast_perm_shizuku_only">权限检查：Shizuku 正常，但缺少「所有文件访问」</string>
     <string name="toast_perm_files_only">权限检查：所有文件访问已授予，但 Shizuku 未运行</string>
     <string name="toast_perm_none">权限检查：尚未获得任何权限</string>
     <string name="btn_check_perm_long">检查权限</string>
     <string name="msg_shizuku_cannot_write">无法写入：\n%1$s\n\nShizuku 已连接，但它的 shell 命令被系统限制了写入权限。\n\n小米 / HyperOS 用户请检查：\n开发者选项 →「USB 调试（安全设置）」是否已开启（与普通「USB 调试」是两个开关）。\n\n或改用「切换路径」选择一个可写目录。</string>
-    <string name="btn_use_saf">改用 SAF 授权（推荐）</string>
     <string name="toast_shizuku_no_write">Shizuku 已连接，但无法写入目标目录。\n\n小米 / HyperOS 用户请检查：\n开发者选项 →「USB 调试（安全设置）」是否开启\n（它和普通「USB 调试」是两个独立开关）</string>
     <string name="err_privileged_unavailable">当前没有可用的提权方式（root / Shizuku 都不可用）</string>
     <string name="err_command_refused">命令被安全策略拒绝：%1$s</string>
-    <string name="title_exec_mode">运行模式</string>
     <string name="exec_mode_auto">自动（推荐）</string>
     <string name="exec_mode_root">ROOT</string>
     <string name="exec_mode_shizuku">Shizuku</string>
     <string name="exec_mode_normal">正常模式</string>
     <string name="label_exec_mode">运行模式</string>
-    <string name="label_su_template">su 命令模板</string>
     <string name="hint_su_template">必须包含 {cmd}，例如 su -c {cmd}</string>
     <string name="msg_su_template_invalid">模板必须包含 {cmd} 占位符，否则实际命令不会被执行</string>
     <string name="status_root_ok">已检测到 ROOT</string>
@@ -856,9 +843,6 @@ ID：%3$s
     <string name="label_su_custom">自定义（可直接编辑下方输入框）</string>
     <string name="toast_su_preset_ok">模板已保存，ROOT 可用 ✓</string>
     <string name="toast_su_preset_fail">模板已保存，但当前模板拿不到 ROOT，请换一个预设</string>
-    <string name="msg_tmp_dir_stuck">临时目录无法清理：%1$s
-
-请手动删除该目录后重试</string>
     <string name="msg_cannot_restore_owner">无法确认存档目录的归属（%1$s），为避免写坏存档已中止。
 请确认该路径属于已安装的应用。</string>
     <string name="msg_root_cannot_write">无法写入：\n%1$s\n\nROOT 已连接，但实际写不进这个目录。\n\n请检查：\n1. 超级用户应用里是否已给樱喵NBT 授权\n2. 该目录是否被其他应用占用（Minecraft 需完全退出）</string>
@@ -875,12 +859,8 @@ ID：%3$s
     <string name="color_swap_day_night">日间 ⇄ 夜间 互换</string>
     <string name="color_swap_day_night_desc">把两套颜色对调，方便先互换再微调</string>
     <string name="color_reset_all">全部恢复默认</string>
-    <string name="color_reset_all_desc">清空所有自定义颜色，回到默认配色</string>
-    <string name="color_reset_one">恢复默认</string>
     <string name="color_reset_confirm_title">恢复默认颜色</string>
     <string name="color_reset_confirm_msg">将清空所有自定义颜色并回到「默认颜色」模式，确定吗？</string>
-    <string name="color_edit_title">调整颜色</string>
-    <string name="color_edit_preview">预览</string>
     <string name="color_edit_hex">十六进制</string>
     <string name="color_edit_hex_hint">#RRGGBB 或 #AARRGGBB</string>
     <string name="color_edit_rgb">RGB</string>
@@ -922,8 +902,6 @@ ID：%3$s
     <string name="color_name_badge_about">关于图标圆底</string>
     <string name="color_simple_mode">简单模式</string>
     <string name="color_simple_mode_desc">只显示最常调整的几项</string>
-    <string name="color_modified">已修改</string>
-    <string name="color_value_default">默认</string>
     <string name="color_day_palette">日间配色</string>
     <string name="color_night_palette">夜间配色</string>
     <string name="color_swap_same_hint">日间与夜间配色完全相同，互换后没有变化</string>
@@ -939,13 +917,11 @@ ID：%3$s
     <string name="color_name_danger">危险操作（保存 / 删除）</string>
     <string name="color_name_link_night">「切换到夜间模式」文字</string>
     <string name="color_name_link_lang">「切换语言」文字</string>
-    <string name="btn_dev_tools">开发者调试</string>
     <string name="settings_tab_debug">调试</string>
     <string name="debug_section_logs">日志</string>
     <string name="debug_logs_desc">日志按天保存，重启后仍在。默认保留最近 14 天，可自行调整。</string>
     <string name="debug_clear_logs">清理日志…</string>
     <string name="debug_section_test">测试</string>
-    <string name="debug_clear_logs_confirm">清理后无法恢复，请先确认要保留的时间范围。</string>
     <string name="debug_logs_cleared">已清理 %d 个日志文件</string>
     <string name="debug_test_desc">这里的功能会真的让应用崩溃，仅用于验证崩溃日志是否正常记录。</string>
     <string name="debug_crash_confirm_title">即将进行崩溃测试</string>
@@ -958,7 +934,6 @@ ID：%3$s
     <string name="log_none_at_level">当前筛选下没有日志（级别：%s 及以上）</string>
     <string name="map_no_world">未选择世界</string>
     <string name="map_radius_fmt">%d 区块</string>
-    <string name="map_status_idle">请先在主页打开一个世界</string>
     <string name="map_status_preparing">正在准备数据库…</string>
     <string name="map_status_failed">地图加载失败：%s</string>
     <string name="map_radius_auto">自动</string>
@@ -967,7 +942,6 @@ ID：%3$s
     <string name="map_radius_custom_title">预加载半径（区块）</string>
     <string name="map_radius_custom_hint">例如 64 表示预加载 129×129 区块</string>
     <string name="map_radius_custom_invalid">请输入正整数</string>
-    <string name="map_status_waiting_world">请先在主页打开一个世界</string>
     <string name="map_status_no_data">这个维度没有区块数据</string>
     <string name="map_status_tiles_ready">已就绪 · 区块 %1$d, %2$d · 拖动或双指缩放</string>
         <string name="label_db_engine">数据库引擎</string>
@@ -975,7 +949,6 @@ ID：%3$s
     <string name="btn_db_engine_test">自检当前引擎</string>
     <string name="db_engine_cpp">C++（快）</string>
     <string name="db_engine_java">Java（兼容）</string>
-    <string name="db_engine_auto">自动</string>
     <string name="toast_db_engine_ok">%s 引擎正常</string>
     <string name="toast_db_engine_fail">%s 引擎失败：%s</string>
 <string name="map_grid_on">网格</string>
@@ -987,20 +960,16 @@ ID：%3$s
     <string name="title_show_logs">显示日志</string>
     <string name="log_day_today">今天</string>
     <string name="log_day_yesterday">昨天</string>
-    <string name="log_day_fmt">%s</string>
     <string name="log_clear_days_title">保留范围</string>
     <string name="log_clear_days_none">不自动清理</string>
     <string name="log_clear_days_fmt">最近 %1$d 天</string>
     <string name="log_clear_days_all">全部删除（含今天）</string>
     <string name="title_log_clear_custom">保留最近几天</string>
     <string name="msg_log_clear_custom_invalid">请输入 0 或正整数（0 = 全部删除）</string>
-    <string name="msg_log_clear_confirm">将删除 %1$d 天之前的日志文件（含今天共 %2$d 个被删除），无法恢复。</string>
     <string name="msg_log_clear_none_confirm">将删除全部日志文件（含今天），无法恢复。</string>
     <string name="msg_log_clear_noop">没有需要清理的日志</string>
     <string name="toast_debug_egg">Ciallo～(∠・ω&lt; )⌒★</string>
 
-    <string name="debug_export_logs">导出日志到文件</string>
-    <string name="debug_copy_logs">复制日志到剪贴板</string>
     <string name="debug_crash_test">崩溃测试（模拟应用崩溃）</string>
     <string name="log_keep_custom_fmt">✎ %1$d 天</string>
     <string name="debug_layout_probe">布局对比（诊断）</string>
@@ -1030,8 +999,6 @@ ID：%3$s
     <string name="pkg_default_set">默认应用：%1$s</string>
     <string name="pkg_clear_default">清除默认</string>
     <string name="pkg_default_cleared">已清除默认</string>
-    <string name="pkg_menu_title">%1$s</string>
-    <string name="pkg_need_root_for_internal">内部存储需要 root</string>
     <string name="pkg_installed_at">安装于 %1$s</string>
     <string name="pkg_last_played">最近存档 %1$s</string>
     <string name="toast_path_switched">已切换到：
@@ -1039,15 +1006,9 @@ ID：%3$s
     <string name="pkg_state_verified">已确认有存档</string>
     <string name="pkg_state_unverified">未验证（需要 root）</string>
     <string name="pkg_unverified_hint">没有 root 或 Shizuku 时，Android 11+ 不允许任何应用查看 Android/data 里的内容。下面列出的是「看起来与 Minecraft 相关」的应用；如果某个里面没有存档，换一个试试。</string>
-    <string name="pkg_search_requires_game">无 root 时只列出疑似 Minecraft 相关的应用。</string>
     <string name="pkg_diag">诊断</string>
     <string name="pkg_diag_running">正在收集诊断信息…</string>
     <string name="btn_ok">确定</string>
-    <string name="msg_no_saves_detail">在这个路径下没有找到存档：
-
-%1$s
-
-如果路径不对，请用「自定义路径」。点「诊断」可以看到为什么读不到该目录。</string>
     <string name="toast_path_auto_corrected">该目录需要 root 才能读，已自动改用外部路径：
 %1$s</string>
     <string name="toast_no_root_for_internal">这个目录需要真正的 root。当前模式虽是 ROOT，但本机 su 无法执行。</string>
@@ -1126,8 +1087,6 @@ ID：%3$s
     <string name="setting_button_style">强制使用简洁按钮样式</string>
     <string name="setting_button_style_desc_off">跟随手机主题。按钮外观由系统决定，已修正文字被裁的问题。</string>
     <string name="setting_button_style_desc_on">忽略第三方主题，恢复樱喵原本的按钮外观。</string>
-    <string name="msg_button_style_need_reopen">已保存。重新打开设置后生效。</string>
-    <string name="msg_button_style_restarting">已保存，正在重启应用…</string>
     <string name="title_restart_needed">需要重启</string>
     <string name="msg_restart_needed">按钮样式的改动要重启应用后才生效。\n\n现在重启吗？</string>
     <string name="btn_restart_now">立即重启</string>
@@ -1176,7 +1135,6 @@ ID：%3$s
     <string name="audit_delete_cache">删除缓存项</string>
     <string name="audit_move_to_trash">移入回收站</string>
     <string name="audit_clear_cache">清理全部缓存</string>
-    <string name="audit_clear_all">清空操作记录</string>
     <string name="audit_section">操作记录</string>
     <string name="audit_enabled">记录操作</string>
     <string name="audit_enabled_desc">记录「打开/保存/删除/恢复」这类会改数据的操作，用于复现问题。默认关闭。打开后只记录之后的操作，之前的没有。</string>
@@ -1189,7 +1147,6 @@ ID：%3$s
     <string name="title_audit_clear">清空操作记录</string>
     <string name="msg_audit_clear">会立即删除全部操作记录，无法恢复。确定吗？</string>
     <string name="toast_audit_cleared">操作记录已清空</string>
-    <string name="msg_audit_export_hint">把这份内容发给开发者，能帮你还原当时的操作顺序。</string>
     <string name="audit_enabled_mark">已开始记录</string>
     <string name="audit_edit_value">修改字段</string>
     <string name="audit_open_list">打开列表</string>
@@ -1203,14 +1160,11 @@ ID：%3$s
     <string name="audit_rename_key">重命名项</string>
     <string name="font_label">字体</string>
     <string name="font_system">跟随系统</string>
-    <string name="font_current_custom">当前自定义字体</string>
     <string name="font_import">导入字体文件…</string>
-    <string name="font_remove">移除自定义字体</string>
     <string name="font_applied">已应用，正在重新加载界面…</string>
     <string name="font_import_failed">导入失败，请换一个文件试试</string>
     <string name="font_invalid">这个文件不是有效的字体</string>
     <string name="font_delete_short">删除</string>
-    <string name="font_delete_files">删除字体文件…</string>
     <string name="font_delete_title">删除字体文件</string>
     <string name="font_deleted">已删除 %1$d 个字体文件</string>
     <string name="font_delete_confirm">删除「%1$s」？
@@ -1218,18 +1172,13 @@ ID：%3$s
 文件会被永久删除，之后无法再选它。</string>
     <string name="font_delete_failed">删除失败</string>
     <string name="font_deleted_one">已删除</string>
-    <string name="font_dialog_hint">（弹窗字体）</string>
     <string name="tile_cache_label">地图瓦片写入磁盘</string>
     <string name="tile_cache_desc">把已经画好的地图存起来，下次看同一张图几乎立刻就能显示。会占用磁盘空间（探索范围越大越多），默认关闭。</string>
     <string name="tile_cache_size">当前占用：%1$s</string>
     <string name="tile_cache_clear">清理地图缓存</string>
     <string name="tile_cache_clear_confirm">会删除全部已保存的地图瓦片（%1$s，%2$d 块），下次打开地图需要重新生成。\n\n确定吗？</string>
-    <string name="tile_cache_cleared">地图缓存已清理</string>
     <string name="tile_cache_on">已开启，下次打开地图时生效</string>
     <string name="tile_cache_off">已关闭，已有的缓存不会自动删除</string>
-    <string name="tile_cache_empty">还没有缓存。打开一次地图后回来就能看到。</string>
-    <string name="tile_cache_size_count">当前占用：%1$s（%2$d 块）</string>
-    <string name="tile_cache_on_has_data">已开启。目前有 %1$s（%2$d 块）</string>
     <string name="toast_session_on">已开启。下次打开同一个存档会明显变快（这次加载仍要复制一份）</string>
     <string name="map_menu_copy_coords">复制坐标</string>
     <string name="map_menu_tp_command">复制传送指令</string>
@@ -1237,12 +1186,7 @@ ID：%3$s
     <string name="map_menu_cmd_copied">已复制指令：%1$s</string>
     <string name="audit_teleport">传送玩家</string>
     <string name="map_menu_teleport_here">设为传送目标</string>
-    <string name="map_tp_confirm_title">传送到这里？</string>
-    <string name="map_tp_confirm_msg">会修改存档，把玩家移动到 (%1$d, %2$d, %3$d)。\n\n修改前会自动备份一份。</string>
-    <string name="map_tp_confirm_ok">传送</string>
     <string name="map_tp_in_progress">正在传送…</string>
-    <string name="map_tp_done">已传送到 (%1$d, %2$d, %3$d)</string>
-    <string name="map_tp_failed">传送失败，存档未被修改</string>
     <string name="toast_teleport_ok">已传送到 (%1$d, %2$d, %3$d)</string>
     <string name="toast_teleport_failed">传送失败</string>
     <string name="msg_player_data_missing">读不到玩家数据</string>
@@ -1265,7 +1209,6 @@ ID：%3$s
     <string name="map_save_done">已保存</string>
     <string name="map_save_failed">保存失败，存档未改变</string>
     <string name="map_undo">撤销</string>
-    <string name="map_pending_fmt">待保存 %1$d 项</string>
     <string name="map_tp_target_set">已设为传送目标 (%1$d, %2$d, %3$d)</string>
     <string name="audit_set_spawn">设置重生点</string>
     <string name="map_menu_set_spawn">设为重生点</string>
@@ -1281,9 +1224,7 @@ ID：%3$s
     <string name="biome_filter_none">没有匹配的群系</string>
     <string name="biome_filter_count">群系 %1$d 个</string>
     <string name="biome_mask_alpha">遮罩 %1$d%%</string>
-    <string name="map_title_cache_size">地图缓存</string>
     <string name="map_cache_measuring">统计中…</string>
-    <string name="map_desc_cache">工作副本让下次打开地图时只同步变化的文件，从而更快。清掉后需要重新完整复制一次。</string>
     <string name="map_btn_clear_tiles">清理瓦片</string>
     <string name="map_btn_clear_works">清理工作副本</string>
     <string name="map_cache_detail_fmt">瓦片 %1$s · 工作副本 %2$s · 临时 %3$s</string>
@@ -1298,7 +1239,6 @@ ID：%3$s
     <string name="tile_cache_clear_confirm_hint">清理后下次打开地图会重新生成这些图块，只是第一次会慢一些。</string>
     <string name="toast_searching_other_paths">这里没有存档，正在检查其他已知路径…</string>
     <string name="title_other_paths">在其他位置找到了存档</string>
-    <string name="msg_other_paths">当前路径下没有存档，但下面这些位置找到了。要切换过去吗？</string>
     <string name="path_candidate_line">%1$s — %2$d 个存档</string>
     <string name="msg_no_map_under_path">这里没有存档</string>
     <string name="menu_refresh_current_path">刷新当前路径</string>
@@ -1307,4 +1247,15 @@ ID：%3$s
     <string name="btn_switch_there">切换过去</string>
     <string name="msg_switch_to_path">切换到「%1$s」吗？那里有 %2$d 个存档。</string>
     <string name="msg_switch_to_all_paths">扫描全部已知路径并切换到合并列表吗？</string>
+    <string name="map_icon_grid">▦</string>
+    <string name="map_icon_more">⋮</string>
+    <string name="map_dim_caret">▾</string>
+    <string name="map_icon_caret_up">▴</string>
+    <string name="map_icon_caret_down">▾</string>
+    <string name="map_icon_minus">−</string>
+    <string name="map_icon_plus">+</string>
+    <string name="map_icon_locate">◎</string>
+    <string name="map_icon_fit">⛶</string>
+    <string name="db_native_not_loaded">（原生库未加载，设备架构可能不受支持）</string>
+    <string name="map_more_nothing_here">这里还没有可设置的内容</string>
 </resources>

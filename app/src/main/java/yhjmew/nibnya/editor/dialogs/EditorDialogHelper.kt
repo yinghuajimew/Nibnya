@@ -3146,10 +3146,18 @@ private fun MainActivity.setupDbEngine(root: android.view.View) {
                 yhjmew.nibnya.db.LitlLevelDb.selfTest()
             }
             runOnUiThread {
+                /*
+                 * selfTest 的 msg 可能带「原生库没加载」标记（2026-12-17）。
+                 * 标记是中性串，本地化在这里做，才能跟随当前语言。
+                 */
+                val shownMsg = msg.replace(
+                    yhjmew.nibnya.db.LitlLevelDb.SELF_TEST_ERR_NATIVE,
+                    getString(R.string.db_native_not_loaded),
+                )
                 val text = if (ok) {
                     getString(R.string.toast_db_engine_ok, name)
                 } else {
-                    getString(R.string.toast_db_engine_fail, name, msg)
+                    getString(R.string.toast_db_engine_fail, name, shownMsg)
                 }
                 android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
             }

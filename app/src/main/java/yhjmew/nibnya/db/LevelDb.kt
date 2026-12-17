@@ -150,6 +150,14 @@ class LitlLevelDb(private val db: DB, override val engineName: String = "C++") :
         private const val TAG = "LitlLevelDb"
 
         /**
+         * selfTest 失败、原因是原生库没加载时的标记（2026-12-17）。
+         *
+         * 这个对象没有 Context，不能自己取资源；返回标记，
+         * 由 UI 层换成当前语言的文案。
+         */
+        const val SELF_TEST_ERR_NATIVE = "NIBNYA_NATIVE_SO_MISSING"
+
+        /**
          * 打开（带重试）。
          *
          * 保持原来 `PlayerDbManager` 的行为：清掉 LOCK/LOG/LOG.old 再开，
@@ -198,7 +206,12 @@ class LitlLevelDb(private val db: DB, override val engineName: String = "C++") :
                 tmp.deleteRecursively()
                 // UnsatisfiedLinkError 的信息通常只有一句 "no leveldb in java.library.path"，
                 // 补上 so 的实际加载情况更有用
-                val hint = if (e is UnsatisfiedLinkError) "（原生库未加载，设备架构可能不受支持）" else ""
+                /*
+                 * 这句会显示在「数据库引擎测试」的结果里 —— 用户可见。
+                 * 不能写死中文（2026-12-17 i18n 审计）。
+                 * 这里只返回**标记**，由调用方按当前语言取文案。
+                 */
+                val hint = if (e is UnsatisfiedLinkError) SELF_TEST_ERR_NATIVE else ""
                 false to ((e.message ?: e.javaClass.simpleName) + hint)
             }
         }

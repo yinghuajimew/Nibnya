@@ -99,8 +99,6 @@ Delete them as well?</string>
     <string name="nav_home">Home</string>
     <string name="nav_map">Map</string>
     <string name="nav_more">More</string>
-    <string name="page_map_placeholder_title">Map feature is under construction</string>
-    <string name="page_map_placeholder_body">This will become an interface for editing player maps directly:\nbrowse explored chunks, edit map art, adjust map colors.\n\nFor now it is a placeholder, used to verify that the bottom navigation switches correctly.</string>
     <string name="page_more_placeholder_title">Nothing here yet</string>
     <string name="page_more_placeholder_body">The "More" tab is for feature entries that do not belong on Home.\nWhat goes here is not decided yet.\n\nAlso a placeholder, to verify the bottom navigation switching.</string>
     <!-- ============================================ -->
@@ -311,7 +309,6 @@ Delete them as well?</string>
     <string name="label_sub_workdir_lost">WorkDir lost</string>
     <string name="msg_restore_failed">Restore failed: %s</string>
     <string name="msg_invalid_hex">Invalid hex: %s</string>
-    <string name="msg_shizuku_api_error">Shizuku API Error</string>
     <string name="msg_generation_failed">Generation failed: %s</string>
     <string name="msg_worldvm_missing">WorldVM missing</string>
     <string name="label_sub_db_not_loaded">DB not loaded</string>
@@ -486,7 +483,6 @@ Delete them as well?</string>
     <!-- ============================================ -->
     <string name="toast_shizuku_granted">Shizuku authorization successful!</string>
     <string name="toast_shizuku_denied">Shizuku authorization denied</string>
-    <string name="toast_shizuku_normal">Shizuku normal</string>
     <string name="toast_shizuku_not_running">Shizuku is not running</string>
     <string name="toast_shizuku_perm_failed">Failed to obtain Shizuku permission</string>
     <string name="toast_open_browser_failed">Failed to open browser</string>
@@ -514,7 +510,6 @@ Delete them as well?</string>
     <string name="draft_interval_custom">✎</string>
     <string name="msg_draft_interval_invalid">Please enter a number between 1 and 10000</string>
     <string name="title_custom_draft_max">Custom max drafts (1-99)</string>
-    <string name="box_skip_shizuku">Skip Shizuku (for Android 10 and below)</string>
     <string name="toast_shizuku_init">Shizuku init: %s</string>
     <!-- ============================================ -->
     <!-- Debug Module -->
@@ -570,14 +565,12 @@ Delete them as well?</string>
     <string name="settings_tab_editor">Editor</string>
     <string name="settings_tab_data">Data</string>
     <string name="settings_tab_advanced">Advanced</string>
-    <string name="settings_tab_hint">Tap a category above to show its options.</string>
     <string name="box_multithread_io">Multi-thread file operations</string>
     <string name="subtitle_io_multithread">Affects save read/write only. Disable to use a single thread.</string>
     <string name="box_puzzle_multithread">Multi-thread puzzle generation</string>
     <string name="subtitle_puzzle_multithread">Disable to lower memory usage, but generation is slower.</string>
     <string name="label_thread_count">Threads:</string>
     <string name="thread_count_auto">Auto</string>
-    <string name="thread_count_custom">Custom…</string>
     <string name="title_custom_thread_count">Custom thread count</string>
     <string name="msg_thread_count_invalid">Please enter a number between 1 and 10000</string>
     <string name="msg_about_content_full"><![CDATA[Bilibili: <a href="https://space.bilibili.com/648037057">Visit</a><br>GitHub: <a href="https://github.com/yinghuajimew/Nibnya">Visit</a><br>QQ Group: <a href="https://qm.qq.com/cgi-bin/qm/qr?_wv=1027&group_code=1077349003">Join Nibnya exchange</a><br>Telegram: <a href="https://t.me/Nibnya">t.me/Nibnya</a><br>Discord: <a href="https://discord.gg/JpUMJYyxcE">Join</a><br><br>Credits: <a href="https://space.bilibili.com/628906424">Yejdhi</a> · <a href="https://github.com/LiteLDev">LeviMC members</a><br>Thanks to them, we have the current ideas and better modification methods.]]></string>
@@ -621,7 +614,6 @@ Delete them as well?</string>
     <string name="status_backup_save">Backing up and saving… %1$d%%</string>
     <string name="title_custom_backup_max">Custom backup limit</string>
     <string name="btn_switch">Switch</string>
-        <string name="custom_tap_to_edit"> (tap to edit)</string>
     <string name="hint_number_range">%1$d - %2$d</string>
     <!-- Logs / crash logs: header, time, device info -->
     <string name="log_header">Nibnya NBT Logs</string>
@@ -814,30 +806,25 @@ Source %5$d×%6$d → %7$d×%8$d each</string>
     <string name="color_red">Red</string>
     <string name="color_black">Black</string>
     <string name="color_undyed">Undyed</string>
-    <string name="default_puzzle_box_title">Puzzle art</string>
     <string name="default_puzzle_map_prefix">Puzzle</string>
     <string name="default_puzzle_box_prefix">Puzzle art</string>
     <string name="btn_custom">Custom</string>
     <string name="msg_no_world_icon">No preview\n(no last-frame image)</string>
     <string name="toast_seed_copied">Seed copied</string>
-    <string name="label_permission_status">Permissions</string>
     <string name="toast_perm_all_granted">Permissions: Shizuku OK, All files access granted ✓</string>
     <string name="toast_perm_shizuku_only">Permissions: Shizuku OK, but All files access is missing</string>
     <string name="toast_perm_files_only">Permissions: All files access granted, but Shizuku is not running</string>
     <string name="toast_perm_none">Permissions: none granted yet</string>
     <string name="btn_check_perm_long">Check permissions</string>
     <string name="msg_shizuku_cannot_write">Cannot write to:\n%1$s\n\nShizuku is connected, but the system is restricting its shell write access.\n\nXiaomi / HyperOS users: check whether "USB debugging (Security settings)" is enabled in Developer options (it is a separate toggle from "USB debugging").\n\nAlternatively use "Switch path" to pick a writable folder.</string>
-    <string name="btn_use_saf">Use SAF authorization (recommended)</string>
     <string name="toast_shizuku_no_write">Shizuku is connected but cannot write to the target folder.\n\nXiaomi / HyperOS users: check Developer options → \"USB debugging (Security settings)\"\n(it is a separate toggle from \"USB debugging\")</string>
     <string name="err_privileged_unavailable">No privilege method available (neither root nor Shizuku)</string>
     <string name="err_command_refused">Command refused by safety policy: %1$s</string>
-    <string name="title_exec_mode">Execution mode</string>
     <string name="exec_mode_auto">Auto (recommended)</string>
     <string name="exec_mode_root">ROOT</string>
     <string name="exec_mode_shizuku">Shizuku</string>
     <string name="exec_mode_normal">Normal</string>
     <string name="label_exec_mode">Execution mode</string>
-    <string name="label_su_template">su command template</string>
     <string name="hint_su_template">Must contain {cmd}, e.g. su -c {cmd}</string>
     <string name="msg_su_template_invalid">Template must contain the {cmd} placeholder, otherwise the actual command will never run</string>
     <string name="status_root_ok">ROOT detected</string>
@@ -854,9 +841,6 @@ Source %5$d×%6$d → %7$d×%8$d each</string>
     <string name="label_su_custom">Custom (edit the field below)</string>
     <string name="toast_su_preset_ok">Template saved — ROOT works ✓</string>
     <string name="toast_su_preset_fail">Template saved, but it cannot get ROOT. Try another preset.</string>
-    <string name="msg_tmp_dir_stuck">Cannot clean temp dir: %1$s
-
-Please delete it manually and retry.</string>
     <string name="msg_cannot_restore_owner">Cannot determine the owner of the world folder (%1$s). Aborted to avoid corrupting the save.
 Make sure the path belongs to an installed app.</string>
     <string name="msg_root_cannot_write">Cannot write to: \n%1$s\n\nROOT is connected but cannot write to this folder.\n\nCheck:\n1. Is Nibnya authorized in your superuser app?\n2. Is the folder locked by another app (Minecraft must be fully closed)?</string>
@@ -873,12 +857,8 @@ Make sure the path belongs to an installed app.</string>
     <string name="color_swap_day_night">Swap day ⇄ night</string>
     <string name="color_swap_day_night_desc">Swap the two palettes, then fine-tune</string>
     <string name="color_reset_all">Reset all colors</string>
-    <string name="color_reset_all_desc">Clear every custom color and return to defaults</string>
-    <string name="color_reset_one">Reset</string>
     <string name="color_reset_confirm_title">Reset colors</string>
     <string name="color_reset_confirm_msg">This clears all custom colors and returns to default mode. Continue?</string>
-    <string name="color_edit_title">Adjust color</string>
-    <string name="color_edit_preview">Preview</string>
     <string name="color_edit_hex">Hex</string>
     <string name="color_edit_hex_hint">#RRGGBB or #AARRGGBB</string>
     <string name="color_edit_rgb">RGB</string>
@@ -920,8 +900,6 @@ Make sure the path belongs to an installed app.</string>
     <string name="color_name_badge_about">About badge circle</string>
     <string name="color_simple_mode">Simple mode</string>
     <string name="color_simple_mode_desc">Show only the most frequently adjusted items</string>
-    <string name="color_modified">Modified</string>
-    <string name="color_value_default">Default</string>
     <string name="color_day_palette">Day colors</string>
     <string name="color_night_palette">Night colors</string>
     <string name="color_swap_same_hint">Day and night palettes are identical — nothing to swap</string>
@@ -937,13 +915,11 @@ Make sure the path belongs to an installed app.</string>
     <string name="color_name_danger">Danger (save / delete)</string>
     <string name="color_name_link_night">Switch-to-night text</string>
     <string name="color_name_link_lang">Switch-language text</string>
-    <string name="btn_dev_tools">Developer tools</string>
     <string name="settings_tab_debug">Debug</string>
     <string name="debug_section_logs">Logs</string>
     <string name="debug_logs_desc">Logs are kept per day and survive restarts. Last 14 days retained.</string>
     <string name="debug_clear_logs">Clean up logs…</string>
     <string name="debug_section_test">Testing</string>
-    <string name="debug_clear_logs_confirm">This deletes all logs recorded today and cannot be undone. Logs from previous days are kept.</string>
     <string name="debug_logs_cleared">Cleared %d log files</string>
     <string name="debug_test_desc">These actions will actually crash the app. For verifying crash logging only.</string>
     <string name="debug_crash_confirm_title">About to run crash test</string>
@@ -956,7 +932,6 @@ Make sure the path belongs to an installed app.</string>
     <string name="log_none_at_level">No entries at this level (%s or above)</string>
     <string name="map_no_world">No world selected</string>
     <string name="map_radius_fmt">%d chunks</string>
-    <string name="map_status_idle">Pick a world on the Home page first</string>
     <string name="map_status_preparing">Preparing database…</string>
     <string name="map_status_failed">Map failed: %s</string>
     <string name="map_radius_auto">Auto</string>
@@ -965,7 +940,6 @@ Make sure the path belongs to an installed app.</string>
     <string name="map_radius_custom_title">Preload radius (chunks)</string>
     <string name="map_radius_custom_hint">e.g. 64 = preload 129×129 chunks</string>
     <string name="map_radius_custom_invalid">Enter a positive number</string>
-    <string name="map_status_waiting_world">Open a world on the Home page first</string>
     <string name="map_status_no_data">No chunk data in this dimension</string>
     <string name="map_status_tiles_ready">Ready · chunk %1$d, %2$d · drag and pinch to explore</string>
         <string name="label_db_engine">Database engine</string>
@@ -973,7 +947,6 @@ Make sure the path belongs to an installed app.</string>
     <string name="btn_db_engine_test">Self-test current engine</string>
     <string name="db_engine_cpp">C++ (fast)</string>
     <string name="db_engine_java">Java (compatible)</string>
-    <string name="db_engine_auto">Auto</string>
     <string name="toast_db_engine_ok">%s engine OK</string>
     <string name="toast_db_engine_fail">%s engine failed: %s</string>
 <string name="map_grid_on">Grid</string>
@@ -984,20 +957,16 @@ Make sure the path belongs to an installed app.</string>
     <string name="title_show_logs">Show logs</string>
     <string name="log_day_today">Today</string>
     <string name="log_day_yesterday">Yesterday</string>
-    <string name="log_day_fmt">%s</string>
     <string name="log_clear_days_title">Keep logs</string>
     <string name="log_clear_days_none">No auto-cleanup</string>
     <string name="log_clear_days_fmt">Last %1$d days</string>
     <string name="log_clear_days_all">Delete all (including today)</string>
     <string name="title_log_clear_custom">Keep how many days</string>
     <string name="msg_log_clear_custom_invalid">Enter 0 or a positive number (0 = delete all)</string>
-    <string name="msg_log_clear_confirm">Logs older than %1$d days will be deleted (%2$d files including today). This cannot be undone.</string>
     <string name="msg_log_clear_none_confirm">All log files including today’s will be deleted. This cannot be undone.</string>
     <string name="msg_log_clear_noop">No logs to clean up</string>
     <string name="toast_debug_egg">Ciallo～(∠・ω&lt; )⌒★</string>
 
-    <string name="debug_export_logs">Export logs to file</string>
-    <string name="debug_copy_logs">Copy logs to clipboard</string>
     <string name="debug_crash_test">Crash test (simulate app crash)</string>
     <string name="log_keep_custom_fmt">✎ %1$d days</string>
     <string name="debug_layout_probe">Layout comparison (diagnostic)</string>
@@ -1027,8 +996,6 @@ If the game uses a non-standard location, use "Custom path" instead.</string>
     <string name="pkg_default_set">Default app: %1$s</string>
     <string name="pkg_clear_default">Clear default</string>
     <string name="pkg_default_cleared">Default cleared</string>
-    <string name="pkg_menu_title">%1$s</string>
-    <string name="pkg_need_root_for_internal">Internal storage needs root</string>
     <string name="pkg_installed_at">installed %1$s</string>
     <string name="pkg_last_played">last save %1$s</string>
     <string name="toast_path_switched">Switched to:
@@ -1036,15 +1003,9 @@ If the game uses a non-standard location, use "Custom path" instead.</string>
     <string name="pkg_state_verified">save folder confirmed</string>
     <string name="pkg_state_unverified">not verified (needs root)</string>
     <string name="pkg_unverified_hint">Without root or Shizuku, Android 11+ does not let any app look inside Android/data. The apps below are listed because they look like Minecraft-related. If one has no saves, try another.</string>
-    <string name="pkg_search_requires_game">Only apps that look Minecraft-related are listed without root.</string>
     <string name="pkg_diag">Diagnostics</string>
     <string name="pkg_diag_running">Collecting diagnostics…</string>
     <string name="btn_ok">OK</string>
-    <string name="msg_no_saves_detail">No saves were found under:
-
-%1$s
-
-If this path is wrong, use "Custom path". Tap Diagnostics to see why the folder could not be read.</string>
     <string name="toast_path_auto_corrected">That folder needs root, so the external path was used instead:
 %1$s</string>
     <string name="toast_no_root_for_internal">This folder needs real root access. ROOT is selected but "su" is not usable on this device.</string>
@@ -1123,8 +1084,6 @@ To keep a default-filtered tag, remove that rule and re-add the rest.</string>
     <string name="setting_button_style">Force plain button style</string>
     <string name="setting_button_style_desc_off">Follow the system theme. Appearance is decided by the system; text clipping is fixed.</string>
     <string name="setting_button_style_desc_on">Ignore third-party themes and restore the original Nibnya buttons.</string>
-    <string name="msg_button_style_need_reopen">Saved. Reopen settings to apply.</string>
-    <string name="msg_button_style_restarting">Saved. Restarting…</string>
     <string name="title_restart_needed">Restart required</string>
     <string name="msg_restart_needed">Button style changes take effect after restarting the app.\n\nRestart now?</string>
     <string name="btn_restart_now">Restart now</string>
@@ -1173,7 +1132,6 @@ To keep a default-filtered tag, remove that rule and re-add the rest.</string>
     <string name="audit_delete_cache">Delete cache item</string>
     <string name="audit_move_to_trash">Move to trash</string>
     <string name="audit_clear_cache">Clear all cache</string>
-    <string name="audit_clear_all">Clear audit log</string>
     <string name="audit_section">Activity log</string>
     <string name="audit_enabled">Record activity</string>
     <string name="audit_enabled_desc">Records actions that change data (open / save / delete / restore) so problems can be reproduced. Off by default. When on, only actions from that point are recorded.</string>
@@ -1186,7 +1144,6 @@ To keep a default-filtered tag, remove that rule and re-add the rest.</string>
     <string name="title_audit_clear">Clear activity log</string>
     <string name="msg_audit_clear">All activity records will be deleted immediately. This cannot be undone.</string>
     <string name="toast_audit_cleared">Activity log cleared</string>
-    <string name="msg_audit_export_hint">Send this to the developer so the exact order of actions can be replayed.</string>
     <string name="audit_enabled_mark">Recording started</string>
     <string name="audit_edit_value">Edit field</string>
     <string name="audit_open_list">Open list</string>
@@ -1200,14 +1157,11 @@ To keep a default-filtered tag, remove that rule and re-add the rest.</string>
     <string name="audit_rename_key">Rename item</string>
     <string name="font_label">Font</string>
     <string name="font_system">Follow system</string>
-    <string name="font_current_custom">Current custom font</string>
     <string name="font_import">Import font file...</string>
-    <string name="font_remove">Remove custom font</string>
     <string name="font_applied">Applied, reloading UI...</string>
     <string name="font_import_failed">Import failed, try another file</string>
     <string name="font_invalid">That file is not a valid font</string>
     <string name="font_delete_short">Delete</string>
-    <string name="font_delete_files">Delete font files...</string>
     <string name="font_delete_title">Delete font files</string>
     <string name="font_deleted">Deleted %1$d font file(s)</string>
     <string name="font_delete_confirm">Delete "%1$s"?
@@ -1215,18 +1169,13 @@ To keep a default-filtered tag, remove that rule and re-add the rest.</string>
 The file will be removed permanently.</string>
     <string name="font_delete_failed">Delete failed</string>
     <string name="font_deleted_one">Deleted</string>
-    <string name="font_dialog_hint">(dialog font)</string>
     <string name="tile_cache_label">Save map tiles to disk</string>
     <string name="tile_cache_desc">Stores rendered map tiles so the same area loads almost instantly next time. Uses disk space (more as you explore). Off by default.</string>
     <string name="tile_cache_size">Currently using: %1$s</string>
     <string name="tile_cache_clear">Clear map cache</string>
     <string name="tile_cache_clear_confirm">This deletes all saved map tiles (%1$s, %2$d tiles). The map will be regenerated next time.\n\nContinue?</string>
-    <string name="tile_cache_cleared">Map cache cleared</string>
     <string name="tile_cache_on">Enabled, takes effect next time you open the map</string>
     <string name="tile_cache_off">Disabled, existing cache is kept</string>
-    <string name="tile_cache_empty">No cache yet. Open the map once and come back.</string>
-    <string name="tile_cache_size_count">Currently using: %1$s (%2$d tiles)</string>
-    <string name="tile_cache_on_has_data">Enabled. %1$s on disk (%2$d tiles)</string>
     <string name="toast_session_on">Enabled. Opening the same world next time will be much faster (this load still copies once)</string>
     <string name="map_menu_copy_coords">Copy coordinates</string>
     <string name="map_menu_tp_command">Copy teleport command</string>
@@ -1234,12 +1183,7 @@ The file will be removed permanently.</string>
     <string name="map_menu_cmd_copied">Command copied: %1$s</string>
     <string name="audit_teleport">Teleport player</string>
     <string name="map_menu_teleport_here">Set teleport target</string>
-    <string name="map_tp_confirm_title">Teleport here?</string>
-    <string name="map_tp_confirm_msg">This modifies the world and moves the player to (%1$d, %2$d, %3$d).\n\nA backup is made first.</string>
-    <string name="map_tp_confirm_ok">Teleport</string>
     <string name="map_tp_in_progress">Teleporting...</string>
-    <string name="map_tp_done">Teleported to (%1$d, %2$d, %3$d)</string>
-    <string name="map_tp_failed">Teleport failed, world unchanged</string>
     <string name="toast_teleport_ok">Teleported to (%1$d, %2$d, %3$d)</string>
     <string name="toast_teleport_failed">Teleport failed</string>
     <string name="msg_player_data_missing">Cannot read player data</string>
@@ -1271,7 +1215,6 @@ The file will be removed permanently.</string>
     <string name="map_save_done">Saved</string>
     <string name="map_save_failed">Save failed, world unchanged</string>
     <string name="map_undo">Undo</string>
-    <string name="map_pending_fmt">%1$d unsaved change</string>
     <string name="map_tp_target_set">Teleport target set to (%1$d, %2$d, %3$d)</string>
     <string name="audit_set_spawn">Set spawn point</string>
     <string name="map_menu_set_spawn">Set as spawn point</string>
@@ -1287,9 +1230,7 @@ The file will be removed permanently.</string>
     <string name="biome_filter_none">No match</string>
     <string name="biome_filter_count">Biomes (%1$d)</string>
     <string name="biome_mask_alpha">Mask %1$d%%</string>
-    <string name="map_title_cache_size">Map cache</string>
     <string name="map_cache_measuring">Measuring…</string>
-    <string name="map_desc_cache">Work copies let the map open quickly next time by syncing only changed files. Clearing them forces a full copy again.</string>
     <string name="map_btn_clear_tiles">Clear tiles</string>
     <string name="map_btn_clear_works">Clear work copies</string>
     <string name="map_cache_detail_fmt">Tiles %1$s · Work copies %2$s · Temp %3$s</string>
@@ -1304,7 +1245,6 @@ The file will be removed permanently.</string>
     <string name="tile_cache_clear_confirm_hint">Tiles will be regenerated the next time you open the map; the first load will be slower.</string>
     <string name="toast_searching_other_paths">No worlds here — checking other known paths…</string>
     <string name="title_other_paths">Worlds found elsewhere</string>
-    <string name="msg_other_paths">No worlds under the current path, but these locations have some. Switch to one of them?</string>
     <string name="path_candidate_line">%1$s — %2$d world(s)</string>
     <string name="msg_no_map_under_path">No worlds under this path</string>
     <string name="menu_refresh_current_path">Refresh current path</string>
@@ -1313,4 +1253,6 @@ The file will be removed permanently.</string>
     <string name="btn_switch_there">Switch</string>
     <string name="msg_switch_to_path">Switch to %1$s? It has %2$d world(s).</string>
     <string name="msg_switch_to_all_paths">Scan all known paths and switch to the merged list?</string>
+    <string name="db_native_not_loaded">(native library not loaded — unsupported ABI?)</string>
+    <string name="map_more_nothing_here">Nothing to configure here yet</string>
 </resources>
