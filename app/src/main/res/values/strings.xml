@@ -1255,4 +1255,15 @@ The file will be removed permanently.</string>
     <string name="msg_switch_to_all_paths">Scan all known paths and switch to the merged list?</string>
     <string name="db_native_not_loaded">(native library not loaded — unsupported ABI?)</string>
     <string name="map_more_nothing_here">Nothing to configure here yet</string>
+    <string name="map_menu_copy_block_id">Copy block ID</string>
+    <string name="map_menu_copy_biome_id">Copy biome ID</string>
+    <string name="map_copy_block_copied">Copied: %1$s</string>
+    <string name="map_copy_biome_copied">Biome ID copied: %1$s</string>
+    <string name="map_copy_block_unavailable">Block data not loaded yet — long-press again</string>
+    <string name="map_copy_biome_unavailable">Biome data not loaded yet — long-press again</string>
+    <string name="map_more_selection">Select chunks</string>
+    <string name="map_more_selection_exit">Exit selection</string>
+    <string name="map_selection_entered">Selection mode: drag to box-select. Two fingers pan the map.</string>
+    <string name="map_selection_exited">Selection mode off</string>
+    <string name="map_selection_count">%1$d chunk(s) selected</string>
 </resources>

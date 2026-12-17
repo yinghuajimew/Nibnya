@@ -1258,4 +1258,15 @@ ID：%3$s
     <string name="map_icon_fit">⛶</string>
     <string name="db_native_not_loaded">（原生库未加载，设备架构可能不受支持）</string>
     <string name="map_more_nothing_here">这里还没有可设置的内容</string>
+    <string name="map_menu_copy_block_id">复制方块 ID</string>
+    <string name="map_menu_copy_biome_id">复制群系 ID</string>
+    <string name="map_copy_block_copied">已复制：%1$s</string>
+    <string name="map_copy_biome_copied">已复制群系 ID：%1$s</string>
+    <string name="map_copy_block_unavailable">方块数据还没读出来，再长按一次试试</string>
+    <string name="map_copy_biome_unavailable">群系数据还没读出来，再长按一次试试</string>
+    <string name="map_more_selection">多选区块</string>
+    <string name="map_more_selection_exit">退出多选</string>
+    <string name="map_selection_entered">多选模式：拖动框选区块，双指平移地图</string>
+    <string name="map_selection_exited">已退出多选模式</string>
+    <string name="map_selection_count">已选 %1$d 个区块</string>
 </resources>

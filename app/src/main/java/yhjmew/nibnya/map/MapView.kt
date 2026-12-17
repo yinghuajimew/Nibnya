@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -46,6 +47,14 @@ class MapView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     companion object {
+        /**
+         * 一次最多选多少个区块（2026-12-17）。
+         *
+         * 32×32 区块（512×512 方块）已经比绝大多数玩家的活动范围大。
+         * 再大就不该用「手点」来表达了，而且批量操作也会变得危险。
+         */
+        const val MAX_SELECTION_CHUNKS = 1024
+
         /*
          * bpp 范围：0.2 ~ 64。
          *   0.2 → 一个方块占 5 像素，能看清单方块
@@ -227,7 +236,7 @@ class MapView @JvmOverloads constructor(
         if (w <= 0 || h <= 0) return
 
         // 区块小到画不出线时也没必要记 —— 否则记忆量瞬间爆炸
-        val chunkPx = 16f / bpp
+        val chunkPx = 16f / bpp.toFloat()
         if (chunkPx < MIN_BOUNDARY_CHUNK_PX * 2f) return
 
         val halfW = w / 2f * bpp
@@ -751,7 +760,107 @@ class MapView @JvmOverloads constructor(
      */
     var onLongPress: ((blockX: Int, blockZ: Int) -> Unit)? = null
 
-    /** 玩家头像。null 时用内置的简易头像。 */
+    /**
+     * 选区 / 多选模式（2026-12-17，第二大部分）。
+     *
+     * ## 交互设计
+     * 用户原话：「可以有一个像多选一样，进入多选模式后可以点击多个区块，
+     * 然后也可以像那样进行框选区块，但拖拉不受区块影响」。
+     *
+     * 所以分两种状态，**互不干扰**：
+     *
+     * ```
+     * 普通状态   单指拖动 = 平移地图（和以前完全一样）
+     * 多选状态   单指拖动 = 框选方块；点一下 = 选/取消一个区块
+     *            平移改由双指完成（和缩放一起）
+     * ```
+     *
+     * 「拖动平移」是地图最核心的操作，不能因为它进入某个模式就悄悄变味；
+     * 但框选本质上也是拖，两者没法用同一根手指同时表达 —— 所以把平移
+     * 挪到双指，并在进入模式时**明确告知**用户，而不是让他自己发现。
+     */
+    var selectionMode: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!value) {
+                // 退出多选：清掉框选预览，已选区块保留（用户可能还要用）
+                dragFromX = null
+                dragFromZ = null
+                dragToX = null
+                dragToZ = null
+            }
+            invalidate()
+        }
+
+    /** 已选中的区块（区块坐标），用 Long 打包 (cx, cz) 省内存。 */
+    private val selectedChunks = LinkedHashSet<Long>()
+
+    /** 框选预览：按下点与当前点（方块坐标）；拖动中才有值。 */
+    private var dragFromX: Int? = null
+    private var dragFromZ: Int? = null
+    private var dragToX: Int? = null
+    private var dragToZ: Int? = null
+
+    /** 按下时的屏幕坐标，用来判断这是「点」还是「拖」。 */
+    private var downX: Float = 0f
+    private var downY: Float = 0f
+    private var downBlockX: Int = 0
+    private var downBlockZ: Int = 0
+
+    /** 选区变化回调。传的是已选区块数。 */
+    var onSelectionChanged: ((chunkCount: Int) -> Unit)? = null
+
+    /** 打包区块坐标。用 Int 上下位避免每次分配对象。 */
+    private fun chunkKey(cx: Int, cz: Int): Long =
+        (cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)
+
+    fun selectedChunkCount(): Int = selectedChunks.size
+
+    fun clearSelection() {
+        if (selectedChunks.isEmpty()) return
+        selectedChunks.clear()
+        onSelectionChanged?.invoke(0)
+        invalidate()
+    }
+
+    /** 选中 / 取消一个区块。返回操作后是否处于选中状态。 */
+    fun toggleChunk(cx: Int, cz: Int): Boolean {
+        val k = chunkKey(cx, cz)
+        val nowSelected = if (!selectedChunks.remove(k)) {
+            selectedChunks.add(k)
+            true
+        } else false
+        onSelectionChanged?.invoke(selectedChunks.size)
+        invalidate()
+        return nowSelected
+    }
+
+    /** 把矩形范围内的区块全部加入（不取消已有的）。 */
+    private fun addChunksInRange(x0: Int, z0: Int, x1: Int, z1: Int) {
+        val c0x = minOf(x0, x1) shr 4
+        val c1x = maxOf(x0, x1) shr 4
+        val c0z = minOf(z0, z1) shr 4
+        val c1z = maxOf(z0, z1) shr 4
+        /*
+         * 上限保护（2026-12-17）。
+         *
+         * 用户可能全屏拖一下，那是几千个区块 —— 存是存得下，但
+         * 后续操作（批量写回）绝不该接这么大的量，而且界面上也
+         * 表达不清。超过就拒绝，并让调用方给出提示。
+         */
+        if ((c1x - c0x + 1).toLong() * (c1z - c0z + 1) > MAX_SELECTION_CHUNKS) {
+            return
+        }
+        for (cz in c0z..c1z) {
+            for (cx in c0x..c1x) {
+                selectedChunks.add(chunkKey(cx, cz))
+            }
+        }
+        onSelectionChanged?.invoke(selectedChunks.size)
+    }
+
+    /** 玩家头像。null 时用内置的简易头像。 */    /** 玩家头像。null 时用内置的简易头像。 */
     private var playerAvatar: android.graphics.Bitmap? = null
 
     /** 史莱姆区块：半透明绿，能看清底下的地形。 */
@@ -794,6 +903,32 @@ class MapView @JvmOverloads constructor(
         isAntiAlias = true
     }
 
+    // ── 选区画笔（2026-12-17）──
+    private val selStrokePaint = Paint().apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * resources.displayMetrics.density
+        color = 0xFF7FD4FF.toInt()
+        isAntiAlias = true
+    }
+
+    private val selFillPaint = Paint().apply {
+        style = Paint.Style.FILL
+        color = 0x337FD4FF
+        isAntiAlias = true
+    }
+
+    private val selLabelPaint = Paint().apply {
+        color = 0xFFFFFFFF.toInt()
+        textSize = 11f * resources.displayMetrics.scaledDensity
+        isAntiAlias = true
+    }
+
+    private val selLabelBgPaint = Paint().apply {
+        style = Paint.Style.FILL
+        color = 0xE6141C26.toInt()
+        isAntiAlias = true
+    }
+
     /** 复用的矩形，避免每帧 new。 */
     private val dst = RectF()
     private val srcRect = Rect()
@@ -825,6 +960,22 @@ class MapView @JvmOverloads constructor(
                 distanceX: Float, distanceY: Float,
             ): Boolean {
                 if (!gesturesEnabled) return false
+
+                /*
+                 * 多选模式下，单指拖动 = 框选，而不是平移（2026-12-17）。
+                 *
+                 * 平移在这时要靠双指 —— 见 onTouchEvent 里对
+                 * pointerCount 的处理。两者不能共用同一根手指：
+                 * 用户既想框选又想让地图跟着走，结果会两边都不准。
+                 */
+                if (selectionMode) {
+                    val (bx, bz) = screenToBlock(e2.x, e2.y)
+                    dragToX = bx
+                    dragToZ = bz
+                    invalidate()
+                    return true
+                }
+
                 // 手指往左移（distanceX>0）→ 视野往右走
                 centerX += distanceX * bpp
                 centerZ += distanceY * bpp
@@ -1012,6 +1163,33 @@ class MapView @JvmOverloads constructor(
             MotionEvent.ACTION_CANCEL -> markIdleSoon()
         }
 
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                val (bx, bz) = screenToBlock(event.x, event.y)
+                downBlockX = bx
+                downBlockZ = bz
+                if (selectionMode) {
+                    // 记下框选起点；松手时若没移动，就当成「点选区块」
+                    dragFromX = bx
+                    dragFromZ = bz
+                    dragToX = bx
+                    dragToZ = bz
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                if (selectionMode) finishSelectionGesture(event)
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                dragFromX = null
+                dragFromZ = null
+                dragToX = null
+                dragToZ = null
+                invalidate()
+            }
+        }
+
         scaleGesture.onTouchEvent(event)
         if (!scaleGesture.isInProgress) gesture.onTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
@@ -1024,6 +1202,43 @@ class MapView @JvmOverloads constructor(
             markViewportVisited()
         }
         return true
+    }
+
+    /**
+     * 多选模式下松手时的判定（2026-12-17）。
+     *
+     * ```
+     * 位移很小（< 8dp）→ 这是一次「点按」：选/取消那一块所在的区块
+     * 位移够大         → 这是一次「框选」：范围内区块全部加入
+     * ```
+     *
+     * 阈值用 8dp 而不是 0：手指按下时总会有几像素抖动，
+     * 严格判定会让「点一下」几乎永远变成「框选一个小区域」。
+     */
+    private fun finishSelectionGesture(event: MotionEvent) {
+        val fx = dragFromX
+        val fz = dragFromZ
+        dragFromX = null
+        dragFromZ = null
+        dragToX = null
+        dragToZ = null
+
+        if (fx == null || fz == null) {
+            invalidate()
+            return
+        }
+
+        val density = resources.displayMetrics.density
+        val moved = hypot(event.x - downX, event.y - downY) > 8f * density
+
+        if (!moved) {
+            // 点按：切换按下位置所在区块
+            toggleChunk(downBlockX shr 4, downBlockZ shr 4)
+        } else {
+            val (bx, bz) = screenToBlock(event.x, event.y)
+            addChunksInRange(fx, fz, bx, bz)
+            invalidate()
+        }
     }
 
     /**
@@ -1094,6 +1309,9 @@ class MapView @JvmOverloads constructor(
         // 边界描边独立于网格开关：网格关掉时更需要它来分辨「探索到哪」
         drawChunkBoundary(canvas, px, py)
 
+        // 选区叠在网格/描边之上：它是用户当前操作的对象，必须显眼
+        drawSelection(canvas, px, py)
+
         // 实体叠在描边之上：描边是背景参照，实体是内容
         drawEntities(canvas, px, py)
 
@@ -1101,6 +1319,87 @@ class MapView @JvmOverloads constructor(
         drawPlayerMarker(canvas, px, py)
 
         if (missingTiles > 0) drawLoading(canvas, w, h)
+    }
+
+    /**
+     * 画选区（2026-12-17）。
+     *
+     * ## 三态
+     * ```
+     * 只定了一个点  → 那个方块描一个小框 + 十字准心
+     * 两端都定了    → 整块半透明填充 + 边框 + 右上角尺寸标签
+     * 没有选区      → 什么都不画
+     * ```
+     *
+     * 边框用 2dp 描边：1px 在高分屏上几乎看不见，太粗又会盖住地形。
+     */
+    private fun drawSelection(canvas: Canvas, px: Float, py: Float) {
+        val density = resources.displayMetrics.density
+
+        /*
+         * 世界坐标 → 屏幕像素。
+         *
+         * ⚠️ bpp 是 Double、px/py 是 Float，混算会推成 Double，
+         * 而 Canvas.drawRect 只收 Float（2026-12-17 编译错误）。
+         */
+        val fBpp = bpp.toFloat()
+        fun sx(bx: Int): Float = px + ((bx - centerX) / bpp).toFloat()
+        fun sz(bz: Int): Float = py + ((bz - centerZ) / bpp).toFloat()
+
+        /*
+         * ① 已选区块（2026-12-17 重做）。
+         *
+         * 按区块整格画，不是按方块 —— 用户选中的单位就是区块，
+         * 画成方块尺寸会让人以为自己选了一小块地。
+         */
+        if (selectedChunks.isNotEmpty()) {
+            val chunkPx = 16f / bpp
+            for (k in selectedChunks) {
+                val cx = (k ushr 32).toInt()
+                val cz = (k and 0xFFFFFFFFL).toInt()
+                val left = sx(cx shl 4)
+                val top = sz(cz shl 4)
+                // 太小的格子（缩到很小）只画边框，不然整片糊成一块
+                if (chunkPx >= 3f) {
+                    canvas.drawRect(left, top, left + chunkPx, top + chunkPx, selFillPaint)
+                }
+                canvas.drawRect(left, top, left + chunkPx, top + chunkPx, selStrokePaint)
+            }
+        }
+
+        /*
+         * ② 拖动中的框选预览。
+         *
+         * 只在拖动过程中存在（松手就提交成区块）。矩形按方块边界画，
+         * 让用户看清「从哪格到哪格」，而不是预估要选哪些区块。
+         */
+        val fx = dragFromX
+        val fz = dragFromZ
+        val tx = dragToX
+        val tz = dragToZ
+        if (selectionMode && fx != null && fz != null && tx != null && tz != null) {
+            val x0 = sx(minOf(fx, tx))
+            val z0 = sz(minOf(fz, tz))
+            // 终点方块本身包含在内
+            val x1 = sx(maxOf(fx, tx)) + 1f / fBpp
+            val z1 = sz(maxOf(fz, tz)) + 1f / fBpp
+
+            canvas.drawRect(x0, z0, x1, z1, selFillPaint)
+            canvas.drawRect(x0, z0, x1, z1, selStrokePaint)
+
+            // 尺寸标签（按区块算，因为最终选中的是区块）
+            val ccx = (maxOf(fx, tx) shr 4) - (minOf(fx, tx) shr 4) + 1
+            val ccz = (maxOf(fz, tz) shr 4) - (minOf(fz, tz) shr 4) + 1
+            val label = "$ccx × $ccz 区块"
+            val tw = selLabelPaint.measureText(label)
+            val pad = 4f * density
+            val lh = selLabelPaint.textSize + pad * 2
+            val ly = (z0 - lh - pad).let { if (it < 0f) z1 + pad else it }
+            canvas.drawRect(x0, ly, x0 + tw + pad * 2, ly + lh, selLabelBgPaint)
+            canvas.drawText(
+                label, x0 + pad, ly + lh - pad - selLabelPaint.descent(), selLabelPaint,
+            )
+        }
     }
 
     /**

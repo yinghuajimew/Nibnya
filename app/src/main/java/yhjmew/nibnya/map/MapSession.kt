@@ -748,6 +748,93 @@ class MapSession private constructor(
     }
 
     /**
+     * 长按点位的完整信息（2026-12-17）。
+     *
+     * ## 为什么单独加一个类
+     * 长按菜单现在要能「复制方块 ID」和「复制群系 ID」——
+     * 这两样是**技术标识**，不是给人看的名字：
+     *   · 方块 ID：`minecraft:grass_block`，有时还带 states
+     *   · 群系 ID：数字（Java/Bedrock 编号），玩家拿去写命令或填表
+     *
+     * 原来的 `columnInfoAt` 只回「高度 + 名字」，拿不到这两者，
+     * 所以补一个结构化结果。
+     *
+     * ⚠️ 会读库，必须在 IO 线程调用。
+     */
+    class BlockInfo(
+        /** 地表方块的世界 Y。 */
+        val y: Int,
+        /** 方块全名，含命名空间，如 `minecraft:grass_block`。 */
+        val blockId: String,
+        /** 方块状态串（如 `["age=7"]`），没有时为空列表。 */
+        val blockStates: List<String>,
+        /** 群系数字 id；读不到为 -1。 */
+        val biomeId: Int,
+        /** 群系显示名；读不到为 null。 */
+        val biomeName: String?,
+    )
+
+    /**
+     * 查某坐标的完整方块 / 群系信息。⚠️ 会读库，需 IO 线程。
+     */
+    fun blockInfoAt(x: Int, z: Int, dim: Int): BlockInfo? {
+        val cx = x shr 4
+        val cz = z shr 4
+        val lx = x and 15
+        val lz = z and 15
+        return try {
+            val chunk = ChunkReader(database().rawDb()).readChunk(cx, cz, dim)
+                ?: return null
+
+            /*
+             * 地表方块：从最高子区块往下找第一个非空气块。
+             *
+             * 和 columnInfoAt 同样的逻辑 —— 那里不能复用，
+             * 因为这里还要拿 states，而 PaletteEntry 里才有。
+             */
+            var foundY = Int.MIN_VALUE
+            var foundId: String? = null
+            var foundStates: List<String> = emptyList()
+
+            val keys = chunk.subChunks.keys
+            val maxY = keys.maxOrNull()
+            if (maxY != null) {
+                for (yi in maxY downTo (keys.minOrNull() ?: maxY)) {
+                    val sub = chunk.subChunks[yi] ?: continue
+                    for (iy in 15 downTo 0) {
+                        val e = sub.layer.entryAt(lx, iy, lz) ?: continue
+                        if (e.name.contains("air") || e.name.contains("Air")) continue
+                        foundY = yi * 16 + iy - 64
+                        foundId = e.name
+                        foundStates = e.tags
+                        break
+                    }
+                    if (foundId != null) break
+                }
+            }
+
+            // 群系：存档优先，读不到退回种子推演
+            val bioRaw = chunk.biomes?.at(lx, lz)
+            val bioId = when {
+                bioRaw != null && bioRaw >= 0 -> BiomeIds.toJava(bioRaw)
+                else -> seedSource?.biomeAt(x, z) ?: -1
+            }
+
+            if (foundId == null && bioId < 0) return null
+
+            BlockInfo(
+                y = if (foundY == Int.MIN_VALUE) Int.MIN_VALUE else foundY,
+                blockId = foundId ?: "",
+                blockStates = foundStates,
+                biomeId = bioId,
+                biomeName = if (bioId >= 0) BiomeColors.nameOf(bioId) else null,
+            )
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
      * 查某坐标的群系名（长按读数用）。⚠️ 会读库，需 IO 线程。
      *
      * 单点查询，不走遮罩那条路。

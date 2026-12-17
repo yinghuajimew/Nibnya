@@ -274,6 +274,12 @@ class MapPageController(
         mapView?.onLongPress = { bx, bz -> showBlockMenu(bx, bz) }
 
         /*
+         * 选区变化（2026-12-17）。挂在这里的理由和 onLongPress 一样：
+         * onShown 可能被多次调用，重复挂会叠加。
+         */
+        mapView?.onSelectionChanged = { _ -> updateSelectionUi() }
+
+        /*
          * 没有世界时，视口回到原点并且**禁用拖动/缩放**。
          *
          * 以前这里只改状态栏文字就 return，但 MapView 仍然吃触摸事件 ——
@@ -1068,7 +1074,18 @@ class MapPageController(
     private fun shortBlockName(full: String): String =
         full.substringAfterLast(':').ifEmpty { full }
 
+    /**
+     * 长按那一刻查到的点位信息（2026-12-17）。
+     *
+     * 菜单里的「复制方块 ID / 复制群系 ID」都用它，而不是自己再读一遍库 ——
+     * 再读一次可能因为区块被改写而拿到不同的方块，用户复制到的
+     * 和屏幕上看到的就对不上了。
+     */
+    @Volatile
+    private var lastBlockInfo: MapSession.BlockInfo? = null
+
     private fun showBlockMenu(blockX: Int, blockZ: Int) {
+        lastBlockInfo = null
         val act = activity
         val cx = blockX shr 4
         val cz = blockZ shr 4
@@ -1107,6 +1124,44 @@ class MapPageController(
             setStatus(act.getString(R.string.map_menu_coords_copied, text))
         }
 
+        actions += act.getString(R.string.map_menu_copy_block_id) to {
+            /*
+             * 复制方块 ID（2026-12-17）。
+             *
+             * 用长按那一刻查到的信息，不重新读库 —— 再读一次可能
+             * 因为区块已被改写而拿到别的方块，用户复制到的和看到的
+             * 就对不上了。查不到时明确告诉他，而不是复制一个空串。
+             */
+            val info = lastBlockInfo
+            if (info == null || info.blockId.isBlank()) {
+                setStatus(act.getString(R.string.map_copy_block_unavailable))
+                return@to
+            }
+            /*
+             * 有状态时给出完整形式：`minecraft:oak_log[axis=y]`。
+             * 只给名字会丢掉「这是什么朝向的方块」这条信息，
+             * 而用户复制它通常就是要填进命令里。
+             */
+            val text = if (info.blockStates.isEmpty()) {
+                info.blockId
+            } else {
+                info.blockId + info.blockStates.joinToString(",", "[", "]")
+            }
+            copyText(text)
+            setStatus(act.getString(R.string.map_copy_block_copied, text))
+        }
+
+        actions += act.getString(R.string.map_menu_copy_biome_id) to {
+            val info = lastBlockInfo
+            if (info == null || info.biomeId < 0) {
+                setStatus(act.getString(R.string.map_copy_biome_unavailable))
+                return@to
+            }
+            val text = info.biomeId.toString()
+            copyText(text)
+            setStatus(act.getString(R.string.map_copy_biome_copied, text))
+        }
+
         actions += act.getString(R.string.map_menu_tp_command) to {
             /*
              * 直接给一条能粘进游戏聊天的指令。
@@ -1142,26 +1197,30 @@ class MapPageController(
          */
         session?.let { s ->
             activity.lifecycleScope.launch {
-                val (detail, name) = withContext(Dispatchers.IO) {
-                    val info = try {
-                        s.columnInfoAt(blockX, blockZ, currentDim)
+                /*
+                 * 改用 blockInfoAt（2026-12-17）：一次拿到高度、
+                 * 方块 id（含 states）、群系 id 与名字。
+                 *
+                 * 以前要分别调 columnInfoAt 和 biomeNameAt 两次，
+                 * 读两遍同一个区块，而且拿不到群系数字 id。
+                 */
+                val info = withContext(Dispatchers.IO) {
+                    try {
+                        s.blockInfoAt(blockX, blockZ, currentDim)
                     } catch (_: Throwable) {
                         null
                     }
-                    val biome = try {
-                        s.biomeNameAt(blockX, blockZ, currentDim)
-                    } catch (_: Throwable) {
-                        null
-                    }
-                    info to biome
                 }
+                if (info == null) return@launch
+
+                lastBlockInfo = info
 
                 val extra = buildString {
-                    if (detail != null) {
-                        append("  高度: ").append(detail.first)
-                        append("  方块: ").append(shortBlockName(detail.second))
+                    if (info.blockId.isNotBlank()) {
+                        append("  高度: ").append(info.y)
+                        append("  方块: ").append(shortBlockName(info.blockId))
                     }
-                    if (name != null) append("  ").append(name)
+                    if (info.biomeName != null) append("  ").append(info.biomeName)
                 }
                 if (extra.isNotEmpty()) dlg.setTitle(title + extra)
             }
@@ -1307,6 +1366,20 @@ class MapPageController(
                 { showRadiusMenu() }
         }
 
+        if (hasSession) {
+            /*
+             * 多选区块（2026-12-17，第二大部分）。
+             *
+             * 放在 ⋮ 里而不是做成常驻按钮：这是个「偶尔用一次」的批量操作，
+             * 常驻会占掉顶栏本来就不宽的位置。
+             */
+            val inSel = mapView?.selectionMode == true
+            items += activity.getString(
+                if (inSel) R.string.map_more_selection_exit
+                else R.string.map_more_selection
+            ) to { toggleSelectionMode() }
+        }
+
         if (hasSession && hasStaleTempFiles()) {
             items += activity.getString(R.string.map_more_sweep) to {
                 val n = sweepStaleCopies()
@@ -1345,6 +1418,44 @@ class MapPageController(
         } ?: false
     } catch (_: Throwable) {
         false
+    }
+
+    /**
+     * 切换多选模式（2026-12-17）。
+     *
+     * ## 为什么必须告知用户
+     * 多选模式下**单指拖动不再平移地图**，改成了框选。
+     * 这是个会改变核心操作手感的模式 —— 不说明的话，用户会以为
+     * 「地图卡住了 / 拖动坏了」。所以每次进入都给一句说明。
+     */
+    private fun toggleSelectionMode() {
+        val mv = mapView ?: return
+        val next = !mv.selectionMode
+        mv.selectionMode = next
+        if (next) {
+            setStatus(activity.getString(R.string.map_selection_entered))
+        } else {
+            mv.clearSelection()
+            setStatus(activity.getString(R.string.map_selection_exited))
+        }
+        updateSelectionUi()
+    }
+
+    /**
+     * 选区变化时刷新界面（2026-12-17）。
+     *
+     * 选了几个区块只体现在绘制上不够 —— 用户需要知道「我选了多少」，
+     * 以及「现在怎么退出」。所以状态栏常驻一条提示。
+     */
+    private fun updateSelectionUi() {
+        val mv = mapView ?: return
+        val n = mv.selectedChunkCount()
+        if (!mv.selectionMode) return
+        if (n > 0) {
+            setStatus(activity.getString(R.string.map_selection_count, n))
+        } else {
+            setStatus(activity.getString(R.string.map_selection_entered))
+        }
     }
 
     private fun showRadiusMenu() {
