@@ -1306,7 +1306,11 @@ The file will be removed permanently.</string>
     <string name="title_other_paths">Worlds found elsewhere</string>
     <string name="msg_other_paths">No worlds under the current path, but these locations have some. Switch to one of them?</string>
     <string name="path_candidate_line">%1$s — %2$d world(s)</string>
-    <string name="msg_no_map_under_path">No maps under this save path:\n\n%1$s\n\nUse ⋮ → Refresh, or switch the path at the top right.</string>
+    <string name="msg_no_map_under_path">No worlds under this path</string>
     <string name="menu_refresh_current_path">Refresh current path</string>
     <string name="menu_refresh_all_paths">Refresh all paths</string>
+    <string name="msg_no_map_under_path_hint">Tap here to refresh after adding one, or use ⋮ → Refresh</string>
+    <string name="btn_switch_there">Switch</string>
+    <string name="msg_switch_to_path">Switch to %1$s? It has %2$d world(s).</string>
+    <string name="msg_switch_to_all_paths">Scan all known paths and switch to the merged list?</string>
 </resources>

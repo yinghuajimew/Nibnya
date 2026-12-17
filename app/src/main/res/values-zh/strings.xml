@@ -1300,7 +1300,11 @@ ID：%3$s
     <string name="title_other_paths">在其他位置找到了存档</string>
     <string name="msg_other_paths">当前路径下没有存档，但下面这些位置找到了。要切换过去吗？</string>
     <string name="path_candidate_line">%1$s — %2$d 个存档</string>
-    <string name="msg_no_map_under_path">这个存档路径下没有地图：\n\n%1$s\n\n可以用右下角 ⋮ → 刷新当前路径，或用右上角「切换路径」换一条。</string>
+    <string name="msg_no_map_under_path">这里没有存档</string>
     <string name="menu_refresh_current_path">刷新当前路径</string>
     <string name="menu_refresh_all_paths">刷新全部路径</string>
+    <string name="msg_no_map_under_path_hint">放进存档后点这里刷新，或用右下角 ⋮ → 刷新</string>
+    <string name="btn_switch_there">切换过去</string>
+    <string name="msg_switch_to_path">切换到「%1$s」吗？那里有 %2$d 个存档。</string>
+    <string name="msg_switch_to_all_paths">扫描全部已知路径并切换到合并列表吗？</string>
 </resources>

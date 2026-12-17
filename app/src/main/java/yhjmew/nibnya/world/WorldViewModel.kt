@@ -361,11 +361,28 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
      * @return 校正后的路径；不需要校正时返回原值
      */
     fun normalizePathForAccess(path: String): String {
-        // 只有「没有 root」时才需要校正 —— 有 root 时内部路径本来就能读
-        if (PrivilegedExec.mode() == PrivilegedExec.Mode.ROOT &&
-            PrivilegedExec.detectRoot(appContext ?: return path)
-        ) {
+        /*
+         * 只看「root 能不能用」，不看**当前模式是什么**（2026-12-17 修）。
+         *
+         * 原来的条件是 `mode == ROOT && detectRoot()` —— 两个都要满足。
+         * 但模式是用户/自动选的，root 是设备事实，两者不等价：
+         *   · 用户把模式选成「Shizuku」而设备其实有 root → 这里仍然
+         *     把 /data/user/0/... 改写成 Android/data/...
+         *   · 启动时 resolveMode 走了 shizuku 分支，模式就成了 SHIZUKU
+         *
+         * 用户原话：「如果在检测的时候真有 root，那么就应该允许去读，
+         * 而不是有 root 了还不让读」。所以改成：root 实测可用就原样返回。
+         *
+         * ⚠️ 顺带修了一个隐患：原来 appContext 为 null 时直接 `return path`，
+         *    等于「没上下文就不校正」。现在拿不到 context 时同样返回原值，
+         *    但会在日志里留一句，免得以后再排查半天。
+         */
+        val ctx = appContext
+        if (ctx != null && PrivilegedExec.detectRoot(ctx)) {
             return path
+        }
+        if (ctx == null) {
+            AppLogger.warn("Path", "normalizePathForAccess: 没有 context，无法判断 root")
         }
 
         val marker = "/data/user/0/"

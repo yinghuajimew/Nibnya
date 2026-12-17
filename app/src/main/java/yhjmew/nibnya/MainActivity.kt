@@ -2136,7 +2136,15 @@ class MainActivity : ComponentActivity() {
             items = emptyList<WorldItem>(),
             tabOf = { null },
             linesOf = { "" },
-            onShortClick = {},
+            /*
+             * 空列表本身可点 = 刷新（2026-12-17）。
+             *
+             * 用户原话：「这样子即使用户知道这里没有存档，但是他放进去
+             * 了一个存档，然后他就可以点击那三个点，然后刷新，那么就有
+             * 存档」——既然那行说明就在中间，直接点它刷新最省事，
+             * 不用去 ⋮ 里翻。⋮ 里的刷新入口保留（同时也说明有这条路）。
+             */
+            onShortClick = { refreshWorldList() },
             onLongClick = {},
             menuItems = listOf(
                 getString(R.string.dialog_path_title) to { showPathSelector() },
@@ -2144,7 +2152,9 @@ class MainActivity : ComponentActivity() {
                 getString(R.string.menu_refresh_current_path) to { refreshWorldList() },
                 getString(R.string.pkg_diag) to { showPackageDiag() },
             ),
-            emptyText = getString(R.string.msg_no_map_under_path, worldVM.currentPath.value),
+            emptyText = getString(R.string.msg_no_map_under_path),
+            emptyHint = getString(R.string.msg_no_map_under_path_hint),
+            onEmptyClick = { refreshWorldList() },
         )
     }
 
@@ -2224,8 +2234,56 @@ class MainActivity : ComponentActivity() {
         return out
     }
 
-    /** 列出「别的路径上其实有存档」的对话框。 */
+    /**
+     * 「在其他位置找到了存档」—— 单行说明 + 立刻确认（2026-12-17 重做）。
+     *
+     * ## 上一版的问题
+     * 用 `setMessage` + `setItems` 一起加，标准 AlertDialog 的行为是
+     * **只显示列表**，消息被挤掉。用户看到的就是截图 2 那样：
+     * 一句说明、没有候选、只剩一个「取消」，根本没法确认切换。
+     *
+     * ## 现在的形状
+     * 和用户给的第三张图一致：扁扁一行说明，紧接着一个带
+     * 「取消 / 切换过去」的确认框。候选只有一条时直接问
+     * 「要切到 <路径> 吗」，多条时先让用户选一条再确认。
+     */
     private fun showOtherPathPickDialog(candidates: List<PathCandidate>) {
+        fun applyCandidate(c: PathCandidate) {
+            if (c.allMode) {
+                // 走「显示所有」：三条路径合并，用户不用再猜
+                worldVM.safTreeUri = null
+                prefs?.edit()?.remove("saf_tree_uri")?.apply()
+                prefs?.edit()?.putBoolean("path_all_mode", true)?.apply()
+                pendingWorldSelector = true
+                worldVM.scanAllWorlds(this, PrivilegedExec.detectRoot(this))
+            } else {
+                prefs?.edit()?.putBoolean("path_all_mode", false)?.apply()
+                worldVM.safTreeUri = null
+                prefs?.edit()?.remove("saf_tree_uri")?.apply()
+                applyPath(c.path)
+                showWorldSelector()
+            }
+        }
+
+        /** 一条候选：直接问「切过去吗」。 */
+        fun confirmOne(c: PathCandidate) {
+            FontAlertDialog.DlgBuilder(this)
+                .setTitle(getString(R.string.title_other_paths))
+                .setMessage(
+                    if (c.allMode) getString(R.string.msg_switch_to_all_paths)
+                    else getString(R.string.msg_switch_to_path, c.label, c.count)
+                )
+                .setPositiveButton(getString(R.string.btn_switch_there)) { _, _ -> applyCandidate(c) }
+                .setNegativeButton(getString(R.string.btn_cancel)) { _, _ -> showEmptyWorldList() }
+                .show()
+        }
+
+        if (candidates.size == 1) {
+            confirmOne(candidates[0])
+            return
+        }
+
+        // 多条：先选一条，再确认。选择框自身就够扁，不需要额外的说明文字
         val labels = candidates.map { c ->
             if (c.allMode) c.label
             else getString(R.string.path_candidate_line, c.label, c.count)
@@ -2233,30 +2291,10 @@ class MainActivity : ComponentActivity() {
 
         FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.title_other_paths))
-            .setMessage(getString(R.string.msg_other_paths))
-            /*
-             * 「取消」= 不换路径。这时把列表空态摆出来，
-             * 让用户看到「这个路径下没有地图」并保留刷新/诊断入口
-             * （2026-12-17）。
-             */
-            .setNegativeButton(getString(R.string.btn_cancel)) { _, _ -> showEmptyWorldList() }
             .setItems(labels) { _, which ->
-                val c = candidates.getOrNull(which) ?: return@setItems
-                if (c.allMode) {
-                    // 走「显示所有」：三条路径合并，用户不用再猜
-                    worldVM.safTreeUri = null
-                    prefs?.edit()?.remove("saf_tree_uri")?.apply()
-                    prefs?.edit()?.putBoolean("path_all_mode", true)?.apply()
-                    pendingWorldSelector = true
-                    worldVM.scanAllWorlds(this, PrivilegedExec.detectRoot(this))
-                } else {
-                    prefs?.edit()?.putBoolean("path_all_mode", false)?.apply()
-                    worldVM.safTreeUri = null
-                    prefs?.edit()?.remove("saf_tree_uri")?.apply()
-                    applyPath(c.path)
-                    showWorldSelector()
-                }
+                candidates.getOrNull(which)?.let { confirmOne(it) }
             }
+            .setNegativeButton(getString(R.string.btn_cancel)) { _, _ -> showEmptyWorldList() }
             .show()
     }
 
@@ -2347,7 +2385,9 @@ class MainActivity : ComponentActivity() {
                     else R.string.menu_refresh_current_path
                 ) to { refreshWorldList() },
             ),
-            emptyText = getString(R.string.msg_no_map_under_path, worldVM.currentPath.value),
+            emptyText = getString(R.string.msg_no_map_under_path),
+            emptyHint = getString(R.string.msg_no_map_under_path_hint),
+            onEmptyClick = { refreshWorldList() },
             // 每项左侧显示 world_icon.jpeg（游戏退出时的最后一帧），
             // 同名存档也能一眼分辨。
             customItemView = { _, w, convertView ->
@@ -3200,12 +3240,18 @@ class MainActivity : ComponentActivity() {
          * 而不是软件坏了。
          */
         emptyText: String? = null,
+        /** 空态第二行（下一步怎么做）。null = 不显示 */
+        emptyHint: String? = null,
+        /** 点空态区域时的动作。null = 不可点 */
+        onEmptyClick: (() -> Unit)? = null,
     ) {
         fun tabOfItem(item: T): ListTab = tabOf(item) ?: ListTab.OTHER
 
         val view = layoutInflater.inflate(R.layout.dialog_list_with_tabs, null, false)
         val lv = view.findViewById<ListView>(R.id.lv_tabbed_items)
         val tvEmpty = view.findViewById<TextView>(R.id.tv_tabbed_empty)
+        val tvEmptyHint = view.findViewById<TextView>(R.id.tv_tabbed_empty_hint)
+        val layoutEmpty = view.findViewById<View>(R.id.layout_tabbed_empty)
         val tabBar = view.findViewById<LinearLayout>(R.id.layout_tab_bar)
 
         // 有内容的分类（顺序固定：所有 / 世界 / 玩家 / 其他）
@@ -3256,11 +3302,23 @@ class MainActivity : ComponentActivity() {
              */
             if (shown.isEmpty()) {
                 lv.visibility = View.GONE
-                tvEmpty.visibility = View.VISIBLE
+                layoutEmpty.visibility = View.VISIBLE
                 tvEmpty.text = emptyText ?: getString(R.string.text_no_data)
+                tvEmptyHint.text = emptyHint
+                tvEmptyHint.visibility =
+                    if (emptyHint.isNullOrBlank()) View.GONE else View.VISIBLE
+                /*
+                 * 空态本身可点（2026-12-17）。
+                 *
+                 * 用户放进存档后想让它出现，最自然的动作就是点一下
+                 * 中间那块地方 —— 而不是先找到 ⋮ 再选「刷新」。
+                 * 提示那一行已经把两条路都写出来了。
+                 */
+                layoutEmpty.setOnClickListener { onEmptyClick?.invoke() }
             } else {
                 lv.visibility = View.VISIBLE
-                tvEmpty.visibility = View.GONE
+                layoutEmpty.visibility = View.GONE
+                layoutEmpty.setOnClickListener(null)
             }
 
             buildTabBar(tabBar, tabs, selected, menuItems) { sel ->

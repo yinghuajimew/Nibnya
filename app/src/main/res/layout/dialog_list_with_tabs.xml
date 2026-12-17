@@ -15,17 +15,40 @@
       以前空列表就是一片空白，用户不知道是「还没有」还是「加载失败」，
       也不知道下一步能做什么。
     -->
-    <TextView
-        android:id="@+id/tv_tabbed_empty"
+    <LinearLayout
+        android:id="@+id/layout_tabbed_empty"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:orientation="vertical"
         android:gravity="center"
         android:paddingStart="32dp"
         android:paddingEnd="32dp"
-        android:textSize="14sp"
-        android:textColor="@color/app_text_secondary"
-        android:visibility="gone" />
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?android:attr/selectableItemBackground"
+        android:visibility="gone">
+
+        <!-- 主说明：一行，短。空状态不该是一大段文字 -->
+        <TextView
+            android:id="@+id/tv_tabbed_empty"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:textSize="15sp"
+            android:textColor="@color/app_text_primary" />
+
+        <!-- 下一步怎么做：小一号，弱化 -->
+        <TextView
+            android:id="@+id/tv_tabbed_empty_hint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:layout_marginTop="6dp"
+            android:textSize="12sp"
+            android:textColor="@color/app_text_secondary"
+            android:visibility="gone" />
+    </LinearLayout>
 
     <!-- 列表（weight=1 占满标签栏以上的全部空间） -->
     <ListView
