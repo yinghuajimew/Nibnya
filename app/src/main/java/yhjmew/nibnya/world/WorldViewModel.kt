@@ -1625,6 +1625,123 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
     }
 
     /**
+     * 把若干区块的群系批量改成 [biomeId]（2026-12-17）。
+     *
+     * ## 做法（照搬 BedrockMap）
+     * `ChunkEditService::setChunkBiomes` → `set_raw_chunk_biome`：
+     * ```
+     * 复制工作副本 → 逐个区块读 Data3D → 全部 Y 层改成同一群系
+     *   → to_raw()（高度图原样保留）→ 写回 → 备份 → 覆盖回存档
+     * ```
+     * **不碰全局 BiomeData**。
+     *
+     * ## 为什么先复制工作副本
+     * 与 [teleportPlayer] 相同：不在地图会话自己的库上改，也不在
+     * 原存档上改。中途失败最多丢掉这次改动，原存档完好。
+     *
+     * @param chunks 区块坐标列表，纯 (cx, cz) 对
+     */
+    fun setChunksBiome(
+        context: Context,
+        folder: String,
+        chunks: List<Pair<Int, Int>>,
+        biomeId: Int,
+        dim: Int,
+        sourceDbPath: String,
+        onDone: ((Boolean, Int) -> Unit)? = null,
+    ) {
+        AuditLog.record(
+            context,
+            getString(R.string.audit_set_biome),
+            folder,
+            "biome=$biomeId chunks=${chunks.size}",
+        )
+
+        viewModelScope.launch(Dispatchers.IO) {
+            _isLoading.value = true
+            _loadingMessage.value = getString(R.string.map_biome_write_running)
+            _progressMessage.value = getString(R.string.status_backup_save, 0)
+
+            var ok = false
+            var changed = 0
+            try {
+                if (chunks.isEmpty()) throw Exception(getString(R.string.map_biome_no_chunks))
+
+                val src = File(sourceDbPath)
+                if (!src.exists() || !src.isDirectory) {
+                    throw Exception(getString(R.string.map_tp_bad_source))
+                }
+
+                // ① 独立工作副本
+                val uniqueId = System.currentTimeMillis().toString()
+                val work = File(worksDir(context), "working_db_$uniqueId")
+                smartCopy(src, work)
+                cleanLevelDbMeta(work)
+
+                // ② 逐个区块写群系
+                val db = PlayerDbManager(work.absolutePath)
+                try {
+                    val reader = yhjmew.nibnya.map.ChunkReader(db.rawDb())
+                    for ((cx, cz) in chunks) {
+                        /*
+                         * 每个区块只改 Data3D 里的群系层；高度图和方块不动。
+                         * 写失败的区块跳过但计数，最后统一报告。
+                         */
+                        if (reader.writeChunkBiome(cx, cz, dim, biomeId)) changed++
+                    }
+                } finally {
+                    try {
+                        db.close()
+                    } catch (_: Throwable) {
+                    }
+                }
+
+                if (changed == 0) {
+                    throw Exception(getString(R.string.map_biome_nothing_written))
+                }
+
+                _progressMessage.value = getString(R.string.status_backup_save, 25)
+
+                // ③ 强制备份（备份失败必须中止）
+                try {
+                    backupDbCopy(context, folder, work)
+                } catch (e: Throwable) {
+                    throw Exception(getString(R.string.map_tp_backup_failed, e.message ?: ""))
+                }
+
+                _progressMessage.value = getString(R.string.status_backup_save, 50)
+
+                // ④ 覆盖回存档
+                pushWorkingDbToWorld(context, folder, work) { done, total ->
+                    val half = if (total > 0) (done * 100 / total).toInt() / 2 else 50
+                    _progressMessage.value =
+                        getString(R.string.status_backup_save, 50 + half.coerceIn(0, 50))
+                }
+
+                ok = true
+                AppLogger.info(
+                    "MapBiome",
+                    "改群系完成：$changed/${chunks.size} 个区块 -> $biomeId",
+                )
+            } catch (e: Throwable) {
+                AppLogger.warn("MapBiome", "改群系失败：${e.message}")
+            } finally {
+                _isLoading.value = false
+                _progressMessage.value = ""
+            }
+
+            withContext(Dispatchers.Main) {
+                _toastMessage.value = if (ok) {
+                    getString(R.string.toast_set_biome_ok, changed)
+                } else {
+                    getString(R.string.toast_set_biome_failed)
+                }
+                onDone?.invoke(ok, changed)
+            }
+        }
+    }
+
+    /**
      * 把 db 副本备份到 Backups/<世界>/db_<时间戳>/。
      *
      * 与 [createBackup] 的区别：那个读 evm 状态并受节流控制；

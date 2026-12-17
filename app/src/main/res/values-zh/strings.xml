@@ -1280,4 +1280,15 @@ ID：%3$s
     <string name="map_selection_clear">清空选区</string>
     <string name="map_selection_copied">已复制 %1$d 个区块</string>
     <string name="map_selection_too_large">当前视口太大，无法反选</string>
+    <string name="audit_set_biome">设置群系</string>
+    <string name="map_biome_write_running">正在写入群系数据…</string>
+    <string name="map_biome_no_chunks">没有选中区块</string>
+    <string name="map_biome_nothing_written">没有任何区块写成功（可能缺少群系数据）</string>
+    <string name="toast_set_biome_ok">已更新 %1$d 个区块的群系</string>
+    <string name="toast_set_biome_failed">设置群系失败</string>
+    <string name="map_more_set_biome">设置群系（选中区块）</string>
+    <string name="biome_pick_bedrock_title">选择群系（基岩版 ID）</string>
+    <string name="biome_pick_bedrock_search">搜索群系名或 ID</string>
+    <string name="biome_pick_bedrock_confirm">应用到 %1$d 个区块</string>
+    <string name="biome_pick_bedrock_hint">选中区块的所有高度都会改成这个群系。</string>
 </resources>

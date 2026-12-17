@@ -1522,6 +1522,18 @@ class MapPageController(
             setStatus(act.getString(R.string.map_selection_copied, list.size))
         }
 
+        actions += act.getString(R.string.map_more_set_biome) to {
+            /*
+             * 设置群系（2026-12-17，第二轮）。
+             *
+             * 用 Bedrock 原始 id 写回 —— 不做 Java/Bedrock 转换。
+             * 归档里存的就是 Bedrock id，拿 Java id 写会写成别的群系。
+             */
+            BedrockBiomePickerDialog.show(act) { entry ->
+                confirmSetBiome(mv, entry)
+            }
+        }
+
         actions += act.getString(R.string.map_selection_clear) to {
             mv.clearSelection()
             updateSelectionUi()
@@ -1531,6 +1543,51 @@ class MapPageController(
             .setTitle(act.getString(R.string.map_selection_panel_title_count, n))
             .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
                 actions.getOrNull(which)?.second?.invoke()
+            }
+            .setNegativeButton(act.getString(R.string.btn_cancel), null)
+            .show()
+    }
+
+    /**
+     * 确认后把选区内的区块群系改成 [entry]（2026-12-17）。
+     *
+     * ## 为什么还要一次确认
+     * 这是**改存档**的操作，会覆盖选中区块所有高度的群系。
+     * 群系选择器点一下就关，如果直接写，误点没有回头路
+     * （虽然有备份，但用户要自己去找）。
+     */
+    private fun confirmSetBiome(mv: MapView, entry: BedrockBiomes.Entry) {
+        val act = activity
+        val n = mv.selectedChunkCount()
+        val s = session ?: return
+
+        FontAlertDialog.DlgBuilder(act)
+            .setTitle(act.getString(R.string.map_more_set_biome))
+            .setMessage(
+                act.getString(R.string.biome_pick_bedrock_hint) + "\n\n" +
+                    "${entry.name} (${entry.id}) × ${act.getString(
+                        R.string.map_selection_panel_title_count, n
+                    )}"
+            )
+            .setPositiveButton(act.getString(R.string.biome_pick_bedrock_confirm, n)) { _, _ ->
+                val chunks = mv.selectedChunksSnapshot()
+                setStatus(act.getString(R.string.map_biome_write_running))
+                vm.setChunksBiome(
+                    context = act,
+                    folder = s.worldFolder,
+                    chunks = chunks,
+                    biomeId = entry.id,
+                    dim = currentDim,
+                    sourceDbPath = s.workDir.absolutePath,
+                ) { ok, changed ->
+                    if (ok) {
+                        setStatus(act.getString(R.string.toast_set_biome_ok, changed))
+                        // 改完重开一次会话，否则屏幕上还是旧的群系
+                        openWorld()
+                    } else {
+                        setStatus(act.getString(R.string.toast_set_biome_failed))
+                    }
+                }
             }
             .setNegativeButton(act.getString(R.string.btn_cancel), null)
             .show()

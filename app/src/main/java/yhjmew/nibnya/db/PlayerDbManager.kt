@@ -198,6 +198,26 @@ class PlayerDbManager(dbFolderPath: String) {
     fun rawDb(): LevelDb =
         db ?: throw Exception(getString(R.string.label_sub_database_is_not_open))
 
+    /**
+     * 直接写一个原始键值（2026-12-17）。
+     *
+     * ## 为什么这次允许自己写
+     * `rawDb()` 的注释说「写请走本类的方法」，但这里是**按区块键**
+     * 写 Data3D —— 键是二进制拼接出来的（x/z/type/dim），而且
+     * 一次批量写几百个区块，包装成业务方法没有意义。
+     *
+     * 真正的约束是「写之前要确认数据库是开通写的」，所以这里要求
+     * 调用方是明确知道自己在做写操作的那几个入口。
+     *
+     * @return true = 写成功
+     */
+    fun putRaw(key: ByteArray, value: ByteArray): Boolean = try {
+        rawDb().put(key, value)
+        true
+    } catch (_: Throwable) {
+        false
+    }
+
     fun close() {
         db?.close()
         db = null

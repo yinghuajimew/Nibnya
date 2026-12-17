@@ -1277,4 +1277,15 @@ The file will be removed permanently.</string>
     <string name="map_selection_clear">Clear selection</string>
     <string name="map_selection_copied">Copied %1$d chunk(s)</string>
     <string name="map_selection_too_large">Too many chunks in view to invert</string>
+    <string name="audit_set_biome">Set biome</string>
+    <string name="map_biome_write_running">Writing biome data…</string>
+    <string name="map_biome_no_chunks">No chunks selected</string>
+    <string name="map_biome_nothing_written">No chunk could be written (missing biome data?)</string>
+    <string name="toast_set_biome_ok">Biome updated on %1$d chunk(s)</string>
+    <string name="toast_set_biome_failed">Failed to set biome</string>
+    <string name="map_more_set_biome">Set biome (selected chunks)</string>
+    <string name="biome_pick_bedrock_title">Choose biome (Bedrock id)</string>
+    <string name="biome_pick_bedrock_search">Search biome or id</string>
+    <string name="biome_pick_bedrock_confirm">Apply to %1$d chunk(s)</string>
+    <string name="biome_pick_bedrock_hint">All heights in the selected chunks will use this biome.</string>
 </resources>

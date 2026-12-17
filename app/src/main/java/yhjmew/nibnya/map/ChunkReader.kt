@@ -4,6 +4,7 @@ import yhjmew.nibnya.db.LevelDb
 import yhjmew.nibnya.db.DbIterator
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.io.ByteArrayOutputStream
 
 /**
  * 区块读取器（只读）。
@@ -532,6 +533,160 @@ class ChunkReader(private val db: LevelDb) {
             }
         }
         return p - start
+    }
+
+    /**
+     * 写回一个键。
+     *
+     * 直连 [LevelDb.put]：ChunkReader 拿到的就是 LevelDb 接口
+     * （不是 PlayerDbManager），而 put 本来就是接口的一部分。
+     */
+    private fun writeRaw(key: ByteArray, value: ByteArray): Boolean =
+        try {
+            db.put(key, value)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+
+    // ══════════════════════════════════════════════════
+    // 群系写入（2026-12-17）
+    // ══════════════════════════════════════════════════
+
+    /**
+     * 把一个区块的群系**全部**改成 [biomeId]（Bedrock 原始 id）。
+     *
+     * ## 做法照搬 BedrockMap
+     * 对应它 `bedrock-level/src/data_3d.cpp` 的
+     * `set_raw_chunk_biome`：
+     * ```
+     * 读 Data3D（没有则退回 Data2D）
+     *   → 解析高度图 + 群系子块栈
+     *   → set_all(b)：所有 Y 层填同一个值
+     *   → to_raw()：高度图原样写回，群系子块重新打包
+     *   → 覆盖写回原键
+     * ```
+     * **不碰全局 `BiomeData`**（BedrockMap 也不碰）。
+     *
+     * ⚠️ 写的是**整个区块所有高度**，不是只改地表那层 ——
+     * 这是 BedrockMap 的行为，用户也确认按它的做法。
+     *
+     * @return true = 写成功；false = 该区块没有群系数据（或格式不认识）
+     */
+    fun writeChunkBiome(cx: Int, cz: Int, dim: Int, biomeId: Int): Boolean {
+        // Data3D 优先；没有才退回 Data2D（与 readBiomes 一致）
+        val key3d = chunkKey(cx, cz, KEY_DATA_3D, dim)
+        val raw3d = try { db.get(key3d) } catch (_: Exception) { null }
+        if (raw3d != null && raw3d.size >= 512) {
+            val next = rewriteBiome3D(raw3d, biomeId) ?: return false
+            return writeRaw(key3d, next)
+        }
+
+        val key2d = chunkKey(cx, cz, KEY_DATA_2D, dim)
+        val raw2d = try { db.get(key2d) } catch (_: Exception) { null }
+        if (raw2d != null && raw2d.size == 768) {
+            /*
+             * Data2D：`[512 高度图][256 群系]`，群系是每列 1 字节。
+             * 直接覆写后 256 字节即可 —— 高度图不动。
+             */
+            val next = raw2d.copyOf()
+            for (i in 0 until 256) {
+                next[512 + i] = (biomeId and 0xFF).toByte()
+            }
+            return writeRaw(key2d, next)
+        }
+        return false
+    }
+
+    /**
+     * 把 Data3D 里所有群系层改成同一个值，返回新的字节串。
+     *
+     * 保留 512 字节高度图原样不动，只重写后面的群系子块
+     * —— 和 BedrockMap 的 `biome3d::to_raw()` 一致。
+     */
+    private fun rewriteBiome3D(raw: ByteArray, biomeId: Int): ByteArray? {
+        if (raw.size < 512) return null
+
+        // 数一下子块个数：跳过 512 字节头，按子块头里的位宽逐个算长度。
+        val subCount = countBiomeSubChunks(raw)
+        if (subCount <= 0) return null
+
+        val out = ByteArrayOutputStream(raw.size)
+        // ① 高度图原样拷贝
+        out.write(raw, 0, 512)
+
+        /*
+         * ② 每个子块重写。
+         *
+         * 全是同一个群系时，BedrockMap 的 append_packed_biome_sub_chunk
+         * 走的是最简形式：
+         *   `0x00` + int32(palette[0])   ← bits=0，没有索引数组
+         * 这一个分支就把 4096 个索引全省了（整个子块只剩 5 字节）。
+         * 只有 palette 为空或 none 时才写 0xff。
+         */
+        val head = 0x00.toByte()
+        val payload = ByteArray(5)
+        payload[0] = head
+        writeIntLe(payload, 1, biomeId)
+
+        repeat(subCount) {
+            out.write(payload)
+        }
+
+        return out.toByteArray()
+    }
+
+    /**
+     * 数一下 Data3D 里有多少个群系子块。
+     *
+     * 不能只用「(总长-512)/固定长度」：子块长度随 palette 变化
+     * （5 字节、几个字节、到几十字节不等）。所以得按格式走一遍。
+     */
+    private fun countBiomeSubChunks(raw: ByteArray): Int {
+        var offset = 512
+        var n = 0
+        while (offset < raw.size) {
+            val p = offset
+            val head = raw[p].toInt() and 0xFF
+            if (head == 0xFF) {
+                offset += 1
+                n++
+                continue
+            }
+            val bits = head ushr 1
+            var q = p + 1
+            var paletteLen = 1
+            if (bits != 0) {
+                if (bits > 32) return n
+                val perWord = 32 / bits
+                if (perWord <= 0) return n
+                var wordCount = SUB_CHUNK_VOLUME / perWord
+                if (SUB_CHUNK_VOLUME % perWord != 0) wordCount++
+                q += wordCount * 4
+                if (q + 4 > raw.size) return n
+                paletteLen = readIntLe(raw, q)
+                q += 4
+            }
+            if (paletteLen <= 0 || paletteLen > 4096) return n
+            q += paletteLen * 4
+            if (q > raw.size) return n
+            offset = q
+            n++
+        }
+        return n
+    }
+
+    private fun readIntLe(b: ByteArray, at: Int): Int =
+        (b[at].toInt() and 0xFF) or
+            ((b[at + 1].toInt() and 0xFF) shl 8) or
+            ((b[at + 2].toInt() and 0xFF) shl 16) or
+            ((b[at + 3].toInt() and 0xFF) shl 24)
+
+    private fun writeIntLe(b: ByteArray, at: Int, v: Int) {
+        b[at] = (v and 0xFF).toByte()
+        b[at + 1] = ((v ushr 8) and 0xFF).toByte()
+        b[at + 2] = ((v ushr 16) and 0xFF).toByte()
+        b[at + 3] = ((v ushr 24) and 0xFF).toByte()
     }
 
     /** Data2D：`[512 字节高度图][256 字节群系，每列 1 字节]`，共 768 字节。 */
