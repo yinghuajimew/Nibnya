@@ -1204,7 +1204,6 @@ The file will be removed permanently.</string>
     <string name="map_drawer_coords_hint">Player coordinates · tap a number to type</string>
     <string name="map_drawer_layers">LAYERS</string>
     <string name="map_drawer_chip_grid">Grid</string>
-    <string name="map_drawer_chip_labels">Labels</string>
     <string name="map_drawer_chip_player">Player</string>
     <string name="map_drawer_chip_boundary">Bounds</string>
     <string name="map_icon_locate" translatable="false">◎</string>
@@ -1261,8 +1260,6 @@ The file will be removed permanently.</string>
     <string name="map_copy_biome_copied">Biome ID copied: %1$s</string>
     <string name="map_copy_block_unavailable">Block data not loaded yet — long-press again</string>
     <string name="map_copy_biome_unavailable">Biome data not loaded yet — long-press again</string>
-    <string name="map_more_selection">Select chunks</string>
-    <string name="map_more_selection_exit">Exit selection</string>
     <string name="map_selection_entered">Selection mode: drag to box-select. Two fingers pan the map.</string>
     <string name="map_selection_exited">Selection mode off</string>
     <string name="map_selection_count">%1$d chunk(s) selected</string>
@@ -1288,4 +1285,30 @@ The file will be removed permanently.</string>
     <string name="biome_pick_bedrock_search">Search biome or id</string>
     <string name="biome_pick_bedrock_confirm">Apply to %1$d chunk(s)</string>
     <string name="biome_pick_bedrock_hint">All heights in the selected chunks will use this biome.</string>
+    <string name="map_drawer_chip_selection">Select</string>
+    <string name="map_box_remember_selection">Remember selection after an action</string>
+    <string name="map_desc_remember_selection">When off, the selection is cleared after you apply an action. Turn on to keep it for the next action.</string>
+    <string name="map_box_overwrite_loaded">Overwrite chunks that already have biome data</string>
+    <string name="map_desc_overwrite_loaded">When off, loading biome changes only fills chunks that have no biome data yet (unexplored ones).</string>
+    <string name="map_biome_all_skipped">All %1$d chunk(s) already have biome data and were skipped</string>
+    <string name="toast_set_biome_ok_skipped">Biome updated on %1$d chunk(s), %2$d skipped</string>
+    <string name="map_selection_actions">Selection actions</string>
+    <string name="map_selection_none">Nothing selected yet — tap or drag chunks</string>
+    <string name="map_selection_exit_mode">Exit selection mode</string>
+    <string name="path_custom_short">Custom</string>
+    <string name="path_custom_manage">World scan folders</string>
+    <string name="path_custom_add">Add folder</string>
+    <string name="path_custom_add_hint">Folder path</string>
+    <string name="path_custom_dup">This folder is already in the list</string>
+    <string name="path_custom_empty">No custom folders yet — add one above</string>
+    <string name="path_custom_remove">Remove</string>
+    <string name="path_custom_scan_all">Scan all folders</string>
+    <string name="path_custom_title">Custom scan folders</string>
+    <string name="path_custom_added">Added: %1$s</string>
+    <string name="btn_share">Share</string>
+    <string name="share_failed">Could not share</string>
+    <string name="mcworld_open_failed">Could not open this .mcworld file</string>
+    <string name="mcworld_delete_confirm">Delete "%1$s"? This cannot be undone.</string>
+    <string name="mcworld_deleted">Deleted</string>
+    <string name="mcworld_delete_failed">Could not delete</string>
 </resources>

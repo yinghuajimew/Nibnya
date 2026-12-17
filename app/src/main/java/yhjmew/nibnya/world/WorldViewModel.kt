@@ -94,7 +94,18 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
          * 必须能看出「这条是哪个我的世界的」—— 否则用户对着两个
          * 同名 `我的生存世界 (1)` 根本不知道点哪个。
          */
-        val ownerPackage: String = ""
+        val ownerPackage: String = "",
+
+        /**
+         * 这条是 `.mcworld` 文件而不是目录（2026-12-17）。
+         *
+         * mcworld 是 zip，不能直接当目录读 —— 打开时先解包到工作目录，
+         * 保存时再打包回去。所以要区分它和普通存档文件夹。
+         */
+        val isMcWorld: Boolean = false,
+
+        /** mcworld 文件的绝对路径（[isMcWorld] 为 true 时才有意义）。 */
+        val mcWorldPath: String = ""
     )
 
     data class CacheItem(
@@ -702,6 +713,17 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                 // 旧版路径不属于任何安装
                 roots.add(Triple(MainActivity.PATH_LEGACY, getString(R.string.path_legacy_short), ""))
 
+                /*
+                 * 自定义路径（2026-12-17）。
+                 *
+                 * 用户可以在「世界扫描目录」里加任意多个根目录 ——
+                 * 共存版、网易版、自己导出的存档目录……
+                 * 「显示所有」时一并扫，不用每次切过去再看。
+                 */
+                CustomPaths.list(context).forEach { p ->
+                    roots.add(Triple(p, getString(R.string.path_custom_short), ""))
+                }
+
                 val merged = mutableListOf<WorldItem>()
                 for ((root, label, ownerPkg) in roots) {
                     // 根目录不存在就跳过，别让一次失败拖垮整个列表
@@ -728,6 +750,12 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                             )
                         )
                     }
+
+                    // .mcworld 文件（2026-12-17）也一并列出
+                    val rootDir = File(root)
+                    if (rootDir.exists() && rootDir.canRead()) {
+                        merged.addAll(collectMcWorldsFrom(context, rootDir, root, label))
+                    }
                 }
 
                 // 和单路径扫描一致：最近玩过的排前面
@@ -741,6 +769,136 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
             } finally {
                 _isLoading.value = false
             }
+        }
+    }
+
+    /**
+     * 扫描一个根目录下的 `.mcworld` 文件（2026-12-17）。
+     *
+     * 不递归：mcworld 不会套在别的目录里。不读里面的 levelname.txt
+     * —— 那是压缩包，读名字要解压一遍（可能几百 MB），代价太大。
+     * 显示名直接用文件名（用户自己起的）。
+     */
+    private fun collectMcWorldsFrom(
+        context: Context,
+        dir: File,
+        rootPath: String,
+        label: String,
+    ): List<WorldItem> {
+        val out = ArrayList<WorldItem>()
+        try {
+            for (f in yhjmew.nibnya.util.McWorldFiles.listIn(dir)) {
+                out.add(
+                    WorldItem(
+                        folderName = f.nameWithoutExtension,
+                        displayName = f.nameWithoutExtension,
+                        lastModified = f.lastModified(),
+                        basePath = if (rootPath.endsWith("/")) rootPath else "$rootPath/",
+                        rootLabel = label,
+                        isMcWorld = true,
+                        mcWorldPath = f.absolutePath,
+                    )
+                )
+            }
+        } catch (e: Throwable) {
+            AppLogger.warn("ScanWorlds", "扫描 mcworld 失败：${e.message}")
+        }
+        return out
+    }
+
+    /**
+     * 当前打开的存档对应的 .mcworld 源文件（2026-12-17）。
+     *
+     * 非 null 表示「这条存档是从 mcworld 解包出来的」。保存时要把
+     * 它重新打包写回这个文件，而不是写回一个不存在的世界目录 ——
+     * 否则用户的改动会丢在 Works 里。
+     */
+    private val _openedMcWorld = MutableStateFlow<String?>(null)
+    val openedMcWorld: StateFlow<String?> = _openedMcWorld.asStateFlow()
+
+    /** mcworld 解包出来的工作目录。 */
+    private val _openedMcWorldWork = MutableStateFlow<String?>(null)
+    val openedMcWorldWork: StateFlow<String?> = _openedMcWorldWork.asStateFlow()
+
+    fun clearOpenedMcWorld() {
+        _openedMcWorld.value = null
+        _openedMcWorldWork.value = null
+    }
+
+    /**
+     * 打开一个 `.mcworld` 文件用于编辑（2026-12-17）。
+     *
+     * ```
+     * 解包 .mcworld → Works/mcworld_<名字哈希>/
+     *   → 当作一个普通存档目录打开（openLevelDat）
+     *   → 保存时再打包回原来的 .mcworld
+     * ```
+     *
+     * 为什么解包到 Works：后面所有编辑链路（level.dat 解析、db 读写、
+     * 备份）都假设「一个世界是一个目录」。改成读 zip 要改整条链；
+     * 解包一次换整套功能直接可用，代价很小。
+     */
+    fun openMcWorld(
+        context: Context,
+        mcworldPath: String,
+        onReady: ((folder: String, ok: Boolean) -> Unit)? = null,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val src = File(mcworldPath)
+            if (!src.exists() || !src.isFile) {
+                withContext(Dispatchers.Main) { onReady?.invoke("", false) }
+                return@launch
+            }
+
+            val baseName = src.nameWithoutExtension
+            val hash = baseName.hashCode().toUInt().toString(16)
+            val work = File(worksDir(context), "mcworld_$hash")
+
+            try {
+                if (work.exists()) work.deleteRecursively()
+                work.mkdirs()
+            } catch (_: Throwable) {
+            }
+
+            val n = try {
+                yhjmew.nibnya.util.McWorldFiles.unpack(src, work)
+            } catch (e: Throwable) {
+                AppLogger.warn("McWorld", "解包异常：${e.message}")
+                0
+            }
+
+            val ok = n > 0 && File(work, "level.dat").exists()
+            if (ok) {
+                /*
+                 * 把「当前存档根目录」指向 work 的父目录，folderName 用 work.name
+                 * —— resolveWorldPath(work.name) 拼出来就是 work 自己。
+                 */
+                _currentWorldBase.value =
+                    work.parentFile?.absolutePath?.let { "$it/" } ?: ""
+                _openedMcWorld.value = src.absolutePath
+                _openedMcWorldWork.value = work.absolutePath
+            }
+
+            withContext(Dispatchers.Main) { onReady?.invoke(work.name, ok) }
+        }
+    }
+
+    /** 把当前 mcworld 的工作目录打包回源文件（保存成功后调用）。 */
+    fun repackMcWorld(context: Context, onDone: ((Boolean) -> Unit)? = null) {
+        val src = _openedMcWorld.value
+        val work = _openedMcWorldWork.value
+        if (src == null || work == null) {
+            onDone?.invoke(true)
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val ok = try {
+                yhjmew.nibnya.util.McWorldFiles.pack(File(work), File(src))
+            } catch (e: Throwable) {
+                AppLogger.warn("McWorld", "打包回写失败：${e.message}")
+                false
+            }
+            withContext(Dispatchers.Main) { onDone?.invoke(ok) }
         }
     }
 
@@ -1158,6 +1316,15 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                  * + 有 root 时的内部路径）。
                  */
 
+                /*
+                 * .mcworld 文件（2026-12-17）。
+                 * 用户原话：「mcworld后面格式的文件扫描检测……只要能扫描到
+                 * 这个有后缀格式的存档，也可以支持进行分享，打开到存档当中
+                 * 进行修改」。mcworld 是 zip 格式的整个世界，放在目录里
+                 * 和文件夹存档并列即可。
+                 */
+                result.addAll(collectMcWorldsFrom(context, dir, rootPath, getString(R.string.path_custom_short)))
+
                 // 按最后游玩时间倒序：最近玩过的排前面
                 result.sortByDescending { it.lastModified }
                 _worldList.value = result
@@ -1444,6 +1611,19 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
     private fun onSavedSuccessfully(context: Context, sessionKey: String?) {
         DraftAutoSaver.stop()
         if (!sessionKey.isNullOrBlank()) DraftStore.remove(context, sessionKey)
+
+        /*
+         * 从 .mcworld 打开的存档（2026-12-17）：保存完再把工作目录
+         * 打包回那个 .mcworld。
+         *
+         * 用户原话：「可以直接进行修改，无需导入mc，修改完后依旧打包回去」。
+         *
+         * 放在这里是因为它是所有保存路径（世界 / 玩家 / level.dat）的
+         * 公共出口 —— 放在某一条分支里会漏掉另外两条。
+         */
+        if (_openedMcWorld.value != null) {
+            repackMcWorld(context)
+        }
     }
 
     /**
@@ -1541,6 +1721,7 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
             _progressMessage.value = getString(R.string.status_backup_save, 0)
 
             var ok = false
+            var workName: String? = null
             try {
                 val src = File(sourceDbPath)
                 if (!src.exists() || !src.isDirectory) {
@@ -1549,7 +1730,8 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
 
                 // ① 复制一份独立的工作副本（不碰地图会话自己的库）
                 val uniqueId = System.currentTimeMillis().toString()
-                val work = File(worksDir(context), "working_db_$uniqueId")
+                workName = "working_db_$uniqueId"
+                val work = File(worksDir(context), workName)
                 smartCopy(src, work)
                 cleanLevelDbMeta(work)
 
@@ -1609,6 +1791,17 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
             } catch (e: Throwable) {
                 AppLogger.warn("Teleport", "传送失败：${e.message}")
             } finally {
+                /*
+                 * 清理临时副本（2026-12-17）。和 setChunksBiome 同理 ——
+                 * working_db_* 只是「改一下再写回去」的中间产物，留着
+                 * 就是在磁盘上重复存一份整个存档的 db。
+                 */
+                try {
+                    if (workName != null) {
+                        File(worksDir(context), workName).deleteRecursively()
+                    }
+                } catch (_: Throwable) {
+                }
                 _isLoading.value = false
                 _progressMessage.value = ""
             }
@@ -1648,7 +1841,8 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         biomeId: Int,
         dim: Int,
         sourceDbPath: String,
-        onDone: ((Boolean, Int) -> Unit)? = null,
+        overwriteLoaded: Boolean = true,
+        onDone: ((Boolean, Int, Int) -> Unit)? = null,
     ) {
         AuditLog.record(
             context,
@@ -1664,6 +1858,12 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
 
             var ok = false
             var changed = 0
+            var skipped = 0
+            /*
+             * 临时副本的名字提到 try 外面：finally 里要删它（2026-12-17）。
+             * 把 File 变量本身放在 try 里是访问不到的 —— 那样等于从不清理。
+             */
+            var workName: String? = null
             try {
                 if (chunks.isEmpty()) throw Exception(getString(R.string.map_biome_no_chunks))
 
@@ -1674,7 +1874,8 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
 
                 // ① 独立工作副本
                 val uniqueId = System.currentTimeMillis().toString()
-                val work = File(worksDir(context), "working_db_$uniqueId")
+                workName = "working_db_$uniqueId"
+                val work = File(worksDir(context), workName)
                 smartCopy(src, work)
                 cleanLevelDbMeta(work)
 
@@ -1685,9 +1886,21 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                     for ((cx, cz) in chunks) {
                         /*
                          * 每个区块只改 Data3D 里的群系层；高度图和方块不动。
-                         * 写失败的区块跳过但计数，最后统一报告。
+                         *
+                         * overwriteLoaded=false 时，已经有群系数据的区块直接
+                         * 跳过（只写还没探索过的）。没探索过的区块如果连
+                         * Data3D 都没有，会新建一份最小结构 —— 这样用户可以直接
+                         * 在没有加载出来的区域框选、提前写好群系。
                          */
-                        if (reader.writeChunkBiome(cx, cz, dim, biomeId)) changed++
+                        when (reader.writeChunkBiome(
+                            cx, cz, dim, biomeId,
+                            overwriteLoaded = overwriteLoaded,
+                            allowCreate = true,
+                        )) {
+                            yhjmew.nibnya.map.ChunkReader.BiomeWriteResult.WRITTEN -> changed++
+                            yhjmew.nibnya.map.ChunkReader.BiomeWriteResult.SKIPPED -> skipped++
+                            else -> {}
+                        }
                     }
                 } finally {
                     try {
@@ -1696,8 +1909,11 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                     }
                 }
 
-                if (changed == 0) {
+                if (changed == 0 && skipped == 0) {
                     throw Exception(getString(R.string.map_biome_nothing_written))
+                }
+                if (changed == 0 && skipped > 0) {
+                    throw Exception(getString(R.string.map_biome_all_skipped, skipped))
                 }
 
                 _progressMessage.value = getString(R.string.status_backup_save, 25)
@@ -1721,11 +1937,25 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                 ok = true
                 AppLogger.info(
                     "MapBiome",
-                    "改群系完成：$changed/${chunks.size} 个区块 -> $biomeId",
+                    "改群系完成：$changed/${chunks.size} 个区块（跳过 $skipped）-> $biomeId",
                 )
             } catch (e: Throwable) {
                 AppLogger.warn("MapBiome", "改群系失败：${e.message}")
             } finally {
+                /*
+                 * 删掉这次操作的临时副本（2026-12-17）。
+                 *
+                 * working_db_* 是「复制一份 → 改 → 覆盖回去」的中间产物。
+                 * 它和存档、和地图会话的 map_db 副本是三份重复的数据 ——
+                 * 用户反馈「已经被重复复制了一份给缓存了，就希望减少」。
+                 * 之前从来不删，反复操作会堆出一堆几百 MB 的目录。
+                 */
+                try {
+                    if (workName != null) {
+                        File(worksDir(context), workName).deleteRecursively()
+                    }
+                } catch (_: Throwable) {
+                }
                 _isLoading.value = false
                 _progressMessage.value = ""
             }
@@ -1736,7 +1966,7 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                 } else {
                     getString(R.string.toast_set_biome_failed)
                 }
-                onDone?.invoke(ok, changed)
+                onDone?.invoke(ok, changed, skipped)
             }
         }
     }

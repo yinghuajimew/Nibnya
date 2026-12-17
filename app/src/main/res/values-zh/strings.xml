@@ -1200,7 +1200,6 @@ ID：%3$s
     <string name="map_drawer_coords_hint">玩家坐标 · 点数字可直接输入</string>
     <string name="map_drawer_layers">图层</string>
     <string name="map_drawer_chip_grid">网格</string>
-    <string name="map_drawer_chip_labels">坐标标签</string>
     <string name="map_drawer_chip_player">玩家</string>
     <string name="map_drawer_chip_boundary">边界</string>
     <string name="map_fit_no_data">这个维度没有任何区块数据</string>
@@ -1264,8 +1263,6 @@ ID：%3$s
     <string name="map_copy_biome_copied">已复制群系 ID：%1$s</string>
     <string name="map_copy_block_unavailable">方块数据还没读出来，再长按一次试试</string>
     <string name="map_copy_biome_unavailable">群系数据还没读出来，再长按一次试试</string>
-    <string name="map_more_selection">多选区块</string>
-    <string name="map_more_selection_exit">退出多选</string>
     <string name="map_selection_entered">多选模式：拖动框选区块，双指平移地图</string>
     <string name="map_selection_exited">已退出多选模式</string>
     <string name="map_selection_count">已选 %1$d 个区块</string>
@@ -1291,4 +1288,30 @@ ID：%3$s
     <string name="biome_pick_bedrock_search">搜索群系名或 ID</string>
     <string name="biome_pick_bedrock_confirm">应用到 %1$d 个区块</string>
     <string name="biome_pick_bedrock_hint">选中区块的所有高度都会改成这个群系。</string>
+    <string name="map_drawer_chip_selection">选区</string>
+    <string name="map_box_remember_selection">操作后保留选区</string>
+    <string name="map_desc_remember_selection">关闭时，应用一次操作后自动清空选区。打开后选区会留到下一次操作。</string>
+    <string name="map_box_overwrite_loaded">覆盖已有群系数据的区块</string>
+    <string name="map_desc_overwrite_loaded">关闭时，改群系只会填那些还没有群系数据的区块（没探索过的）。</string>
+    <string name="map_biome_all_skipped">%1$d 个区块都已有群系数据，已全部跳过</string>
+    <string name="toast_set_biome_ok_skipped">已更新 %1$d 个区块的群系，跳过 %2$d 个</string>
+    <string name="map_selection_actions">选区操作</string>
+    <string name="map_selection_none">还没选中区块 —— 点或拖地图来选</string>
+    <string name="map_selection_exit_mode">退出多选模式</string>
+    <string name="path_custom_short">自定义</string>
+    <string name="path_custom_manage">世界扫描目录</string>
+    <string name="path_custom_add">添加文件夹</string>
+    <string name="path_custom_add_hint">文件夹路径</string>
+    <string name="path_custom_dup">这个目录已经加过了</string>
+    <string name="path_custom_empty">还没有自定义目录 —— 上面添加一个</string>
+    <string name="path_custom_remove">移除</string>
+    <string name="path_custom_scan_all">扫描全部目录</string>
+    <string name="path_custom_title">自定义扫描目录</string>
+    <string name="path_custom_added">已添加：%1$s</string>
+    <string name="btn_share">分享</string>
+    <string name="share_failed">分享失败</string>
+    <string name="mcworld_open_failed">无法打开这个 .mcworld 文件</string>
+    <string name="mcworld_delete_confirm">要删除「%1$s」吗？这个操作无法撤销。</string>
+    <string name="mcworld_deleted">已删除</string>
+    <string name="mcworld_delete_failed">删除失败</string>
 </resources>

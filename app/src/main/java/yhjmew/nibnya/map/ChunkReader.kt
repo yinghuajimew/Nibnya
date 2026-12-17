@@ -535,6 +535,18 @@ class ChunkReader(private val db: LevelDb) {
         return p - start
     }
 
+    /** writeChunkBiome 的结果（2026-12-17）。 */
+    enum class BiomeWriteResult {
+        /** 写了。 */
+        WRITTEN,
+        /** 区块已有群系数据，但开关要求跳过。 */
+        SKIPPED,
+        /** 区块没有群系数据，且不允许新建。 */
+        NO_DATA,
+        /** 写入失败（读/解析/写异常）。 */
+        FAILED,
+    }
+
     /**
      * 写回一个键。
      *
@@ -573,29 +585,88 @@ class ChunkReader(private val db: LevelDb) {
      *
      * @return true = 写成功；false = 该区块没有群系数据（或格式不认识）
      */
-    fun writeChunkBiome(cx: Int, cz: Int, dim: Int, biomeId: Int): Boolean {
-        // Data3D 优先；没有才退回 Data2D（与 readBiomes 一致）
+    /**
+     * @param biomeId Bedrock 原始群系 id
+     * @param overwriteLoaded false = 已有群系数据的区块跳过（只写没探索过的）
+     * @param allowCreate true = 区块还没有任何群系数据时，新建一份最小 Data3D
+     *
+     * @return 写入结果（见 [BiomeWriteResult]）
+     */
+    fun writeChunkBiome(
+        cx: Int,
+        cz: Int,
+        dim: Int,
+        biomeId: Int,
+        overwriteLoaded: Boolean = true,
+        allowCreate: Boolean = true,
+    ): BiomeWriteResult {
+        // 有没有现成的群系数据？
         val key3d = chunkKey(cx, cz, KEY_DATA_3D, dim)
         val raw3d = try { db.get(key3d) } catch (_: Exception) { null }
-        if (raw3d != null && raw3d.size >= 512) {
-            val next = rewriteBiome3D(raw3d, biomeId) ?: return false
-            return writeRaw(key3d, next)
-        }
+        val has3d = raw3d != null && raw3d.size >= 512
 
         val key2d = chunkKey(cx, cz, KEY_DATA_2D, dim)
-        val raw2d = try { db.get(key2d) } catch (_: Exception) { null }
-        if (raw2d != null && raw2d.size == 768) {
+        val raw2d = if (has3d) null else (try { db.get(key2d) } catch (_: Exception) { null })
+        val has2d = raw2d != null && raw2d.size == 768
+
+        if (!overwriteLoaded && (has3d || has2d)) {
+            return BiomeWriteResult.SKIPPED
+        }
+
+        if (has3d) {
+            // 旧版区块可能有更少/更多的子块 —— 这里保留原数量
+            val next = rewriteBiome3D(raw3d!!, biomeId) ?: return BiomeWriteResult.FAILED
+            return if (writeRaw(key3d, next)) BiomeWriteResult.WRITTEN
+            else BiomeWriteResult.FAILED
+        }
+
+        if (has2d) {
             /*
              * Data2D：`[512 高度图][256 群系]`，群系是每列 1 字节。
              * 直接覆写后 256 字节即可 —— 高度图不动。
              */
-            val next = raw2d.copyOf()
+            val next = raw2d!!.copyOf()
             for (i in 0 until 256) {
                 next[512 + i] = (biomeId and 0xFF).toByte()
             }
-            return writeRaw(key2d, next)
+            return if (writeRaw(key2d, next)) BiomeWriteResult.WRITTEN
+            else BiomeWriteResult.FAILED
         }
-        return false
+
+        if (!allowCreate) return BiomeWriteResult.NO_DATA
+
+        /*
+         * 区块完全没有群系数据（从没被游戏加载过）→ 新建一份最小 Data3D。
+         *
+         * 用户原话：「如果在一个没有加载出来的群系去框选它的时候，
+         * 应该是可以提前写入好对应的生成群系条件，而不是说我还得再选一个
+         * 区块已经有生成其他群系的区块」。
+         *
+         * 最小形式：512 字节高度图（全 0）+ 一个扁平群系子块。
+         *
+         * ⚠️ 高度图填 0 是安全值：真实的高度图只在「顶层方块在哪」时
+         * 有用（比如找地表），游戏自己重算它。我们不依赖它做地形。
+         *
+         * 子块数 = 该维度的高度层数：
+         *   主世界（1.18+）  384 / 16 = 24 个子块
+         *   下界 / 末地      256 / 16 = 16 个子块
+         *
+         * ⚠️ 不要按 384 写满所有维度 —— 维度最低 Y 不同（-64 vs 0），
+         * 多写出来的空层会让游戏读到底部不存在的子块。
+         */
+        val layers = if (dim == 0) 24 else 16
+        val head = 5
+        val out = ByteArray(head + layers * 5)
+        // ① 512 字节高度图全 0（默认值）
+        // ② 每个子块：0x00 + palette[0] = biomeId
+        var p = head
+        repeat(layers) {
+            out[p] = 0x00
+            writeIntLe(out, p + 1, biomeId)
+            p += 5
+        }
+        return if (writeRaw(key3d, out)) BiomeWriteResult.WRITTEN
+        else BiomeWriteResult.FAILED
     }
 
     /**

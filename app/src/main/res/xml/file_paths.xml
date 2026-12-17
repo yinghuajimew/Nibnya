@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  FileProvider 授权范围（2026-12-17）。
+
+  只授两个地方：
+    · cache/share/  —— 分享前把 .mcworld 复制到这里（任何来源的文件都行）
+    · Download/Nibnya/Worlds/ —— 导出的 .mcworld 直接放这里
+
+  不要把整个外部存储塞进来：那等于把 FileProvider 变成任意文件读取入口。
+-->
+<paths>
+    <cache-path name="share" path="share/" />
+    <external-path name="nibnya" path="Download/Nibnya/" />
+</paths>

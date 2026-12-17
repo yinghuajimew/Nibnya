@@ -191,6 +191,22 @@ object MapSettingsUi {
         }
 
         bindCheck(
+            root, R.id.cb_map_remember_selection,
+            MapSettings.rememberSelection(ctx)
+        ) { on ->
+            MapSettings.setRememberSelection(ctx, on)
+            onChange()
+        }
+
+        bindCheck(
+            root, R.id.cb_map_overwrite_loaded,
+            MapSettings.overwriteLoadedChunks(ctx)
+        ) { on ->
+            MapSettings.setOverwriteLoadedChunks(ctx, on)
+            onChange()
+        }
+
+        bindCheck(
             root, R.id.cb_map_boundary_visited,
             MapSettings.visitedBoundaryEnabled(ctx)
         ) { on ->

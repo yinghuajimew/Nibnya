@@ -30,8 +30,10 @@ object MapCacheInfo {
         val workCopies: Long,
         val tiles: Long,
         val tempLevelDat: Long,
+        /** 临时工作副本（working_db_* / mcworld_*）—— 用完该删的。 */
+        val tempCopies: Long = 0L,
     ) {
-        val total: Long get() = workCopies + tiles + tempLevelDat
+        val total: Long get() = workCopies + tiles + tempLevelDat + tempCopies
     }
 
     /**
@@ -62,7 +64,25 @@ object MapCacheInfo {
             0L
         }
 
-        return Breakdown(copies, tiles, tempDat)
+        /*
+         * 临时工作副本（2026-12-17）。
+         *
+         * working_db_* 是传送/改群系的中间产物，mcworld_* 是解包出来的
+         * 世界目录。它们都不该长期留着 —— 但之前既不统计也不清理，
+         * 用户只看到「存储一直在涨」。
+         */
+        val tempCopies = try {
+            worksRoot.listFiles()
+                ?.filter { it.isDirectory && (
+                    it.name.startsWith("working_db_") ||
+                        it.name.startsWith("mcworld_")
+                    ) }
+                ?.sumOf { dirSize(it) } ?: 0L
+        } catch (_: Throwable) {
+            0L
+        }
+
+        return Breakdown(copies, tiles, tempDat, tempCopies)
     }
 
     /**
@@ -85,7 +105,11 @@ object MapCacheInfo {
      */
     fun clearWorkCopies(worksRoot: File, keep: String? = null): Boolean = try {
         worksRoot.listFiles()
-            ?.filter { it.isDirectory && it.name.startsWith("map_db_") }
+            ?.filter { it.isDirectory && (
+                it.name.startsWith("map_db_") ||
+                    it.name.startsWith("working_db_") ||
+                    it.name.startsWith("mcworld_")
+                ) }
             ?.filter { it.name != keep }
             ?.forEach { it.deleteRecursively() }
         true

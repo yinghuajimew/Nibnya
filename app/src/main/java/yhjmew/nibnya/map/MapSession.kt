@@ -989,6 +989,9 @@ class MapSession private constructor(
      * 给「适配已探索范围」用。**会全库扫一遍**，几十万键时可能要几秒，
      * 调用方必须在 IO 线程上跑。
      *
+     * ⚠️ 2026-12-17 起「适配」按钮不再用它（改 [loadedBounds]）。
+     * 这个仍保留给需要「存档里的全部区块」语义的调用方。
+     *
      * @return null = 这个维度没有任何区块数据
      */
     fun boundsOf(dim: Int): ChunkIndex.Bounds? = try {
@@ -998,6 +1001,115 @@ class MapSession private constructor(
         AppLogger.debug("MapSession", "求包围盒失败：${e.message}")
         null
     }
+
+    /**
+     * 「玩家加载过的区域」的包围盒（2026-12-17）。
+     *
+     * ## 为什么要换掉 boundsOf
+     * 用户原话：「关于这个四个角的逻辑，我的建议是按照玩家加载过的
+     * 区域，而不是一个全局那么一点点的区域，就像第三张图片的
+     * BedrockMap，按照当前已加载过的地图去展示」。
+     *
+     * [boundsOf] 取的是**所有区块**的包围盒。存档玩久了，总会有
+     * 几处离得很远的孤立区块（传送、实验、命令生成的）——
+     * 它们会把包围盒的四个角撑得非常大，按「适配」之后当前玩过的
+     * 那片区域就缩成屏幕中间一点点。
+     *
+     * 这里改成**最大连通区块群**的包围盒：
+     * ```
+     * 把所有区块键装进集合
+     *   → 按 4 邻接做 BFS，得到一个一个连通块
+     *   → 取区块数最多的那一块，返回它的四角
+     * ```
+     * 「玩家真正一块一块探索出来的区域」一定是连通的（走路/坐船
+     * 一路生成过去），而传送造成的孤立区块是分离的 —— 选最大块
+     * 正好就是那张「已加载过的地图」。
+     *
+     * ⚠️ 区块特别多时（> 30 万）直接退回整体包围盒：BFS 的开销
+     * 与内存都不值得，那种规模的存档通常是探索得很密的大区域，
+     * 整体包围盒本身已经基本等于连通块。
+     *
+     * @return intArrayOf(minCx, minCz, maxCx, maxCz)；没有数据返回 null
+     */
+    @Synchronized
+    fun loadedBounds(dim: Int): IntArray? {
+        val keys = try {
+            chunkKeys(dim)
+        } catch (_: Throwable) {
+            return null
+        }
+        if (keys.isEmpty()) return null
+
+        // 整体包围盒（也是退化情况下的回退值）
+        var allMinX = Int.MAX_VALUE
+        var allMinZ = Int.MAX_VALUE
+        var allMaxX = Int.MIN_VALUE
+        var allMaxZ = Int.MIN_VALUE
+        for (k in keys) {
+            val cx = (k ushr 32).toInt()
+            val cz = (k and 0xFFFFFFFFL).toInt()
+            if (cx < allMinX) allMinX = cx
+            if (cx > allMaxX) allMaxX = cx
+            if (cz < allMinZ) allMinZ = cz
+            if (cz > allMaxZ) allMaxZ = cz
+        }
+        if (allMinX > allMaxX) return null
+        val allBox = intArrayOf(allMinX, allMinZ, allMaxX, allMaxZ)
+
+        if (keys.size > 300_000) return allBox
+
+        val set = HashSet<Long>(keys.size * 2)
+        for (k in keys) set.add(k)
+
+        val visited = HashSet<Long>(keys.size * 2)
+        val queue = ArrayDeque<Long>()
+
+        var bestCount = -1
+        var bestBox = allBox
+
+        for (k in keys) {
+            if (!visited.add(k)) continue
+            queue.clear()
+            queue.add(k)
+
+            var count = 0
+            var minX = Int.MAX_VALUE
+            var minZ = Int.MAX_VALUE
+            var maxX = Int.MIN_VALUE
+            var maxZ = Int.MIN_VALUE
+
+            while (queue.isNotEmpty()) {
+                val cur = queue.removeFirst()
+                count++
+                val cx = (cur ushr 32).toInt()
+                val cz = (cur and 0xFFFFFFFFL).toInt()
+                if (cx < minX) minX = cx
+                if (cx > maxX) maxX = cx
+                if (cz < minZ) minZ = cz
+                if (cz > maxZ) maxZ = cz
+
+                // 4 邻接
+                val n1 = packChunkKey(cx - 1, cz)
+                val n2 = packChunkKey(cx + 1, cz)
+                val n3 = packChunkKey(cx, cz - 1)
+                val n4 = packChunkKey(cx, cz + 1)
+                if (set.contains(n1) && visited.add(n1)) queue.add(n1)
+                if (set.contains(n2) && visited.add(n2)) queue.add(n2)
+                if (set.contains(n3) && visited.add(n3)) queue.add(n3)
+                if (set.contains(n4) && visited.add(n4)) queue.add(n4)
+            }
+
+            if (count > bestCount) {
+                bestCount = count
+                bestBox = intArrayOf(minX, minZ, maxX, maxZ)
+            }
+        }
+        return bestBox
+    }
+
+    /** 与 [ChunkIndex.pack] 相同布局的区块键打包。 */
+    private fun packChunkKey(cx: Int, cz: Int): Long =
+        (cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)
 
     /** 每个维度扫一次就够，之后直接查数组。 */
     private val chunkKeysByDim = HashMap<Int, LongArray>()

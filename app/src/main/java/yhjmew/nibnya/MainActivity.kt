@@ -2051,20 +2051,174 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * 「世界扫描目录」管理（2026-12-17 重做）。
+     *
+     * ## 为什么不是「填一个路径」
+     * 用户原话：「自定义路径实际上可以像 BedrockMap，相当于就是像选择应用
+     * 那样是多个的，也可以单个，也能被全部进行扫描」+「路径填重复可以
+     * 告诉用户」。
+     *
+     * 以前只有一个输入框，覆盖就是丢。现在是一个列表：
+     *
+     * ```
+     * 自定义
+     *              [添加文件夹]
+     * ── 自定义列表 ──
+     * /storage/emulated/0/myworlds/          [移除]
+     * ...
+     * ```
+     *
+     * 添加时检查重复（[CustomPaths.add] 返回 false）；重复给了明确提示，
+     * 而不是静默忽略。
+     *
+     * ## 添加的方式
+     * 两种都支持：
+     *   · 输入框手填路径（桌面/知道路径的老手）
+     *   · SAF 选目录（不用记路径，普通用户）
+     */
     private fun showCustomPathDialog() {
-        val input = EditText(this).apply { setText(worldVM.currentPath.value) }
-        FontAlertDialog.DlgBuilder(this).setTitle(getString(R.string.path_custom)).setView(input)
+        val list = yhjmew.nibnya.world.CustomPaths.list(this)
+
+        val shell = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            val pad = (14 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad, pad, pad)
+        }
+
+        // 标题行：说明 + 「添加文件夹」
+        val head = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        val addBtn = android.widget.TextView(this).apply {
+            text = getString(R.string.path_custom_add)
+            textSize = 13f
+            setTextColor(getColor(R.color.c_link_lang))
+            setPadding(0, 0, 0, 0)
+            isClickable = true
+            isFocusable = true
+        }
+        head.addView(addBtn)
+        shell.addView(head)
+
+        // 列表
+        val scroll = android.widget.ScrollView(this)
+        val listView = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+        }
+        scroll.addView(listView)
+        shell.addView(scroll, android.widget.LinearLayout.LayoutParams(
+            android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = (10 * resources.displayMetrics.density).toInt() })
+
+        lateinit var dlg: android.app.AlertDialog
+
+        fun rebuild() {
+            listView.removeAllViews()
+            val items = yhjmew.nibnya.world.CustomPaths.list(this)
+            if (items.isEmpty()) {
+                val tv = android.widget.TextView(this).apply {
+                    text = getString(R.string.path_custom_empty)
+                    textSize = 13f
+                    setTextColor(getColor(R.color.app_text_secondary))
+                }
+                listView.addView(tv)
+                return
+            }
+            items.forEach { path ->
+                val row = android.widget.LinearLayout(this).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    val dp = (8 * resources.displayMetrics.density).toInt()
+                    setPadding(0, dp, 0, dp)
+                }
+                val tv = android.widget.TextView(this).apply {
+                    text = path
+                    textSize = 12.5f
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }
+                row.addView(tv, android.widget.LinearLayout.LayoutParams(
+                    0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f,
+                ))
+                val rm = android.widget.TextView(this).apply {
+                    text = getString(R.string.path_custom_remove)
+                    textSize = 12f
+                    setTextColor(getColor(R.color.c_link_lang))
+                    isClickable = true
+                    isFocusable = true
+                }
+                rm.setOnClickListener {
+                    yhjmew.nibnya.world.CustomPaths.remove(this@MainActivity, path)
+                    rebuild()
+                }
+                row.addView(rm)
+                listView.addView(row)
+            }
+        }
+
+        addBtn.setOnClickListener {
+            showCustomPathInput { path ->
+                /*
+                 * 返回 false = 已存在。这里明确告诉用户，而不是静默忽略 ——
+                 * 用户原话：「路径填重复可以告诉用户」。
+                 */
+                val added = yhjmew.nibnya.world.CustomPaths.add(this, path)
+                if (!added) {
+                    toast(getString(R.string.path_custom_dup))
+                } else {
+                    toast(getString(R.string.path_custom_added, path))
+                }
+                rebuild()
+            }
+        }
+
+        rebuild()
+
+        dlg = FontAlertDialog.DlgBuilder(this)
+            .setTitle(getString(R.string.path_custom_title))
+            .setView(shell)
             .setPositiveButton(getString(R.string.btn_confirm)) { _, _ ->
-                var p = input.text.toString().trim()
-                if (p.isNotEmpty()) {
+                /*
+                 * 确定 = 扫描这些自定义目录。
+                 *
+                 * 一条都没有时退回路径选择器 —— 没有目录可扫时
+                 * 留在这个空面板里什么都不发生，不如让用户回去选别的。
+                 */
+                if (yhjmew.nibnya.world.CustomPaths.list(this).isEmpty()) {
+                    showPathSelector()
+                } else {
+                    prefs?.edit()?.putBoolean("path_all_mode", true)?.apply()
                     worldVM.safTreeUri = null
                     prefs?.edit()?.remove("saf_tree_uri")?.apply()
-                    applyPath(if (p.endsWith("/")) p else "$p/")
-                    showWorldSelector()
+                    pendingWorldSelector = true
+                    worldVM.scanAllWorlds(this, PrivilegedExec.detectRoot(this))
                 }
             }
-            // 取消 / 点空白：退回上一层（路径选择），而不是什么都不发生
             .setNegativeButton(getString(R.string.btn_cancel)) { _, _ -> showPathSelector() }
+            .show()
+    }
+
+    /**
+     * 输入一条自定义路径（手填或 SAF 选）。
+     *
+     * @param onPath 回调；新路径规范化后传出
+     */
+    private fun showCustomPathInput(onPath: (String) -> Unit) {
+        val input = android.widget.EditText(this).apply {
+            hint = getString(R.string.path_custom_add_hint)
+            setSingleLine()
+        }
+        FontAlertDialog.DlgBuilder(this)
+            .setTitle(getString(R.string.path_custom_add))
+            .setView(input)
+            .setPositiveButton(getString(R.string.btn_confirm)) { _, _ ->
+                val p = input.text.toString().trim()
+                if (p.isNotEmpty()) onPath(yhjmew.nibnya.world.CustomPaths.normalize(p))
+            }
+            .setNegativeButton(getString(R.string.btn_cancel), null)
             .show()
     }
 
@@ -2396,6 +2550,26 @@ class MainActivity : ComponentActivity() {
                  * 从主页主动选档时 pendingWorldPick 为 null，
                  * 走原来的 openLevelDat —— 两种入口互不干扰。
                  */
+                /*
+                 * .mcworld 文件（2026-12-17）：先解包到 Works，再当普通存档打开。
+                 *
+                 * 解包是 IO，所以这里先解包、回调里再走原来的打开链路。
+                 */
+                if (w.isMcWorld) {
+                    worldVM.openMcWorld(this, w.mcWorldPath) { folder, ok ->
+                        if (!ok) {
+                            toast(getString(R.string.mcworld_open_failed))
+                            return@openMcWorld
+                        }
+                        etWorldName?.setText(folder)
+                        worldVM.setCurrentWorldBase(worldVM.currentWorldBase())
+                        /*
+                         * 解包后 basePath 已经指向 Works/，folderName 是
+                         * mcworld_<hash>；直接 openLevelDat 即可。
+                         */
+                        worldVM.openLevelDat(this, folder, forceReload = true)
+                    }
+                } else {
                 val next = pendingWorldPick
                 if (next != null) {
                     pendingWorldPick = null
@@ -2412,6 +2586,7 @@ class MainActivity : ComponentActivity() {
                      * 这里传 forceReload = true，绕开会话缓存。
                      */
                     worldVM.openLevelDat(this, w.folderName, forceReload = true)
+                }
                 }
             },
             onLongClick = { showWorldManageMenu(it) },
@@ -2599,6 +2774,40 @@ class MainActivity : ComponentActivity() {
 
     /** 存档长按菜单：详情 / 导出 / 删除 */
     private fun showWorldManageMenu(w: WorldItem) {
+        /*
+         * .mcworld 文件是独立的压缩包，不是存档目录 ——
+         * 「详情」「导出 mcworld」「删除」都不适用（它本来就是 mcworld）。
+         * 对它只给：分享 和 删除。分享走 FileProvider（见 McWorldFiles.share）。
+         */
+        if (w.isMcWorld) {
+            val opts = arrayOf(
+                getString(R.string.btn_share),
+                getString(R.string.btn_delete),
+            )
+            FontAlertDialog.DlgBuilder(this)
+                .setTitle(getString(R.string.title_manage, w.displayName))
+                .setItems(opts) { _, i ->
+                    when (i) {
+                        0 -> {
+                            /*
+                             * 分享（2026-12-17）。
+                             *
+                             * 用户原话：「mcworld后面格式的文件扫描检测，
+                             * 同时在长按菜单分享的选项，只要能扫描到这个有
+                             * 后缀格式的存档，也可以支持进行分享」。
+                             */
+                            val ok = yhjmew.nibnya.util.McWorldFiles.share(
+                                this, File(w.mcWorldPath)
+                            )
+                            if (!ok) toast(getString(R.string.share_failed))
+                        }
+                        1 -> confirmDeleteMcWorld(w)
+                    }
+                }
+                .setNegativeButton(getString(R.string.btn_cancel), null).show()
+            return
+        }
+
         val opts = arrayOf(
             getString(R.string.btn_detail),
             getString(R.string.btn_export_mcworld),
@@ -2614,6 +2823,33 @@ class MainActivity : ComponentActivity() {
                 }
             }
             .setNegativeButton(getString(R.string.btn_cancel), null).show()
+    }
+
+    /**
+     * 删除一个 .mcworld 文件（2026-12-17）。
+     *
+     * 和普通存档的删除不同 —— 它就是一个文件，删了无法恢复（不走回收站）。
+     * 所以确认框必须写清楚「这个操作不可撤销」。
+     */
+    private fun confirmDeleteMcWorld(w: WorldItem) {
+        FontAlertDialog.DlgBuilder(this)
+            .setTitle(getString(R.string.btn_delete))
+            .setMessage(getString(R.string.mcworld_delete_confirm, w.displayName))
+            .setPositiveButton(getString(R.string.btn_delete)) { _, _ ->
+                try {
+                    val f = File(w.mcWorldPath)
+                    if (f.delete()) {
+                        toast(getString(R.string.mcworld_deleted))
+                        refreshWorldList()
+                    } else {
+                        toast(getString(R.string.mcworld_delete_failed))
+                    }
+                } catch (e: Throwable) {
+                    toast(getString(R.string.mcworld_delete_failed))
+                }
+            }
+            .setNegativeButton(getString(R.string.btn_cancel), null)
+            .show()
     }
 
     /**

@@ -228,6 +228,35 @@ object MapSettings {
 
     const val PRELOAD_AUTO = -1
 
+    /**
+     * 「记住选区」（2026-12-17）。
+     *
+     * 默认 false：做完一次操作后把选区清空，下次操作不用先手动取消。
+     * 用户原话：「我希望应用完之后不会在记住上一步用户所选择的区域，
+     * 如果用户要记住的话，那么得弄一个开关给他」。
+     */
+    fun rememberSelection(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("map_remember_selection", false)
+
+    fun setRememberSelection(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean("map_remember_selection", on).apply()
+    }
+
+    /**
+     * 「覆盖已加载的区块」（2026-12-17）。
+     *
+     * 默认 true。false 时批量改群系会**跳过**已经有群系数据的区块，
+     * 只写那些没有群系数据的（未探索）区块。
+     *
+     * 用户原话：「可以多一个开关，是否要覆盖掉已经加载的区块」。
+     */
+    fun overwriteLoadedChunks(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("map_overwrite_loaded_chunks", true)
+
+    fun setOverwriteLoadedChunks(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean("map_overwrite_loaded_chunks", on).apply()
+    }
+
     fun preloadRadius(ctx: Context): Int =
         prefs(ctx).getInt("preload_radius", PRELOAD_AUTO)
 

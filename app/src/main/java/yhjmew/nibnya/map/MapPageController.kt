@@ -63,7 +63,9 @@ class MapPageController(
     private val tvAxisChunkY: TextView? = activity.findViewById(R.id.tv_axis_chunk_y)
     private val tvAxisChunkZ: TextView? = activity.findViewById(R.id.tv_axis_chunk_z)
     private val chipGrid: TextView? = activity.findViewById(R.id.chip_drawer_grid)
-    private val chipLabels: TextView? = activity.findViewById(R.id.chip_drawer_labels)
+    private val chipSelection: TextView? = activity.findViewById(R.id.chip_drawer_selection)
+    private val rowSelection: android.view.View? = activity.findViewById(R.id.row_drawer_selection)
+    private val tvDrawerSelection: TextView? = activity.findViewById(R.id.tv_drawer_selection)
     private val chipPlayer: TextView? = activity.findViewById(R.id.chip_drawer_player)
     private val chipEntities: TextView? = activity.findViewById(R.id.chip_drawer_entities)
     private val chipBiomes: TextView? = activity.findViewById(R.id.chip_drawer_biomes)
@@ -161,9 +163,15 @@ class MapPageController(
         // 没有世界时不显示读数 —— 空页面上显示「x 0 z 0」只会让人困惑
         setReadoutVisible(false)
 
-        // 区块网格 / 坐标标签 / 玩家标记。状态都存 prefs，下次进来保持。
+        /*
+         * 区块网格 / 坐标标签 / 玩家标记。状态都存 prefs，下次进来保持。
+         *
+         * ⚠️ 网格与标签已合并成一个开关（2026-12-17）：点击时两者一起变，
+         * 长按只关标签。所以初值必须一致 —— 以前 grid 默认 false、
+         * labels 默认 true，会一上来就是「没网格却显示标签」。
+         */
         gridOn = activity.prefs?.getBoolean("map_show_grid", false) ?: false
-        labelsOn = activity.prefs?.getBoolean("map_show_labels", true) ?: true
+        labelsOn = activity.prefs?.getBoolean("map_show_labels", gridOn) ?: gridOn
         playerOn = activity.prefs?.getBoolean("map_show_player", true) ?: true
         entitiesOn = activity.prefs?.getBoolean("map_show_entities", true) ?: true
         biomesOn = activity.prefs?.getBoolean("map_show_biomes", false) ?: false
@@ -181,10 +189,28 @@ class MapPageController(
         applyGrid()
         applyChips()
 
+        /*
+         * 顶栏网格图标与抽屉里那个「网格」chip 是同一个开关的两处入口
+         * （2026-12-17）：点击 = 网格+坐标标签一起开/关，
+         * 长按 = 只关坐标标签。两处行为必须一致，否则用户会以为坏了。
+         */
         tvGrid?.setOnClickListener {
             gridOn = !gridOn
+            labelsOn = gridOn
             activity.prefs?.edit()?.putBoolean("map_show_grid", gridOn)?.apply()
+            activity.prefs?.edit()?.putBoolean("map_show_labels", labelsOn)?.apply()
+            mapView?.showGridLabels = labelsOn
             applyGrid()
+            applyChips()
+        }
+        tvGrid?.setOnLongClickListener {
+            if (labelsOn) {
+                labelsOn = false
+                activity.prefs?.edit()?.putBoolean("map_show_labels", false)?.apply()
+                mapView?.showGridLabels = false
+                applyChips()
+            }
+            true
         }
 
         setupDrawer()
@@ -257,8 +283,36 @@ class MapPageController(
          * 但下次打开应用不显示，得重新点一下」。
          */
         mapView?.let { mv ->
-            // 遮罩可能因为「首帧早于 openWorld 的挂载」而缺席，这里补一次
-            session?.let { s -> mv.setBiomeMask(s.biomeMask(currentDim)) }
+            /*
+             * 遮罩可能因为「首帧早于 openWorld 的挂载」而缺席，这里补一次。
+             *
+             * ⚠️ 不能直接在主线程调 s.biomeMask()（2026-12-17 修）。
+             *
+             * biomeMask() 内部是 `getOrPut { BiomeMask(database().rawDb()) }`
+             * —— 第一次会**打开 LevelDB**（删 LOCK/LOG + 可能重试 3 次）。
+             * 这一行原来在 UI 线程上跑，切页时若正好要建遮罩，主线程
+             * 就被数据库初始化卡住，表现就是「切换页签时无响应/卡死，
+             * 也不跳系统 ANR 对话框」。
+             *
+             * 拆成：后台拿遮罩 → 主线程挂上去。拿不到就不设，不阻塞界面。
+             */
+            val s = session
+            val dim = currentDim
+            if (s != null) {
+                activity.lifecycleScope.launch {
+                    val mask = withContext(Dispatchers.IO) {
+                        try {
+                            s.biomeMask(dim)
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    }
+                    if (mask != null && s === session && dim == currentDim) {
+                        mv.setBiomeMask(mask)
+                        mv.invalidate()
+                    }
+                }
+            }
             mv.showEntities = entitiesOn
             mv.showBiomes = biomesOn
             mv.showSlime = slimeOn && currentDim == 0
@@ -379,7 +433,16 @@ class MapPageController(
     /** 四个 chip 的外观。 */
     private fun applyChips() {
         applyChip(chipGrid, gridOn)
-        applyChip(chipLabels, labelsOn)
+        /*
+         * 选区 chip（2026-12-17）。
+         * 高亮 = 当前在多选模式，或已有选中的区块。
+         * 不把「有选区」和「在多选模式」分开表达 —— 用户只关心
+         * 「现在有没有选着东西」。
+         */
+        applyChip(
+            chipSelection,
+            mapView?.selectionMode == true || (mapView?.selectedChunkCount() ?: 0) > 0,
+        )
         applyChip(chipPlayer, playerOn)
         applyChip(chipEntities, entitiesOn)
         applyChip(chipBiomes, biomesOn)
@@ -433,15 +496,39 @@ class MapPageController(
             ?.setOnClickListener { stepAxis(2, AXIS_STEP) }
 
         chipGrid?.setOnClickListener {
+            /*
+             * 网格 + 标签合成一个 chip（2026-12-17）。
+             *
+             * 用户原话：「网格跟坐标标签是可以合在一块的，点击就默认
+             * 显示网格与坐标标签，长按就是关闭坐标标签」。
+             *
+             * 两者本来就是同一件事的两个粒度：有网格才需要坐标标签，
+             * 标签离开网格也读不出在哪。所以合并成一个开关：
+             *   点击 → 网格和标签一起开/关
+             *   长按 → 只关标签（保留网格）
+             */
             gridOn = !gridOn
             activity.prefs?.edit()?.putBoolean("map_show_grid", gridOn)?.apply()
-            applyGrid()
-        }
-        chipLabels?.setOnClickListener {
-            labelsOn = !labelsOn
+            labelsOn = gridOn
             activity.prefs?.edit()?.putBoolean("map_show_labels", labelsOn)?.apply()
             mapView?.showGridLabels = labelsOn
+            applyGrid()
             applyChips()
+        }
+        chipGrid?.setOnLongClickListener {
+            /*
+             * 长按：只关坐标标签（网格还留着）。
+             *
+             * 返回 true 是为了消费事件 —— 不然长按结束后还会补发一次
+             * 点击，刚关掉的标签立刻又被打开。
+             */
+            if (labelsOn) {
+                labelsOn = false
+                activity.prefs?.edit()?.putBoolean("map_show_labels", false)?.apply()
+                mapView?.showGridLabels = false
+                applyChips()
+            }
+            true
         }
         chipBiomes?.setOnClickListener {
             /*
@@ -457,6 +544,48 @@ class MapPageController(
             }
             openBiomePicker()
         }
+        /*
+         * 选区 chip 两段式（2026-12-17，按用户要求）。
+         *
+         * 用户原话：「实际上可以点击第一次展示这个功能是抽屉的样式，
+         * 再点击第二次，那么就展示真正的主功能为弹窗式」。
+         *
+         * ```
+         * 第一次点击 → 进入多选模式，并展开抽屉显示「选区」那一行
+         * 第二次点击 → 弹出选区操作面板（反选 / 适配 / 复制列表 / 设置群系…）
+         * 长按        → 直接弹操作面板（跳过一次点击）
+         * ```
+         *
+         * ## 为什么第一次不直接弹弹窗
+         * 进多选是为了**去地图上框选**，此刻还没有选区，弹一个
+         * 空面板只会打断节奏。先展开抽屉让用户看到「已选 0 个」和
+         * 「选区操作」入口，选完再点才弹，才是有意义的。
+         */
+        chipSelection?.setOnClickListener {
+            val mv = mapView ?: return@setOnClickListener
+            if (!mv.selectionMode) {
+                /*
+                 * 第一次点击：进多选 + 展开抽屉。
+                 * 注意不调用 toggleSelectionMode() —— 那个是「进/出」
+                 * 二合一，这里要的是「进」这一半。
+                 */
+                mv.selectionMode = true
+                setDrawerExpanded(true)
+                updateSelectionUi()
+            } else {
+                // 第二次点击：打开操作面板
+                showSelectionPanel()
+            }
+        }
+        chipSelection?.setOnLongClickListener {
+            // 长按直达操作面板
+            showSelectionPanel()
+            true
+        }
+
+        // 抽屉里的「选区操作」按钮：和弹窗同一个入口
+        activity.findViewById<TextView?>(R.id.btn_drawer_selection_actions)
+            ?.setOnClickListener { showSelectionPanel() }
         chipSlime?.setOnClickListener {
             slimeOn = !slimeOn
             activity.prefs?.edit()?.putBoolean("map_show_slime", slimeOn)?.apply()
@@ -807,12 +936,35 @@ class MapPageController(
      * 包围盒要全库扫一遍（几十万键），**必须在 IO 上跑** ——
      * 主线程做这个会直接把页面卡住，比「点了没反应」还糟。
      */
+    /**
+     * 适配视口（2026-12-17 改）。
+     *
+     * ## 有选区时 → 适配选区
+     * 用户框了一片区域，按 ⛶ 显然是想「看看这片」。
+     * 之前只会适配整张已加载范围，选区再小也白选。
+     *
+     * ## 没有选区时 → 适配**已加载区域**
+     *
+     * 用户原话：「关于这个四个角的逻辑，我的建议是按照玩家加载过的
+     * 区域，而不是一个全局那么一点点的区域，就像第三张图片的
+     * BedrockMap，按照当前已加载过的地图去展示」。
+     *
+     * 原来这里也是 `boundsOf()`（数据库里全部区块），但那是**整个存档
+     * 可能覆盖几十万格的包围盒** —— 存档里随便一个远离主区域的
+     * 孤岛区块就能把视野拉得极远，中间一大片全是黑的。
+     *
+     * 现在改成用**已加载且有地形的区块**（tiles.isChunkPopulated）
+     * 求包围盒 —— 就是描边里那条粉线围出来的范围，视觉上完全一致。
+     * 这个判定天然是「玩家真正玩到过的地方」，不会被远处的孤立区块
+     * 拉坏比例。
+     */
     private fun fitToData() {
         val s = session ?: return
+
         activity.lifecycleScope.launch {
             val b = withContext(Dispatchers.IO) {
                 try {
-                    s.boundsOf(currentDim)
+                    s.loadedBounds(currentDim)
                 } catch (_: Throwable) {
                     null
                 }
@@ -822,8 +974,8 @@ class MapPageController(
                 return@launch
             }
             mapView?.fitBlockRange(
-                b.minCx * 16, b.maxCx * 16 + 15,
-                b.minCz * 16, b.maxCz * 16 + 15,
+                b[0] * 16, b[2] * 16 + 15,
+                b[1] * 16, b[3] * 16 + 15,
             )
             refreshAxisLabels()
         }
@@ -1267,13 +1419,22 @@ class MapPageController(
         loadJob = activity.lifecycleScope.launch {
             try {
                 setStatus(activity.getString(R.string.map_status_preparing))
-                val anchor = withContext(Dispatchers.IO) {
+                /*
+                 * IO 块同时把「遮罩」和「锚点」准备好（2026-12-17 修）。
+                 * biomeMask() 首次会打开 LevelDB —— 留在主线程会卡死。
+                 */
+                val pre = withContext(Dispatchers.IO) {
                     s.setDimension(dim)
-                    s.anchorChunk(dim)
+                    s.trimBiomeMasks(dim)
+                    val mask = runCatching { s.biomeMask(dim) }.getOrNull()
+                    val anchor = s.anchorChunk(dim)
                         ?: s.seedSourceOrNull()?.spawnPoint()?.let {
                             Pair(floorDiv(it.first, 16), floorDiv(it.second, 16))
                         }
+                    Pair(anchor, mask)
                 }
+                val anchor = pre.first
+                val dimMask = pre.second
                 if (anchor == null) {
                     setStatus(activity.getString(R.string.map_status_no_data))
                     return@launch
@@ -1305,8 +1466,11 @@ class MapPageController(
                         }
                     }
                     setReadoutVisible(true)
-                    s.trimBiomeMasks(currentDim)
-                    mapView?.setBiomeMask(s.biomeMask(currentDim))
+                    /*
+                     * 遮罩已经在上面 IO 块里建好了，直接挂 ——
+                     * 不再在这里调 biomeMask()（会开库）。
+                     */
+                    mapView?.setBiomeMask(dimMask)
                     mapView?.setBiomeFilter(biomeFilter)
                     mapView?.setBiomeMaskAlpha(biomeMaskAlpha)
                     mapView?.clearVisited()
@@ -1368,23 +1532,15 @@ class MapPageController(
 
         if (hasSession) {
             /*
-             * 多选区块（2026-12-17，第二大部分）。
-             *
-             * 放在 ⋮ 里而不是做成常驻按钮：这是个「偶尔用一次」的批量操作，
-             * 常驻会占掉顶栏本来就不宽的位置。
+             * 选区已经移到了抽屉里的 chip（2026-12-17）：
+             *   点击 = 进/出多选模式
+             *   长按 = 打开选区操作面板
+             * 所以 ⋮ 里不再重复列这两项 —— 同一个功能两个入口，
+             * 用户会以为它们不一样。
              */
             val inSel = mapView?.selectionMode == true
-            items += activity.getString(
-                if (inSel) R.string.map_more_selection_exit
-                else R.string.map_more_selection
-            ) to { toggleSelectionMode() }
-
-            /*
-             * 选区操作面板（2026-12-17）。
-             * 只有正在多选、或已经选了些区块时才列 —— 否则它是个
-             * 「点了只会说『你还没选』」的入口。
-             */
             if (inSel || (mapView?.selectedChunkCount() ?: 0) > 0) {
+                // 多选模式或已有选区时，留一个直达操作面板的入口方便快速使用
                 items += activity.getString(R.string.map_more_selection_panel) to
                     { showSelectionPanel() }
             }
@@ -1450,6 +1606,14 @@ class MapPageController(
         }
         updateSelectionUi()
     }
+
+    /** openWorld 后台准备好的东西（2026-12-17）。 */
+    private class Prepared(
+        val anchor: Pair<Int, Int>,
+        val tiles: SaveTiles,
+        val seed: TileSource?,
+        val mask: yhjmew.nibnya.map.BiomeMask?,
+    )
 
     /**
      * 选区操作面板（2026-12-17，第二轮）。
@@ -1539,6 +1703,22 @@ class MapPageController(
             updateSelectionUi()
         }
 
+        /*
+         * 退出多选（2026-12-17）。
+         *
+         * 原来「再点一次 chip」就是退出，现在第二次点击改成了
+         * 打开这个面板 —— 所以退出的入口得挪到这里，
+         * 否则用户进了多选就出不去。
+         */
+        actions += act.getString(R.string.map_selection_exit_mode) to {
+            if (mv.selectionMode) {
+                mapView?.selectionMode = false
+                mv.clearSelection()
+                setStatus(act.getString(R.string.map_selection_exited))
+                updateSelectionUi()
+            }
+        }
+
         FontAlertDialog.DlgBuilder(act)
             .setTitle(act.getString(R.string.map_selection_panel_title_count, n))
             .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
@@ -1579,19 +1759,35 @@ class MapPageController(
                     biomeId = entry.id,
                     dim = currentDim,
                     sourceDbPath = s.workDir.absolutePath,
-                ) { ok, changed ->
+                    overwriteLoaded = MapSettings.overwriteLoadedChunks(act),
+                ) { ok, changed, skipped ->
                     if (ok) {
-                        setStatus(act.getString(R.string.toast_set_biome_ok, changed))
+                        setStatus(
+                            if (skipped > 0) act.getString(
+                                R.string.toast_set_biome_ok_skipped, changed, skipped
+                            )
+                            else act.getString(R.string.toast_set_biome_ok, changed)
+                        )
+                        /*
+                         * 应用完清空选区（2026-12-17）。
+                         *
+                         * 用户原话：「我希望应用完之后不会在记住上一步
+                         * 用户所选择的区域，如果用户要记住的话，那么得
+                         * 弄一个开关给他」。
+                         *
+                         * 开关在「设置 → 地图」里（rememberSelection），
+                         * 默认关 —— 即默认操作完就清空。
+                         *
+                         * 注意：这里只清选区、不动多选模式。用户可能还要
+                         * 继续框同一片区域做别的操作，模式留着更顺手。
+                         */
+                        if (!MapSettings.rememberSelection(act)) {
+                            mv.clearSelection()
+                            updateSelectionUi()
+                        }
                         /*
                          * 清掉群系遮罩缓存并重绘 —— 不能调 openWorld()。
-                         *
-                         * openWorld() 里有 `session ?: ...` 的短路：会话已经
-                         * 存在时根本不会重新打开，画面仍是旧的群系。
-                         * 而重建整个会话要重抄一遍 db，代价完全不必要。
-                         *
-                         * 注意写群系改的是**原存档**，而地图会话读的是
-                         * 它自己的工作副本 —— 工作副本也得一起更新，
-                         * 否则屏幕上还是改之前的地形。
+                         * （见 refreshBiomeAfterWrite 的说明）
                          */
                         refreshBiomeAfterWrite()
                     } else {
@@ -1639,7 +1835,34 @@ class MapPageController(
     private fun updateSelectionUi() {
         val mv = mapView ?: return
         val n = mv.selectedChunkCount()
-        if (!mv.selectionMode) return
+
+        /*
+         * chip 高亮跟着选区状态走（2026-12-17）。
+         * 只在 applyChips() 里画一次不够 —— 进/出多选、选了几个，
+         * chip 颜色都要立刻变。
+         */
+        applyChips()
+
+        /*
+         * 抽屉里的选区行（2026-12-17）：多选模式或已有选区时出现。
+         * 显示「已选 N 个区块」+「选区操作」按钮。
+         */
+        val showRow = mv.selectionMode || n > 0
+        rowSelection?.visibility =
+            if (showRow) android.view.View.VISIBLE else android.view.View.GONE
+        if (showRow) {
+            tvDrawerSelection?.text = if (n > 0) {
+                activity.getString(R.string.map_selection_count, n)
+            } else {
+                activity.getString(R.string.map_selection_none)
+            }
+        }
+
+        if (!mv.selectionMode) {
+            // 不在多选模式但仍有选区（rememberSelection 开着）也要有个提示
+            if (n > 0) setStatus(activity.getString(R.string.map_selection_count, n))
+            return
+        }
         if (n > 0) {
             setStatus(activity.getString(R.string.map_selection_count, n))
         } else {
@@ -1776,6 +1999,15 @@ class MapPageController(
                  * 之前只把 anchorChunk 放进了 IO，另外两个漏了。
                  */
                 val prepared = withContext(Dispatchers.IO) {
+                    /*
+                     * 群系遮罩也在这里建好（2026-12-17 修）。
+                     *
+                     * 它原来在下面的 withContext(Dispatchers.Main) 里调
+                     * s.biomeMask() —— 首次会打开 LevelDB，直接卡主线程。
+                     * 和 tiles / anchor 一样，凡是会碰数据库的都要留在 IO。
+                     */
+                    val biomeMask = runCatching { s.biomeMask(currentDim) }.getOrNull()
+
                     // 种子层：先建出来（读 level.dat），失败就算了，不影响存档层
                     val seedSrc = runCatching { s.createSeedSource(activity) }.getOrNull()
                     /*
@@ -1800,7 +2032,8 @@ class MapPageController(
                         ?: seedSrc?.spawnPoint()?.let {
                             Pair(floorDiv(it.first, 16), floorDiv(it.second, 16))
                         }
-                    if (anchor == null) null else Triple(anchor, tiles, seedSrc)
+                    if (anchor == null) null
+                    else Prepared(anchor, tiles, seedSrc, biomeMask)
                 }
                 if (prepared == null) {
                     setStatus(activity.getString(R.string.map_status_no_data))
@@ -1810,7 +2043,10 @@ class MapPageController(
                     mapView?.setGesturesEnabled(true)
                     return@launch
                 }
-                val (anchor, tiles, seedSrc) = prepared
+                val anchor = prepared.anchor
+                val tiles = prepared.tiles
+                val seedSrc = prepared.seed
+                val prebuiltMask = prepared.mask
 
                 withContext(Dispatchers.Main) {
                     // 底层先设，上层后设：MapView 每帧都是先画底层再画上层，
@@ -1867,8 +2103,11 @@ class MapPageController(
                      * 必须先切回主页再切回来才恢复（用户 2026-11-28 反馈）。
                      */
                     mapView?.setGesturesEnabled(true)
-                    s.trimBiomeMasks(currentDim)
-                    mapView?.setBiomeMask(s.biomeMask(currentDim))
+                    /*
+                     * 遮罩已经在 prepared 的 IO 块里建好 —— 主线程只挂上去。
+                     * 不能在这里调 biomeMask()：首次会打开 LevelDB，卡主线程。
+                     */
+                    mapView?.setBiomeMask(prebuiltMask)
                     mapView?.setBiomeFilter(biomeFilter)
                     mapView?.setBiomeMaskAlpha(biomeMaskAlpha)
                     mapView?.clearVisited()

@@ -1117,6 +1117,21 @@ class MapView @JvmOverloads constructor(
 
             override fun onDoubleTap(e: MotionEvent): Boolean {
                 if (!gesturesEnabled) return false
+
+                /*
+                 * 多选模式下双击缩放必须禁用（2026-12-17）。
+                 *
+                 * 用户反馈：「当我在进行多选的时候，就是单点点块的时候，
+                 * 会导致地图的缩放，这个是不应该的」。
+                 *
+                 * 原因：连续点两个区块选/取消，系统会把它判成双击 →
+                 * 走 onDoubleTap → 地图缩放。但用户的意思明明是
+                 * 「把这两个区块选上」，不是「放大」。
+                 *
+                 * 多选模式下缩放只能靠双指捏合。
+                 */
+                if (selectionMode) return false
+
                 val target = if (abs(bpp - DEFAULT_BPP) < 0.05f) DEFAULT_BPP / 4f else DEFAULT_BPP
                 zoomAround(e.x, e.y, target / bpp)
                 invalidate()

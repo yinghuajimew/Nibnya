@@ -39,6 +39,21 @@
             </intent-filter>
         </activity>
 
+        <!--
+          FileProvider（2026-12-17）：分享 .mcworld 到别的应用。
+          Android 7+ 禁止 Intent 里放 file://，必须走 content://。
+          授权范围见 res/xml/file_paths.xml（只给 cache/share 与公开目录）。
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"
