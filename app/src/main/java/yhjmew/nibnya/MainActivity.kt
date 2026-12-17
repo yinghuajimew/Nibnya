@@ -2107,16 +2107,35 @@ class MainActivity : ComponentActivity() {
      * 那句说明会指出「用 ⋮ 刷新 / 用右上角切换路径」，
      * ⋮ 菜单里还有「诊断」和「自定义路径」—— 不切换路径也能继续操作。
      */
+    /**
+     * 「当前路径没有存档」的三层结构（2026-12-17 再次重做）。
+     *
+     * ```
+     * 第一层：软件本身（主页）
+     * 第二层：存档列表 —— 中间写着「这里没有存档」
+     * 第三层：叠在第二层之上 —— 「在其他位置找到了存档」确认框
+     * ```
+     *
+     * ## 上一版的问题
+     * 之前是「只有第三层」：确认框直接浮在主页上，下面没有存档列表。
+     * 用户原话：「第一层就是软件本身，第二层就是存档界面，第三层就是
+     * 当前的询问用户是否切换，而不是只有第三层、没有第二层在下面」。
+     *
+     * 现在先 `showEmptyWorldList()` 把第二层摆出来，再去后台找别处的
+     * 存档；找到就叠一个确认框上去。取消 = 只关掉确认框，第二层的
+     * 「这里没有存档」还留在那。
+     */
     private fun showNoWorldsGuide() {
-        toast(getString(R.string.toast_searching_other_paths))
+        // 第二层：空列表（先让用户看到「这里没有存档」）
+        showEmptyWorldList()
 
+        // 第三层：后台探测别的路径，找到再叠上来
+        toast(getString(R.string.toast_searching_other_paths))
         Thread {
             val candidates = buildPathCandidates()
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                if (candidates.isEmpty()) {
-                    showEmptyWorldList()
-                } else {
+                if (candidates.isNotEmpty()) {
                     showOtherPathPickDialog(candidates)
                 }
             }
@@ -2193,13 +2212,18 @@ class MainActivity : ComponentActivity() {
                         ) n++
                     }
                 }
-                if (n == 0 && worldVM.canReadRestrictedDirs()) {
+                if (n == 0) {
                     /*
                      * 提权读不到内容时用 shell 数一遍。
                      *
                      * 用 find 一条命令搞定，不写 shell 循环 ——
                      * 循环里的 `$变量` 在 Kotlin 字符串里会被当成
                      * 模板插值，编译直接报错（踩过）。
+                     *
+                     * 不再用 canReadRestrictedDirs() 门控（2026-12-17）：
+                     * 那个是带缓存的「当前模式」判断，ROOT 模式下缓存
+                     * 为 false 时会把这里整个跳过，结果「有 root 也数出 0」。
+                     * execProbeReadOnly 自己会试三条通道。
                      */
                     val probe = worldVM.execProbeReadOnly(
                         "find \"$root\" -maxdepth 2 -name level.dat 2>/dev/null | wc -l"
@@ -2228,8 +2252,14 @@ class MainActivity : ComponentActivity() {
             add(getString(R.string.path_internal), PATH_INTERNAL)
         }
 
-        // 兜底：全路径合并扫一次。前三条都没命中时它还有机会
-        out.add(PathCandidate(getString(R.string.path_all), current, -1, allMode = true))
+        /*
+         * 「显示所有（合并列表）」只有在别处**确实有存档**时才作为
+         * 候选给出；一个都没有时不该拿它来问「要切吗」——
+         * 那会变成对着空结果弹一个确认框（2026-12-17 修）。
+         */
+        if (out.isNotEmpty()) {
+            out.add(PathCandidate(getString(R.string.path_all), current, -1, allMode = true))
+        }
 
         return out
     }
@@ -2273,8 +2303,12 @@ class MainActivity : ComponentActivity() {
                     if (c.allMode) getString(R.string.msg_switch_to_all_paths)
                     else getString(R.string.msg_switch_to_path, c.label, c.count)
                 )
-                .setPositiveButton(getString(R.string.btn_switch_there)) { _, _ -> applyCandidate(c) }
-                .setNegativeButton(getString(R.string.btn_cancel)) { _, _ -> showEmptyWorldList() }
+                .setPositiveButton(getString(R.string.btn_switch_there)) { _, _ ->
+                    // 切换：先把第二层的空列表关掉，再扫描新路径
+                    currentDialog?.dismiss()
+                    applyCandidate(c)
+                }
+                .setNegativeButton(getString(R.string.btn_cancel)) { _, _ -> }
                 .show()
         }
 
@@ -2283,18 +2317,32 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        // 多条：先选一条，再确认。选择框自身就够扁，不需要额外的说明文字
+        /*
+         * 多条候选：单选 + 确认（2026-12-17 修）。
+         *
+         * 上一版用 setItems，AlertDialog 的列表模式**只有取消**一个按钮 ——
+         * 用户原话：「不应该只有一个取消，应该多一个确定 / 确认这样切换过去」。
+         * 现在改成 setSingleChoiceItems：点一行选中，底部有「取消 / 切换过去」。
+         * 选中的那一条在按下确认时才真正切换，和单条候选用同一套确认语义。
+         */
         val labels = candidates.map { c ->
             if (c.allMode) c.label
             else getString(R.string.path_candidate_line, c.label, c.count)
         }.toTypedArray()
 
+        var picked = 0
         FontAlertDialog.DlgBuilder(this)
             .setTitle(getString(R.string.title_other_paths))
-            .setItems(labels) { _, which ->
-                candidates.getOrNull(which)?.let { confirmOne(it) }
+            .setSingleChoiceItems(labels, picked) { _, which ->
+                picked = which
             }
-            .setNegativeButton(getString(R.string.btn_cancel)) { _, _ -> showEmptyWorldList() }
+            .setPositiveButton(getString(R.string.btn_switch_there)) { _, _ ->
+                candidates.getOrNull(picked)?.let { c ->
+                    currentDialog?.dismiss()
+                    applyCandidate(c)
+                }
+            }
+            .setNegativeButton(getString(R.string.btn_cancel)) { _, _ -> }
             .show()
     }
 

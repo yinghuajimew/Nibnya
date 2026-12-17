@@ -385,6 +385,22 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
             AppLogger.warn("Path", "normalizePathForAccess: 没有 context，无法判断 root")
         }
 
+        /*
+         * 再加一道实测（2026-12-17）：detectRoot 判定的是「su -c id 能不能跑」，
+         * 但有些 root 管理器（Magisk 的授权弹窗）在启动瞬间还没放行，
+         * 于是 detectRoot 返回 false，尽管这条路径其实读得到。
+         *
+         * 这里用真的 test -d 试一次：能看见目录就不改写。判据是「实测可读」，
+         * 而不是「检测器说能不能」 —— 用户原话就是要这个。
+         */
+        if (path.startsWith("/data/")) {
+            try {
+                val probe = execProbeReadOnly("test -d \"$path\" && echo Y")
+                if (probe?.contains("Y") == true) return path
+            } catch (_: Throwable) {
+            }
+        }
+
         val marker = "/data/user/0/"
         if (!path.startsWith(marker)) return path
 
@@ -744,9 +760,19 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
             }
         } catch (_: Exception) {}
 
-        // 不写死「必须先 checkShizukuAvailable」—— 那是按模式判断，
-        // 模式是 ROOT 而 su 失败时会把可用的 Shizuku 一起否定掉。
-        val out = execProbeReadOnly("ls -d \"${base}*\" 2>/dev/null | head -n 1")
+        /*
+         * 不写死「必须先 checkShizukuAvailable」—— 那是按模式判断，
+         * 模式是 ROOT 而 su 失败时会把可用的 Shizuku 一起否定掉。
+         *
+         * ⚠️ 通配符不能包在引号里（2026-12-17 修）。
+         * 原写法 `ls -d "<base>*"` 里的 * 被双引号锁住，shell 不会展开它，
+         * 于是这一步永远返回空 —— 结果就是「在其他位置找到了存档」永远
+         * 只给出「显示所有」那一条（截图 2），真正有存档的路径反而没出现。
+         * 改用 find 按目录实查，不依赖通配符展开。
+         */
+        val out = execProbeReadOnly(
+            "find \"$base\" -maxdepth 2 -name level.dat 2>/dev/null | head -n 1"
+        )
         return out != null && out.trim().isNotEmpty()
     }
 
@@ -1007,15 +1033,13 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                 dir.listFiles()?.forEach { if (it.isDirectory) out.add(it.name) }
             }
         } catch (_: Exception) {}
-        if (out.isEmpty() && canReadRestrictedDirs()) {
+        if (out.isEmpty()) {
             try {
-                val p = runShizukuCmd(arrayOf("sh", "-c", "ls \"$root\""))
-                val r = BufferedReader(InputStreamReader(p.inputStream))
-                var line: String?
-                while (r.readLine().also { line = it } != null) {
-                    line?.trim()?.takeIf { it.isNotEmpty() }?.let { out.add(it) }
-                }
-                p.waitFor()
+                execProbeReadOnly("ls \"$root\" 2>/dev/null")
+                    ?.lines()
+                    ?.forEach { line ->
+                        line.trim().takeIf { it.isNotEmpty() }?.let { out.add(it) }
+                    }
             } catch (_: Exception) {}
         }
         return out
@@ -1067,7 +1091,18 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                     dir.listFiles()?.forEach { if (it.isDirectory) rawFolders.add(it.name) }
                 }
 
-                if (rawFolders.isEmpty() && canReadRestrictedDirs()) {
+                /*
+                 * 列目录失败时**无条件**走提权探测（2026-12-17）。
+                 *
+                 * 原来这里还有 `&& canReadRestrictedDirs()` 这个门控 ——
+                 * 而那个函数走的是带缓存的「当前模式」判断。在 ROOT 模式下
+                 * 缓存若为 false（启动时还没授权），即使设备有 root，
+                 * 内部路径也永远列不出东西，列表就是空的。
+                 *
+                 * execProbeReadOnly 会依次试：当前模式 → 强制 Shizuku → su，
+                 * 只要有一条通道能读到就出结果。这里要的正是「有 root 就允许读」。
+                 */
+                if (rawFolders.isEmpty()) {
                     execProbeReadOnly("ls \"$rootPath\" 2>/dev/null")
                         ?.lines()
                         ?.forEach { line ->
@@ -1084,8 +1119,8 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
 
                     if (checkLevel.exists() && checkDb.exists()) {
                         isValid = true
-                    } else if (canReadRestrictedDirs()) {
-                        // 一次调用确认两者，且走三条通道而非只按模式
+                    } else {
+                        // 一次调用确认两者，且走三条通道而非只按模式（2026-12-17）
                         val t2 = execProbeReadOnly(
                             "ls \"${checkLevel.absolutePath}\" 2>/dev/null >/dev/null && " +
                             "ls -d \"${checkDb.absolutePath}\" 2>/dev/null >/dev/null && echo YES"
@@ -1094,50 +1129,34 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                     }
 
                     if (isValid) {
-                        val realName = getWorldRealName(context, name) ?: "Unknown"
+                        /*
+                         * 传 rootPath 而不是默认的 _currentPath.value（2026-12-17）。
+                         * 后者在扫描开始前可能已被规范化改写，或还停留在上一条路径；
+                         * 名字读错根目录就是整列 "Unknown"。
+                         */
+                        val realName = getWorldRealName(context, name, rootPath) ?: "Unknown"
                         result.add(WorldItem(name, realName, levelDatTime(File(fullPath)), worldIconPath(File(fullPath))))
                     }
                 }
 
                 /*
-                 * 最后一道保险：当前路径一个存档都没找到时，
-                 * 再试一次同包名的外部路径。
+                 * 这里**不再**自动切到外部路径（2026-12-17）。
                  *
-                 * 用户已经撞过太多次「路径看着没问题、就是扫不出东西」。
-                 * 与其让他自己去菜单里一个个试，不如这里自动兜一次 ——
-                 * 外部路径有货就直接切过去，并把结果给他。
+                 * 原来有一段「当前路径为空就自动改用同包名的 Android/data
+                 * 路径」的兜底。它解决的问题是真实存在的（用户选错路径后
+                 * 永远扫不出东西），但做法是错的：
                  *
-                 * 只在当前路径是 Android/data 形态时兜底，
-                 * 避免用户自定义/SAF 路径被意外改掉。
+                 *   · 用户从「软件内部」点进去，什么都没说就被换到了
+                 *     标准路径 —— 界面标题不显示路径，用户根本不知道
+                 *     发生了什么
+                 *   · 标准路径往往只有一份「同名」存档，于是列表里
+                 *     出现的是另一条路径的存档，看起来像「点错了」
+                 *
+                 * 现在把这种情况交给上层：扫描结果为空 → 弹「在其他
+                 * 位置找到了存档」，让用户自己确认要不要切。探测逻辑
+                 * 在 MainActivity.buildPathCandidates 里（三条固定路径
+                 * + 有 root 时的内部路径）。
                  */
-                if (result.isEmpty() && canReadRestrictedDirs()) {
-                    val fallback = fallbackExternalRoot(rootPath)
-                    if (fallback != null && fallback != rootPath) {
-                        val names2 = listWorldFolders(fallback)
-                        val result2 = mutableListOf<WorldItem>()
-                        for (name in names2) {
-                            val full = fallback + name
-                            val t2 = execProbeReadOnly(
-                                "ls \"${File(full, "level.dat").absolutePath}\" 2>/dev/null >/dev/null && " +
-                                "ls -d \"${File(full, "db").absolutePath}\" 2>/dev/null >/dev/null && echo YES"
-                            )
-                            if (t2?.contains("YES") == true) {
-                                val realName = getWorldRealName(context, name) ?: "Unknown"
-                                result2.add(WorldItem(name, realName,
-                                    levelDatTime(File(full)), worldIconPath(File(full))))
-                            }
-                        }
-                        if (result2.isNotEmpty()) {
-                            AppLogger.info("Path", "当前路径为空，自动改用: $fallback")
-                            _currentPath.value = fallback
-                            _pathCorrected.value = fallback
-                            result2.sortByDescending { it.lastModified }
-                            _worldList.value = result2
-                            _scanResultChannel.trySend(ScanResult(result2))
-                            return@launch
-                        }
-                    }
-                }
 
                 // 按最后游玩时间倒序：最近玩过的排前面
                 result.sortByDescending { it.lastModified }
@@ -1277,6 +1296,22 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
 
     /** 按指定根目录读取世界名（「显示所有」模式下必须用这条） */
     private fun getWorldRealName(context: Context, folderName: String, basePath: String): String? {
+        /*
+         * ⚠️ 名字显示成 Unknown 的根因（2026-12-17）。
+         *
+         * 以前这里只走两条路：能直读就读，否则 `if (canReadRestrictedDirs())`
+         * 才用提权 cat。而 canReadRestrictedDirs() 看的是「当前模式能不能
+         * 读受限目录」——在 ROOT 模式下它没有问题，但 root 读到的是
+         * `Android/data/...` 那种路径；对**内部路径**（/data/user/0/...），
+         * File.exists() 恒为 false，直读必定失败。
+         *
+         * 真正的洞是：如果当前模式是 PROBE 失败 / useShizuku=false，
+         * `canReadRestrictedDirs()` 直接 false —— 连 su 都懒得试。
+         * root 明明能读，却因为「Shizuku 没开」把整条路堵死。
+         *
+         * 现在：先用 File 直读，再用提权通道（execProbeReadOnly 会依次
+         * 试 mode / Shizuku / su 三条），最后才放弃。
+         */
         val fullPath = "$basePath$folderName/levelname.txt"
         val file = File(fullPath)
         if (file.exists() && file.canRead()) {
@@ -1285,14 +1320,13 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                 if (!name.isNullOrBlank()) return name
             } catch (_: Exception) {}
         }
-        if (canReadRestrictedDirs()) {
-            try {
-                val p = runShizukuCmd(arrayOf("sh", "-c", "cat \"$fullPath\""))
-                val name = BufferedReader(InputStreamReader(p.inputStream)).readLine()
-                p.waitFor()
+        try {
+            val out = execProbeReadOnly("cat \"$fullPath\" 2>/dev/null")
+            if (!out.isNullOrBlank()) {
+                val name = out.lineSequence().firstOrNull()?.trim()
                 if (!name.isNullOrBlank()) return name
-            } catch (_: Exception) {}
-        }
+            }
+        } catch (_: Exception) {}
         return null
     }
 
@@ -1303,14 +1337,11 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                 return java.io.BufferedReader(java.io.InputStreamReader(java.io.FileInputStream(file))).readLine()
             } catch (_: Exception) {}
         }
-        if (canReadRestrictedDirs()) {
-            try {
-                val p = runShizukuCmd(arrayOf("sh", "-c", "cat \"${file.absolutePath}\""))
-                val name = java.io.BufferedReader(java.io.InputStreamReader(p.inputStream)).readLine()
-                p.waitFor()
-                if (!name.isNullOrBlank()) return name
-            } catch (_: Exception) {}
-        }
+        try {
+            val out = execProbeReadOnly("cat \"${file.absolutePath}\" 2>/dev/null")
+            val name = out?.lineSequence()?.firstOrNull()?.trim()
+            if (!name.isNullOrBlank()) return name
+        } catch (_: Exception) {}
         return null
     }
 
@@ -3841,13 +3872,12 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
             if (f.exists() && f.length() > 0) return f.absolutePath
         } catch (_: Exception) {}
 
-        // ② 直读失败：用 Shizuku 探测（有权限就能读到，UI 层同样走 Shizuku 解码）
-        if (canReadRestrictedDirs()) {
-            try {
-                val p = runShizukuCmd(arrayOf("sh", "-c", "test -s '${f.absolutePath}'"))
-                if (p.waitFor() == 0) return f.absolutePath
-            } catch (_: Exception) {}
-        }
+        // ② 直读失败：用提权探测（2026-12-17 改走 execProbeReadOnly）
+        try {
+            if (execProbeReadOnly("test -s '${f.absolutePath}' && echo Y")?.contains("Y") == true) {
+                return f.absolutePath
+            }
+        } catch (_: Exception) {}
         return null
     }
 
@@ -3857,15 +3887,22 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
             if (lf.exists() && lf.canRead()) return lf.lastModified()
         } catch (_: Exception) {
         }
-        if (canReadRestrictedDirs()) {
-            try {
-                val p = runShizukuCmd(arrayOf("sh", "-c", "stat -c %Y \"${lf.absolutePath}\" 2>/dev/null"))
-                val out = BufferedReader(InputStreamReader(p.inputStream)).readLine()?.trim()
-                p.waitFor()
-                // stat 返回秒，转毫秒
-                out?.toLongOrNull()?.takeIf { it > 0 }?.let { return it * 1000L }
-            } catch (_: Exception) {
-            }
+        /*
+         * 提权分支走 execProbeReadOnly（2026-12-17）。
+         *
+         * 原来这里 gate 在 canReadRestrictedDirs() 上，而那个判断是**缓存的**、
+         * 且看的是「当前模式」—— ROOT 模式下如果缓存里存着 false（比如启动
+         * 时还没授权 su），之后整场扫描里所有时间读取都会直接跳过。
+         * 对内部路径（/data/user/0/...）这尤其致命：File 直读恒失败，
+         * 提权分支又被缓存挡掉 → 时间/名字/图标全是空。
+         */
+        try {
+            val out = execProbeReadOnly(
+                "stat -c %Y \"${lf.absolutePath}\" 2>/dev/null"
+            )?.trim()
+            // stat 返回秒，转毫秒
+            out?.toLongOrNull()?.takeIf { it > 0 }?.let { return it * 1000L }
+        } catch (_: Exception) {
         }
         return 0L
     }
