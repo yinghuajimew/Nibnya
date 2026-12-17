@@ -1135,14 +1135,6 @@ fun MainActivity.showAppInfoDialog() {
         refresh()
     }
 
-    // ---- 存档被修改时先询问（2026-12-16）----
-    dialogView.findViewById<CheckBox?>(R.id.cb_map_ask_reload)?.let { cb ->
-        cb.isChecked = MapSettings.askBeforeReload(this@showAppInfoDialog)
-        cb.setOnCheckedChangeListener { _, checked ->
-            MapSettings.setAskBeforeReload(this@showAppInfoDialog, checked)
-        }
-    }
-
     // ---- 字体（U7，2026-12-07 改为行内展开）----
     run {
         val act = this@showAppInfoDialog

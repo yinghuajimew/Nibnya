@@ -2068,21 +2068,221 @@ class MainActivity : ComponentActivity() {
             .show()
     }
 
+    /**
+     * 「这个路径下没有存档」时的引导（2026-12-17）。
+     *
+     * ## 为什么要问「要不要换个地方找」
+     * 原来的对话框只列当前路径 + 诊断 + 自定义。但用户遇到的实际情况
+     * 往往是「路径选对了，只是这个安装/这个版本把存档放在别处」：
+     *
+     *   · 旧版路径（`/storage/emulated/0/games/...`）没有 → 可能在标准路径
+     *   · 标准路径没有 → 可能在旧版路径，或者另一个共存版
+     *   · 有 root 时，还有 `软件内部` 那条（有些版本只写那里）
+     *
+     * 这些路径我们**知道**，只是没主动去试。让用户自己去菜单里
+     * 一个个点，是把这个猜测的活丢给了他。
+     *
+     * ## 做法
+     * 扫一遍已知路径，**只列出确实有存档的**，让用户点一下就走。
+     * 一个都没有时才回落到原来的「诊断 / 自定义」对话框 ——
+     * 那种情况下确实需要用户告诉我们存档在哪。
+     */
+    /**
+     * 「当前路径没有存档」时的处理（2026-12-17 重做）。
+     *
+     * ## 流程
+     * ```
+     * 扫其他已知路径
+     *   ├ 别处有存档 → 弹「在其他位置找到了存档」，让用户一键切过去
+     *   │               └ 用户选「取消」→ 打开空列表（中间写一句说明）
+     *   └ 别处也没有 → 直接打开空列表（中间写一句说明）
+     * ```
+     *
+     * ## 为什么不再「先弹空列表、后面再弹一个」
+     * 第一版是同时弹两个对话框，后一个直接盖在前一个上面 ——
+     * 用户看到的是一次闪烁，而且关掉上面那个还会露出下面那个，
+     * 需要连关两次。现在只弹一个。
+     *
+     * ## 空列表里也留着出路
+     * 那句说明会指出「用 ⋮ 刷新 / 用右上角切换路径」，
+     * ⋮ 菜单里还有「诊断」和「自定义路径」—— 不切换路径也能继续操作。
+     */
+    private fun showNoWorldsGuide() {
+        toast(getString(R.string.toast_searching_other_paths))
+
+        Thread {
+            val candidates = buildPathCandidates()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (candidates.isEmpty()) {
+                    showEmptyWorldList()
+                } else {
+                    showOtherPathPickDialog(candidates)
+                }
+            }
+        }.start()
+    }
+
+    /**
+     * 打开「这个路径下没有地图」的空列表。
+     *
+     * 走的是和正常列表同一套对话框，所以标签栏、⋮ 菜单、关闭都在，
+     * 只是中间那一行换成了说明文字。
+     */
+    private fun showEmptyWorldList() {
+        pendingWorldPick = null
+        showTabbedListDialog(
+            title = getString(R.string.toast_no_saves_found),
+            items = emptyList<WorldItem>(),
+            tabOf = { null },
+            linesOf = { "" },
+            onShortClick = {},
+            onLongClick = {},
+            menuItems = listOf(
+                getString(R.string.dialog_path_title) to { showPathSelector() },
+                getString(R.string.path_custom) to { showCustomPathDialog() },
+                getString(R.string.menu_refresh_current_path) to { refreshWorldList() },
+                getString(R.string.pkg_diag) to { showPackageDiag() },
+            ),
+            emptyText = getString(R.string.msg_no_map_under_path, worldVM.currentPath.value),
+        )
+    }
+
+    /** 一条「别的路径上可能有存档」的候选。 */
+    private class PathCandidate(
+        val label: String,
+        val path: String,
+        val count: Int,
+        /** true = 走「显示所有」，把所有已知路径合并扫一遍 */
+        val allMode: Boolean = false,
+    )
+
+    /**
+     * 收集候选路径。
+     *
+     * ⚠️ 会做文件系统探测，必须在后台线程调用。
+     *
+     * 顺序按「最可能命中」排：与当前路径互补的那条放最前。
+     */
+    private fun buildPathCandidates(): List<PathCandidate> {
+        val current = worldVM.currentPath.value
+        val rootAvailable = PrivilegedExec.detectRoot(this)
+        val out = mutableListOf<PathCandidate>()
+
+        /** 数一下某个根目录下有几个像存档的文件夹。 */
+        fun countWorlds(root: String): Int = try {
+            if (worldVM.hasWorldsUnder(root)) {
+                // hasWorldsUnder 只回 true/false，这里要数量就自己列一次
+                var n = 0
+                val dir = java.io.File(root)
+                if (dir.exists() && dir.canRead()) {
+                    dir.listFiles()?.forEach {
+                        if (it.isDirectory &&
+                            java.io.File(it, "level.dat").exists() &&
+                            java.io.File(it, "db").exists()
+                        ) n++
+                    }
+                }
+                if (n == 0 && worldVM.canReadRestrictedDirs()) {
+                    /*
+                     * 提权读不到内容时用 shell 数一遍。
+                     *
+                     * 用 find 一条命令搞定，不写 shell 循环 ——
+                     * 循环里的 `$变量` 在 Kotlin 字符串里会被当成
+                     * 模板插值，编译直接报错（踩过）。
+                     */
+                    val probe = worldVM.execProbeReadOnly(
+                        "find \"$root\" -maxdepth 2 -name level.dat 2>/dev/null | wc -l"
+                    )
+                    n = probe?.trim()?.toIntOrNull() ?: 0
+                }
+                n
+            } else 0
+        } catch (_: Throwable) {
+            0
+        }
+
+        fun add(label: String, path: String, allMode: Boolean = false) {
+            if (path == current) return
+            val n = if (allMode) -1 else countWorlds(path)
+            // allMode 的条目由扫描自己决定有没有内容，这里不预判
+            if (allMode || n > 0) {
+                out.add(PathCandidate(label, path, n, allMode))
+            }
+        }
+
+        // 与当前路径互补的两条固定路径
+        add(getString(R.string.path_legacy), PATH_LEGACY)
+        add(getString(R.string.path_standard), PATH_STANDARD)
+        if (rootAvailable) {
+            add(getString(R.string.path_internal), PATH_INTERNAL)
+        }
+
+        // 兜底：全路径合并扫一次。前三条都没命中时它还有机会
+        out.add(PathCandidate(getString(R.string.path_all), current, -1, allMode = true))
+
+        return out
+    }
+
+    /** 列出「别的路径上其实有存档」的对话框。 */
+    private fun showOtherPathPickDialog(candidates: List<PathCandidate>) {
+        val labels = candidates.map { c ->
+            if (c.allMode) c.label
+            else getString(R.string.path_candidate_line, c.label, c.count)
+        }.toTypedArray()
+
+        FontAlertDialog.DlgBuilder(this)
+            .setTitle(getString(R.string.title_other_paths))
+            .setMessage(getString(R.string.msg_other_paths))
+            /*
+             * 「取消」= 不换路径。这时把列表空态摆出来，
+             * 让用户看到「这个路径下没有地图」并保留刷新/诊断入口
+             * （2026-12-17）。
+             */
+            .setNegativeButton(getString(R.string.btn_cancel)) { _, _ -> showEmptyWorldList() }
+            .setItems(labels) { _, which ->
+                val c = candidates.getOrNull(which) ?: return@setItems
+                if (c.allMode) {
+                    // 走「显示所有」：三条路径合并，用户不用再猜
+                    worldVM.safTreeUri = null
+                    prefs?.edit()?.remove("saf_tree_uri")?.apply()
+                    prefs?.edit()?.putBoolean("path_all_mode", true)?.apply()
+                    pendingWorldSelector = true
+                    worldVM.scanAllWorlds(this, PrivilegedExec.detectRoot(this))
+                } else {
+                    prefs?.edit()?.putBoolean("path_all_mode", false)?.apply()
+                    worldVM.safTreeUri = null
+                    prefs?.edit()?.remove("saf_tree_uri")?.apply()
+                    applyPath(c.path)
+                    showWorldSelector()
+                }
+            }
+            .show()
+    }
+
+    /**
+     * 手动刷新存档列表（2026-12-17）。
+     *
+     * 扫的永远是「当前路径」；「显示所有」模式下扫全部已知路径。
+     * 扫描结果经 [WorldViewModel.scanResultChannel] 回到
+     * [showWorldSelectorDialog]，和首次打开走同一条链路。
+     */
+    private fun refreshWorldList() {
+        pendingWorldSelector = true
+        if (prefs?.getBoolean("path_all_mode", false) == true) {
+            worldVM.scanAllWorlds(this, PrivilegedExec.detectRoot(this))
+        } else if (worldVM.safTreeUri != null) {
+            worldVM.scanWorldsViaSaf(this, worldVM.safTreeUri!!)
+        } else {
+            worldVM.scanWorlds(this)
+        }
+    }
+
     private fun showWorldSelectorDialog(list: List<WorldItem>) {
         if (list.isEmpty()) {
             // 没有可选存档时，侧边栏那边的待办已经无法完成，清掉
             pendingWorldPick = null
-            // 原来只弹一个一闪而过的 toast，用户和我们都拿不到线索。
-            // 改成可交互的对话框：把当前路径显示出来，并给「诊断」入口。
-            FontAlertDialog.DlgBuilder(this)
-                .setTitle(getString(R.string.toast_no_saves_found))
-                .setMessage(
-                    getString(R.string.msg_no_saves_detail, worldVM.currentPath.value)
-                )
-                .setNeutralButton(getString(R.string.pkg_diag)) { _, _ -> showPackageDiag() }
-                .setPositiveButton(getString(R.string.path_custom)) { _, _ -> showCustomPathDialog() }
-                .setNegativeButton(getString(R.string.btn_cancel), null)
-                .show()
+            showNoWorldsGuide()
             return
         }
         val trashCount = TrashStore.count(this)
@@ -2115,13 +2315,39 @@ class MainActivity : ComponentActivity() {
                     pendingWorldPick = null
                     next(w)
                 } else {
-                    worldVM.openLevelDat(this, w.folderName)
+                    /*
+                     * 用户点存档名 = 明确要求「把这个存档重新读出来」
+                     * （2026-12-17）。
+                     *
+                     * 以前这里走的是带缓存的路径：内存里有旧副本就直接
+                     * 返回，磁盘上什么样根本不看。表现就是「点了只原地
+                     * 刷一下」，而其他按钮（重新解析等）反而会真读盘。
+                     *
+                     * 这里传 forceReload = true，绕开会话缓存。
+                     */
+                    worldVM.openLevelDat(this, w.folderName, forceReload = true)
                 }
             },
             onLongClick = { showWorldManageMenu(it) },
             menuItems = listOf(
-                getString(R.string.title_trash, trashCount) to { showTrashDialog() }
+                getString(R.string.title_trash, trashCount) to { showTrashDialog() },
+                /*
+                 * 刷新当前路径（2026-12-17）。
+                 *
+                 * 列表本身是点一次扫一次的，但扫的是「当前选中的路径」。
+                 * 用户可能刚在别的地方拷进来一个存档，或者刚插了 SD 卡 ——
+                 * 需要一个显式的刷新入口，而不是关掉再点一遍。
+                 *
+                 * 「显示所有」模式下刷新的是**全部**路径：那种模式本来
+                 * 就是把几条路径合并成一列表，只刷一条没有意义。
+                 */
+                getString(
+                    if (prefs?.getBoolean("path_all_mode", false) == true)
+                        R.string.menu_refresh_all_paths
+                    else R.string.menu_refresh_current_path
+                ) to { refreshWorldList() },
             ),
+            emptyText = getString(R.string.msg_no_map_under_path, worldVM.currentPath.value),
             // 每项左侧显示 world_icon.jpeg（游戏退出时的最后一帧），
             // 同名存档也能一眼分辨。
             customItemView = { _, w, convertView ->
@@ -2676,14 +2902,49 @@ class MainActivity : ComponentActivity() {
             .show()
     }
 
+    /**
+     * 重新解析「当前正在编辑的那一份」（2026-12-17 重做）。
+     *
+     * ## 原来的问题
+     * 不管在编辑什么，都去解析 `currentWorkingFileOrDir` ——
+     * 那是 **level.dat 的临时副本路径**。用户正在编辑玩家数据时点它，
+     * 结果是：
+     *   · 玩家数据没被重新读取（改了磁盘上的东西也看不到）
+     *   · 界面反而被切回世界数据（`setEditingPlayer(false)`）
+     * 等于「跳回世界数据」，而不是「重新解析玩家」。
+     *
+     * ## 现在的行为
+     * 按 [EditorViewModel.isEditingPlayer] 分派：
+     *   · 编辑玩家 → 从**数据库副本**重新读那个键，解析成 NBT
+     *   · 编辑世界 → 从**原存档**重新拿一份 level.dat，再解析
+     *
+     * 两条都走 `forceReload = true` 的入口，保证不会命中旧的会话缓存。
+     */
     private fun reparseLevelDat() {
-        worldVM.currentWorkingFileOrDir?.let { path ->
-            val json = BedrockParser.parse(path)
-            editorVM.setRawNbtData(json); editorVM.nbtDataCache["level.dat"] = json
-            editorVM.navigationStack.clear(); editorVM.pathStack.clear(); editorVM.scrollPositionStack.clear()
-            editorVM.currentListData = json; editorVM.setEditingPlayer(false)
-            editorVM.updatePathTitle(); worldVM.updateWorldInfoFromNbt(json)
-        } ?: toast(getString(R.string.toast_no_data_to_parse))
+        val folder = worldVM.currentWorldFolder.value
+            ?: etWorldName?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+
+        if (folder == null) {
+            toast(getString(R.string.toast_no_data_to_parse))
+            return
+        }
+
+        if (editorVM.isEditingPlayer.value) {
+            val key = editorVM.currentTargetKey.value
+            if (key.isNullOrBlank()) {
+                toast(getString(R.string.toast_no_data_to_parse))
+                return
+            }
+            /*
+             * 玩家数据存在 db 里，重新走统一入口：它会重读数据库副本
+             * 并更新编辑器。forceReload 保证不看旧缓存。
+             */
+            worldVM.loadSpecificKey(this, key, forceReload = true)
+            return
+        }
+
+        // 世界数据：重新从原存档拉一份 level.dat 再解析
+        worldVM.openLevelDat(this, folder, forceReload = true)
     }
 
     // ============================================
@@ -2930,12 +3191,21 @@ class MainActivity : ComponentActivity() {
          * 可选的自定义列表项视图（返回 null 则用默认纯文本行）。
          * 世界列表用它显示 world_icon.jpeg 缩略图。
          */
-        customItemView: ((position: Int, item: T, convertView: android.view.View?) -> android.view.View?)? = null
+        customItemView: ((position: Int, item: T, convertView: android.view.View?) -> android.view.View?)? = null,
+        /**
+         * 列表为空时显示的说明（2026-12-17）。
+         *
+         * 传 null = 用默认的「暂无数据」。存档列表会传一句更具体的
+         * 「这个存档路径下没有地图」，告诉用户是路径的问题，
+         * 而不是软件坏了。
+         */
+        emptyText: String? = null,
     ) {
         fun tabOfItem(item: T): ListTab = tabOf(item) ?: ListTab.OTHER
 
         val view = layoutInflater.inflate(R.layout.dialog_list_with_tabs, null, false)
         val lv = view.findViewById<ListView>(R.id.lv_tabbed_items)
+        val tvEmpty = view.findViewById<TextView>(R.id.tv_tabbed_empty)
         val tabBar = view.findViewById<LinearLayout>(R.id.layout_tab_bar)
 
         // 有内容的分类（顺序固定：所有 / 世界 / 玩家 / 其他）
@@ -2978,6 +3248,21 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            /*
+             * 空态：把列表藏起来、换成一行说明（2026-12-17）。
+             *
+             * 只在这个分类真的没有内容时显示。切到「全部」仍然
+             * 看得见东西的情况下不该冒出来。
+             */
+            if (shown.isEmpty()) {
+                lv.visibility = View.GONE
+                tvEmpty.visibility = View.VISIBLE
+                tvEmpty.text = emptyText ?: getString(R.string.text_no_data)
+            } else {
+                lv.visibility = View.VISIBLE
+                tvEmpty.visibility = View.GONE
+            }
+
             buildTabBar(tabBar, tabs, selected, menuItems) { sel ->
                 selected = sel
                 render()

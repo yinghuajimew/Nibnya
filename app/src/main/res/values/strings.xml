@@ -1301,13 +1301,12 @@ The file will be removed permanently.</string>
     <string name="map_pending_spawn">Spawn → (%1$d, %2$d, %3$d)</string>
     <string name="map_keep_copies_label">Keep map work copies</string>
     <string name="map_keep_copies_desc">Lets the next open of the same world copy only changed files instead of the whole database. Turning this off makes every open a full copy.</string>
-    <string name="map_ask_reload_label">Ask before reloading a changed world</string>
-    <string name="map_ask_reload_desc">When the world was changed in-game, the map reloads and syncs automatically. Turn this on to be asked first.</string>
-    <string name="map_reload_title">World changed</string>
-    <string name="map_reload_msg">This world was modified in-game since the map was opened. Reload to show the latest terrain?</string>
-    <string name="map_reload_btn">Reload</string>
-    <string name="map_reload_syncing">World changed — reloading…</string>
-    <string name="map_reload_done">Map updated</string>
-    <string name="map_reload_later">Not now</string>
     <string name="tile_cache_clear_confirm_hint">Tiles will be regenerated the next time you open the map; the first load will be slower.</string>
+    <string name="toast_searching_other_paths">No worlds here — checking other known paths…</string>
+    <string name="title_other_paths">Worlds found elsewhere</string>
+    <string name="msg_other_paths">No worlds under the current path, but these locations have some. Switch to one of them?</string>
+    <string name="path_candidate_line">%1$s — %2$d world(s)</string>
+    <string name="msg_no_map_under_path">No maps under this save path:\n\n%1$s\n\nUse ⋮ → Refresh, or switch the path at the top right.</string>
+    <string name="menu_refresh_current_path">Refresh current path</string>
+    <string name="menu_refresh_all_paths">Refresh all paths</string>
 </resources>

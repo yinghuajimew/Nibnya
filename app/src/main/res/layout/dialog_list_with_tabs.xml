@@ -8,6 +8,25 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
+    <!--
+      空态占位（2026-12-17）
+
+      列表为空时显示，比如「这个存档路径下没有地图」。
+      以前空列表就是一片空白，用户不知道是「还没有」还是「加载失败」，
+      也不知道下一步能做什么。
+    -->
+    <TextView
+        android:id="@+id/tv_tabbed_empty"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:paddingStart="32dp"
+        android:paddingEnd="32dp"
+        android:textSize="14sp"
+        android:textColor="@color/app_text_secondary"
+        android:visibility="gone" />
+
     <!-- 列表（weight=1 占满标签栏以上的全部空间） -->
     <ListView
         android:id="@+id/lv_tabbed_items"

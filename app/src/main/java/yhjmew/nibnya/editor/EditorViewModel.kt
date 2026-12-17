@@ -176,6 +176,24 @@ class EditorViewModel : ViewModel() {
         sessionCacheMap[sessionKey] = session
     }
 
+    /**
+     * 丢掉指定键的会话缓存（2026-12-17）。
+     *
+     * ## 为什么需要
+     * `tryRestoreSession` 会优先用内存里那份，跳过重新读盘。
+     * 这是为了「去别的页面转一圈再回来」时不丢展开状态 ——
+     * 但用户主动要求「重新拉取」时，这份缓存恰恰是障碍：
+     * 点了半天，界面还是旧数据。
+     *
+     * 只丢这一个键，不影响其他键的会话（比如正在编辑玩家时
+     * 重新加载世界数据，不该把玩家的展开状态一起清掉）。
+     */
+    fun dropSession(sessionKey: String?) {
+        if (sessionKey == null) return
+        sessionCacheMap.remove(sessionKey)
+        nbtDataCache.remove(sessionKey)
+    }
+
     fun tryRestoreSession(sessionKey: String?): Boolean {
         if (sessionCacheMap.containsKey(sessionKey)) {
             val session = sessionCacheMap[sessionKey] ?: return false

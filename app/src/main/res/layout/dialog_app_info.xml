@@ -890,23 +890,6 @@
                 android:textColor="@color/app_text_secondary"
                 android:layout_marginBottom="8dp" />
 
-            <!-- 存档更新时先询问（2026-12-16） -->
-
-            <CheckBox
-                android:id="@+id/cb_map_ask_reload"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/map_ask_reload_label"
-                android:textSize="14sp" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/map_ask_reload_desc"
-                android:textSize="12sp"
-                android:textColor="@color/app_text_secondary"
-                android:layout_marginBottom="8dp" />
-
             <!-- 提示停留 -->
             <LinearLayout
                 android:layout_width="match_parent"

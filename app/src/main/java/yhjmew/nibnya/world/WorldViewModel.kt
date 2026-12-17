@@ -1188,15 +1188,20 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         return null
     }
 
-    fun loadLevelDatViaSaf(context: Context, folderName: String) {
+    fun loadLevelDatViaSaf(context: Context, folderName: String, forceReload: Boolean = false) {
         val treeUri = safTreeUri ?: return
         lastLoadedWorldFolder = folderName
 
         // 与 loadLevelDat 一致的会话处理，避免这条路径丢失未保存编辑
         editorVM?.let { evm ->
-            evm.saveSession(currentWorkingDbPath)
-            persistSession(context)
-            if (evm.tryRestoreSession("level.dat")) return
+            if (forceReload) {
+                // 用户主动重新拉取：丢掉缓存的副本，后面一定重新读盘（2026-12-17）
+                evm.dropSession("level.dat")
+            } else {
+                evm.saveSession(currentWorkingDbPath)
+                persistSession(context)
+                if (evm.tryRestoreSession("level.dat")) return
+            }
         }
 
         viewModelScope.launch(Dispatchers.IO) {
@@ -1416,10 +1421,26 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         safTreeUri != null && _currentPath.value.startsWith("content://")
 
     /** 打开世界数据（level.dat）：SAF 模式走 DocumentFile，否则走 File */
-    fun openLevelDat(context: Context, folder: String) {
+    /**
+     * 打开世界数据（level.dat）。
+     *
+     * @param forceReload true = 忽略会话缓存，从磁盘重新读一遍。
+     *
+     * ## 为什么需要这个参数（2026-12-17）
+     *
+     * 用户点存档名时，期望的是「把那个存档重新读出来」。
+     * 但 `loadLevelDat` 内部先 `tryRestoreSession("level.dat")` ——
+     * 内存里有旧副本就直接返回，磁盘上什么样根本不看。
+     * 表现就是「点了只原地刷一下，没有真正重新拉取」。
+     *
+     * 缓存留着对「切走再切回」是对的（不丢展开状态），
+     * 但用户主动点击时必须绕过它。所以做成显式参数，
+     * 而不是全局禁用缓存。
+     */
+    fun openLevelDat(context: Context, folder: String, forceReload: Boolean = false) {
         AuditLog.record(context, getString(R.string.audit_open_world), folder)
-        if (isSafMode()) loadLevelDatViaSaf(context, folder)
-        else loadLevelDat(context, folder)
+        if (isSafMode()) loadLevelDatViaSaf(context, folder, forceReload)
+        else loadLevelDat(context, folder, forceReload)
     }
 
     /** 打开玩家数据（db/）：SAF 模式走 DocumentFile，否则走 File */
@@ -1779,15 +1800,20 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         }
     }
 
-    fun openPlayerData(context: Context, folder: String, onSuccess: Runnable? = null) {
+    fun openPlayerData(
+        context: Context,
+        folder: String,
+        onSuccess: Runnable? = null,
+        forceReload: Boolean = false,
+    ) {
         AuditLog.record(context, getString(R.string.audit_open_player), folder)
         when {
-            isSafMode() -> loadPlayerDataViaSaf(context, folder, onSuccess)
-            onSuccess == null -> loadPlayerData(context, folder)
+            isSafMode() -> loadPlayerDataViaSaf(context, folder, onSuccess, forceReload)
+            onSuccess == null -> loadPlayerData(context, folder, forceReload)
             else -> {
                 // 与 loadPlayerDataViaSaf 同样用 pendingSidebarTask 承载后续任务
                 pendingSidebarTask = onSuccess
-                loadPlayerData(context, folder)
+                loadPlayerData(context, folder, forceReload)
             }
         }
     }
@@ -1795,16 +1821,28 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
     // ============================================
     // 加载 level.dat
     // ============================================
-    fun loadLevelDat(context: Context, folder: String) {
+    fun loadLevelDat(context: Context, folder: String, forceReload: Boolean = false) {
         val evm = editorVM ?: return
-        evm.saveSession(currentWorkingDbPath)
-        persistSession(context)
+
+        /*
+         * forceReload 时不先把当前内容塞进会话缓存（2026-12-17）。
+         *
+         * 否则刚读出来的是磁盘上的新数据，下一秒又被旧缓存盖回去 ——
+         * 「重新拉取」就白做了。未保存的改动本来就已经由草稿自动保存
+         * 独立落盘，不依赖这次 saveSession。
+         */
+        if (!forceReload) {
+            evm.saveSession(currentWorkingDbPath)
+            persistSession(context)
+        } else {
+            evm.dropSession("level.dat")
+        }
 
         val isNewWorld = (lastLoadedWorldFolder == null || lastLoadedWorldFolder != folder)
         if (isNewWorld) {
             evm.reset()
             lastLoadedWorldFolder = folder
-        } else if (evm.tryRestoreSession("level.dat")) return
+        } else if (!forceReload && evm.tryRestoreSession("level.dat")) return
 
         viewModelScope.launch(Dispatchers.IO) {
             _isLoading.value = true
@@ -1865,11 +1903,20 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
     // 加载玩家数据
     // ============================================
 
-    fun loadPlayerDataViaSaf(context: Context, folderName: String, onSuccess: Runnable? = null) {
+    fun loadPlayerDataViaSaf(
+        context: Context,
+        folderName: String,
+        onSuccess: Runnable? = null,
+        forceReload: Boolean = false,
+    ) {
         val evm = editorVM ?: return
-        evm.saveSession(currentWorkingDbPath)
-        persistSession(context)
-        if (onSuccess == null && evm.tryRestoreSession("~local_player")) return
+        if (!forceReload) {
+            evm.saveSession(currentWorkingDbPath)
+            persistSession(context)
+        } else {
+            evm.dropSession("~local_player")
+        }
+        if (!forceReload && onSuccess == null && evm.tryRestoreSession("~local_player")) return
 
         viewModelScope.launch(Dispatchers.IO) {
             _isLoading.value = true
@@ -2030,11 +2077,15 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         )
     }
 
-    fun loadPlayerData(context: Context, folder: String) {
+    fun loadPlayerData(context: Context, folder: String, forceReload: Boolean = false) {
         val evm = editorVM ?: return
-        evm.saveSession(currentWorkingDbPath)
-        persistSession(context)
-        if (evm.tryRestoreSession("~local_player")) return
+        if (!forceReload) {
+            evm.saveSession(currentWorkingDbPath)
+            persistSession(context)
+        } else {
+            evm.dropSession("~local_player")
+        }
+        if (!forceReload && evm.tryRestoreSession("~local_player")) return
 
         viewModelScope.launch(Dispatchers.IO) {
             _isLoading.value = true
@@ -2233,12 +2284,22 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
     // ============================================
     // 加载指定 Key
     // ============================================
-    fun loadSpecificKey(context: Context, keyName: String) {
+    fun loadSpecificKey(context: Context, keyName: String, forceReload: Boolean = false) {
         val evm = editorVM ?: return
-        evm.saveSession(currentWorkingDbPath)
-        persistSession(context)
-        if (evm.tryRestoreSession(keyName)) return
-        if (evm.nbtDataCache.containsKey(keyName)) {
+        if (!forceReload) {
+            evm.saveSession(currentWorkingDbPath)
+            persistSession(context)
+            if (evm.tryRestoreSession(keyName)) return
+        } else {
+            /*
+             * 用户主动「重新解析」：两个缓存都要清（2026-12-17）。
+             *
+             * 会话缓存救的是展开状态，nbtDataCache 救的是解析开销，
+             * 但两者都会让「重新读盘」变成读内存。
+             */
+            evm.dropSession(keyName)
+        }
+        if (!forceReload && evm.nbtDataCache.containsKey(keyName)) {
             evm.setTargetKey(keyName)
             evm.setEditingPlayer(true)
             evm.setRawNbtData(evm.nbtDataCache[keyName])

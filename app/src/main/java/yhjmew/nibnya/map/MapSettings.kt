@@ -52,29 +52,6 @@ object MapSettings {
         prefs(ctx).edit().putInt("cache_mb", mb.coerceIn(CACHE_MB_MIN, CACHE_MB_MAX)).apply()
     }
 
-    // ── 存档更新检测（2026-12-16）──
-
-    /**
-     * 检测到原存档被游戏改过时，是否先弹窗询问。
-     *
-     * ## 默认关闭 = 自动重载
-     *
-     * 重新同步本身很快（增量同步只复制变化的几个文件），而且
-     * **不重载就意味着看到旧地形** —— 那不是「多一个选项」，
-     * 是数据错了。所以默认直接重载，只用状态栏说一声。
-     *
-     * ## 打开后
-     * 弹窗让用户决定。适合「正在对比新旧地形」这类场景 ——
-     * 自动刷新会把画面换掉。弹窗里带「不再提示」，勾了就
-     * 自动关掉这个开关（与「生成前询问裁剪」同一套做法）。
-     */
-    fun askBeforeReload(ctx: Context): Boolean =
-        prefs(ctx).getBoolean("ask_before_reload", false)
-
-    fun setAskBeforeReload(ctx: Context, on: Boolean) {
-        prefs(ctx).edit().putBoolean("ask_before_reload", on).apply()
-    }
-
     /**
      * 是否保留地图工作副本（`Works/map_db_*`）。
      *
