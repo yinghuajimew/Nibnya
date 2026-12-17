@@ -825,6 +825,26 @@ class MapView @JvmOverloads constructor(
      */
     private var multiTouch = false
 
+    /**
+     * 上一次 onScale 的焦点位置（2026-12-17）。
+     *
+     * ## 为什么要自己记
+     * `ScaleGestureDetector` 只给 `scaleFactor`（缩放倍数）和当前焦点，
+     * **不给焦点位移**。而双指平移恰恰是「焦点在两帧之间移动了多少」。
+     * 不记录上一帧就没法算出这部分位移。
+     *
+     * ## 为什么不能靠 GestureDetector 的 onScroll
+     * 现在分发是：
+     * ```
+     * scaleGesture.onTouchEvent(event)
+     * if (!scaleGesture.isInProgress) gesture.onTouchEvent(event)
+     * ```
+     * 双指期间 `isInProgress == true`，onScroll **根本不跑** ——
+     * 所以平移完全丢失。这就是「平移和缩放打架」的根源。
+     */
+    private var lastFocusX = 0f
+    private var lastFocusZ = 0f
+
     /** 选区变化回调。传的是已选区块数。 */
     var onSelectionChanged: ((chunkCount: Int) -> Unit)? = null
 
@@ -989,7 +1009,21 @@ class MapView @JvmOverloads constructor(
                  * 而不是 pointerCount：后者在两根手指落下、抬起一根之后
                  * 就变成 1，会让余下的那根手指突然开始框选。
                  */
-                if (selectionMode && !multiTouch && e2.pointerCount <= 1) {
+                /*
+                 * 多指期间**完全不管**（2026-12-17）。
+                 *
+                 * 双指平移+缩放已经由 [scaleGesture.onScale] 负责 —— 那里
+                 * 用焦点位移做平移、用距离比做缩放，两者在同一帧一起应用。
+                 * 如果这里再按 onScroll 平移一次，位移会被加两遍，
+                 * 手感就是「拖一点、跑很远」，也就是用户说的「一起干起来」。
+                 *
+                 * 只在**确认为单指**时接管：
+                 *   · multiTouch == false   → 整段手势没出现第二根手指
+                 *   · pointerCount <= 1     → 此刻确实只有一根
+                 */
+                if (multiTouch || e2.pointerCount > 1) return true
+
+                if (selectionMode) {
                     val (bx, bz) = screenToBlock(e2.x, e2.y)
                     dragToX = bx
                     dragToZ = bz
@@ -1017,10 +1051,60 @@ class MapView @JvmOverloads constructor(
 
     private val scaleGesture by lazy {
         ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+
+            override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                if (!gesturesEnabled) return false
+                lastFocusX = detector.focusX
+                lastFocusZ = detector.focusY
+                return true
+            }
+
+            /**
+             * 缩放 + 平移，二合一（2026-12-17）。
+             *
+             * ## 为什么要合并
+             * 用户反馈：「双指平移时有概率和缩放一起干起来」。
+             *
+             * 原来这是两套独立逻辑：
+             * ```
+             * 缩放 → onScale 按焦点缩放（焦点下方不动）
+             * 平移 → onScroll 平移视口
+             * ```
+             * 但双指期间 `scaleGesture.isInProgress == true`，
+             * 分发那里会**跳过 onScroll** —— 平移整个丢失。
+             * 于是用户的感受是「想平移，结果地图只会缩放，位置还不跟手」。
+             *
+             * ## 现在的算法
+             * 把双指手势拆成两个正交分量，**同一帧里一起应用**：
+             * ```
+             * ① 焦点位移 (dx, dy)   → 平移视口
+             * ② 两指间距变化 factor → 围绕**当前焦点**缩放
+             * ```
+             * 先平移再缩放，顺序很重要：缩放锚点用的是「平移后的焦点」，
+             * 这样手指按住的那块地形在整个过程中都不会漂。
+             */
             override fun onScale(detector: ScaleGestureDetector): Boolean {
                 if (!gesturesEnabled) return false
-                // detector.scaleFactor > 1 表示两指分开（放大），bpp 要变小
-                zoomAround(detector.focusX, detector.focusY, 1f / detector.scaleFactor)
+
+                val fx = detector.focusX
+                val fz = detector.focusY
+
+                // ① 焦点位移 = 平移。两指整体移动时 scaleFactor 接近 1，
+                //    这一段就承担全部平移量。
+                val dx = fx - lastFocusX
+                val dz = fz - lastFocusZ
+                if (dx != 0f || dz != 0f) {
+                    centerX -= dx * bpp
+                    centerZ -= dz * bpp
+                }
+                lastFocusX = fx
+                lastFocusZ = fz
+
+                // ② 围绕当前焦点缩放（zoomAround 内部会 notifyViewport）
+                //    detector.scaleFactor > 1 表示两指分开（放大），bpp 要变小
+                zoomAround(fx, fz, 1f / detector.scaleFactor)
+
+                notifyViewport()
                 invalidate()
                 return true
             }
@@ -1246,6 +1330,18 @@ class MapView @JvmOverloads constructor(
         }
 
         scaleGesture.onTouchEvent(event)
+
+        /*
+         * 手势分配（2026-12-17）。
+         *
+         * 仍然用 isInProgress 做门槛（而不是 pointerCount）：
+         * GestureDetector 需要**连续的**事件流才能正确判断「这一次是
+         * 长按 / 双击 / 拖动」。如果双指期间完全不喂事件，等抬起一根
+         * 再喂，它会拿旧起点和新位置算成一次大位移 —— 表现为画面猛跳。
+         *
+         * 重复位移不会发生：onScroll 内部已经用 multiTouch 拦掉了
+         * 多指期间的平移，双指平移只由 onScale 做一次。
+         */
         if (!scaleGesture.isInProgress) gesture.onTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             parent?.requestDisallowInterceptTouchEvent(true)
