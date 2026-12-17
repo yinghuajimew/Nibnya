@@ -873,6 +873,82 @@ class MapView @JvmOverloads constructor(
         return nowSelected
     }
 
+    /**
+     * 已选区块的坐标快照（区块坐标）。
+     *
+     * 返回副本而不是内部集合 —— 调用方（导出、批量操作）可能在
+     * 另一个线程上遍历，直接暴露可变集合会 ConcurrentModificationException。
+     */
+    fun selectedChunksSnapshot(): List<Pair<Int, Int>> =
+        selectedChunks.map { k ->
+            (k ushr 32).toInt() to (k and 0xFFFFFFFFL).toInt()
+        }
+
+    /**
+     * 选区的包围盒（区块坐标）。没有选中时返回 null。
+     *
+     * 「适配到选区」用它 —— 遍历所有点求 min/max 比逐个判断省得多。
+     */
+    fun selectionBounds(): IntArray? {
+        if (selectedChunks.isEmpty()) return null
+        var minX = Int.MAX_VALUE
+        var minZ = Int.MAX_VALUE
+        var maxX = Int.MIN_VALUE
+        var maxZ = Int.MIN_VALUE
+        for (k in selectedChunks) {
+            val cx = (k ushr 32).toInt()
+            val cz = (k and 0xFFFFFFFFL).toInt()
+            if (cx < minX) minX = cx
+            if (cx > maxX) maxX = cx
+            if (cz < minZ) minZ = cz
+            if (cz > maxZ) maxZ = cz
+        }
+        return intArrayOf(minX, minZ, maxX, maxZ)
+    }
+
+    /**
+     * 反选（2026-12-17）。
+     *
+     * 以**当前视口**为范围取反 —— 不是整个世界（那没有意义），
+     * 也不是选区包围盒（那样只会把矩形填满，用户看不出「反选」）。
+     * 「把这一屏里没选的都选上」是最符合直觉的解释。
+     */
+    /**
+     * @return true = 已执行；false = 视口内区块太多，没动。
+     *
+     * ⚠️ 不能用「回调传 -1」表达失败（2026-12-17 修）：
+     * `onSelectionChanged` 的契约是「当前选了几个」，传 -1 会被
+     * 界面直接显示成「已选 -1 个区块」。
+     */
+    fun invertSelectionInViewport(): Boolean {
+        val w = width
+        val h = height
+        if (w <= 0 || h <= 0) return false
+
+        val halfW = w / 2f * bpp
+        val halfH = h / 2f * bpp
+        val c0x = floor((centerX - halfW) / 16.0).toInt()
+        val c1x = floor((centerX + halfW) / 16.0).toInt()
+        val c0z = floor((centerZ - halfH) / 16.0).toInt()
+        val c1z = floor((centerZ + halfH) / 16.0).toInt()
+
+        val total = (c1x - c0x + 1).toLong() * (c1z - c0z + 1)
+        if (total > MAX_SELECTION_CHUNKS) {
+            // 一屏太大：不执行，让调用方提示
+            return false
+        }
+
+        for (cz in c0z..c1z) {
+            for (cx in c0x..c1x) {
+                val k = chunkKey(cx, cz)
+                if (!selectedChunks.remove(k)) selectedChunks.add(k)
+            }
+        }
+        onSelectionChanged?.invoke(selectedChunks.size)
+        invalidate()
+        return true
+    }
+
     /** 把矩形范围内的区块全部加入（不取消已有的）。 */
     private fun addChunksInRange(x0: Int, z0: Int, x1: Int, z1: Int) {
         val c0x = minOf(x0, x1) shr 4
@@ -897,7 +973,7 @@ class MapView @JvmOverloads constructor(
         onSelectionChanged?.invoke(selectedChunks.size)
     }
 
-    /** 玩家头像。null 时用内置的简易头像。 */    /** 玩家头像。null 时用内置的简易头像。 */
+    /** 玩家头像。null 时用内置的简易头像。 */
     private var playerAvatar: android.graphics.Bitmap? = null
 
     /** 史莱姆区块：半透明绿，能看清底下的地形。 */

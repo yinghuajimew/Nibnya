@@ -1266,4 +1266,15 @@ The file will be removed permanently.</string>
     <string name="map_selection_entered">Selection mode: drag to box-select. Two fingers pan the map.</string>
     <string name="map_selection_exited">Selection mode off</string>
     <string name="map_selection_count">%1$d chunk(s) selected</string>
+    <string name="map_more_selection_panel">Selection actions</string>
+    <string name="map_selection_panel_title">Chunk selection</string>
+    <string name="map_selection_panel_title_count">Chunk selection (%1$d)</string>
+    <string name="map_selection_empty_hint">Tap a chunk to select it, or drag to box-select. In selection mode use two fingers to pan the map.</string>
+    <string name="map_selection_start">OK</string>
+    <string name="map_selection_invert">Invert selection in view</string>
+    <string name="map_selection_fit">Fit view to selection</string>
+    <string name="map_selection_copy_list">Copy chunk list</string>
+    <string name="map_selection_clear">Clear selection</string>
+    <string name="map_selection_copied">Copied %1$d chunk(s)</string>
+    <string name="map_selection_too_large">Too many chunks in view to invert</string>
 </resources>

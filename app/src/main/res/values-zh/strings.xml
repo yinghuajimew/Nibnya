@@ -1269,4 +1269,15 @@ ID：%3$s
     <string name="map_selection_entered">多选模式：拖动框选区块，双指平移地图</string>
     <string name="map_selection_exited">已退出多选模式</string>
     <string name="map_selection_count">已选 %1$d 个区块</string>
+    <string name="map_more_selection_panel">选区操作</string>
+    <string name="map_selection_panel_title">选区</string>
+    <string name="map_selection_panel_title_count">选区（%1$d 个区块）</string>
+    <string name="map_selection_empty_hint">点一下选中区块，或拖动框选。多选模式下双指可以平移地图。</string>
+    <string name="map_selection_start">知道了</string>
+    <string name="map_selection_invert">反选（当前视口）</string>
+    <string name="map_selection_fit">适配到选区</string>
+    <string name="map_selection_copy_list">复制区块列表</string>
+    <string name="map_selection_clear">清空选区</string>
+    <string name="map_selection_copied">已复制 %1$d 个区块</string>
+    <string name="map_selection_too_large">当前视口太大，无法反选</string>
 </resources>

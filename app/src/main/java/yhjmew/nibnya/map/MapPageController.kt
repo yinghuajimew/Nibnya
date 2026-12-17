@@ -1378,6 +1378,16 @@ class MapPageController(
                 if (inSel) R.string.map_more_selection_exit
                 else R.string.map_more_selection
             ) to { toggleSelectionMode() }
+
+            /*
+             * 选区操作面板（2026-12-17）。
+             * 只有正在多选、或已经选了些区块时才列 —— 否则它是个
+             * 「点了只会说『你还没选』」的入口。
+             */
+            if (inSel || (mapView?.selectedChunkCount() ?: 0) > 0) {
+                items += activity.getString(R.string.map_more_selection_panel) to
+                    { showSelectionPanel() }
+            }
         }
 
         if (hasSession && hasStaleTempFiles()) {
@@ -1439,6 +1449,91 @@ class MapPageController(
             setStatus(activity.getString(R.string.map_selection_exited))
         }
         updateSelectionUi()
+    }
+
+    /**
+     * 选区操作面板（2026-12-17，第二轮）。
+     *
+     * ## 为什么需要
+     * 上一轮只做到了「能选」—— 选完以后什么都没法做，用户只能
+     * 退出重来。面板把「选完之后能干什么」补齐：
+     *
+     * ```
+     * 清空选区      选错了重来
+     * 反选         当前视口里没选的选上（做补集）
+     * 适配到选区   把视口缩到刚好包住选区
+     * 复制区块列表 导出成文本，方便粘到别处
+     * ```
+     *
+     * ## 为什么不做成底部常驻条
+     * 选完通常就看一眼、操作一次 —— 常驻会长期占掉屏幕下方
+     * 那条本来就紧张的位置。放进 ⋮ 菜单，需要时才出现。
+     */
+    private fun showSelectionPanel() {
+        val mv = mapView ?: return
+        val n = mv.selectedChunkCount()
+        val act = activity
+
+        if (n == 0) {
+            /*
+             * 什么都没选：这里不该是死路。
+             * 给出「怎么选」的说明，而不是弹一个空面板。
+             */
+            FontAlertDialog.DlgBuilder(act)
+                .setTitle(act.getString(R.string.map_selection_panel_title))
+                .setMessage(act.getString(R.string.map_selection_empty_hint))
+                .setPositiveButton(act.getString(R.string.map_selection_start)) { _, _ -> }
+                .setNegativeButton(act.getString(R.string.btn_cancel), null)
+                .show()
+            return
+        }
+
+        val actions = ArrayList<Pair<String, () -> Unit>>(4)
+
+        actions += act.getString(R.string.map_selection_invert) to {
+            if (mv.invertSelectionInViewport()) {
+                updateSelectionUi()
+            } else {
+                setStatus(act.getString(R.string.map_selection_too_large))
+            }
+        }
+
+        actions += act.getString(R.string.map_selection_fit) to {
+            val b = mv.selectionBounds()
+            if (b != null) {
+                mv.fitBlockRange(
+                    b[0] * 16, b[2] * 16 + 15,
+                    b[1] * 16, b[3] * 16 + 15,
+                )
+                refreshAxisLabels()
+            }
+        }
+
+        actions += act.getString(R.string.map_selection_copy_list) to {
+            /*
+             * 导出成 `cx,cz` 一行一个。
+             *
+             * 用纯文本而不是 JSON：用户的下一步多半是粘进
+             * 聊天框 / 笔记 / 自己写的小脚本，纯文本最好处理。
+             */
+            val list = mv.selectedChunksSnapshot()
+            val text = list.joinToString("\n") { "${it.first} ${it.second}" }
+            copyText(text)
+            setStatus(act.getString(R.string.map_selection_copied, list.size))
+        }
+
+        actions += act.getString(R.string.map_selection_clear) to {
+            mv.clearSelection()
+            updateSelectionUi()
+        }
+
+        FontAlertDialog.DlgBuilder(act)
+            .setTitle(act.getString(R.string.map_selection_panel_title_count, n))
+            .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
+                actions.getOrNull(which)?.second?.invoke()
+            }
+            .setNegativeButton(act.getString(R.string.btn_cancel), null)
+            .show()
     }
 
     /**
