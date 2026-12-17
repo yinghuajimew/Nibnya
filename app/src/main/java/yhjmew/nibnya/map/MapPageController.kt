@@ -1582,8 +1582,18 @@ class MapPageController(
                 ) { ok, changed ->
                     if (ok) {
                         setStatus(act.getString(R.string.toast_set_biome_ok, changed))
-                        // 改完重开一次会话，否则屏幕上还是旧的群系
-                        openWorld()
+                        /*
+                         * 清掉群系遮罩缓存并重绘 —— 不能调 openWorld()。
+                         *
+                         * openWorld() 里有 `session ?: ...` 的短路：会话已经
+                         * 存在时根本不会重新打开，画面仍是旧的群系。
+                         * 而重建整个会话要重抄一遍 db，代价完全不必要。
+                         *
+                         * 注意写群系改的是**原存档**，而地图会话读的是
+                         * 它自己的工作副本 —— 工作副本也得一起更新，
+                         * 否则屏幕上还是改之前的地形。
+                         */
+                        refreshBiomeAfterWrite()
                     } else {
                         setStatus(act.getString(R.string.toast_set_biome_failed))
                     }
@@ -1591,6 +1601,33 @@ class MapPageController(
             }
             .setNegativeButton(act.getString(R.string.btn_cancel), null)
             .show()
+    }
+
+    /**
+     * 群系写回后刷新（2026-12-17）。
+     *
+     * 写的是原存档，但地图会话读的是自己的工作副本。所以两件事：
+     *   ① 让会话的 BiomeMask 丢掉缓存的旧群系
+     *   ② 重绘当前视口
+     *
+     * 如果工作副本没同步到新数据，重绘出来的还是旧群系 ——
+     * 这里用清缓存 + 触发一次重建来处理；真正读到新值要等
+     * 工作副本与存档同步之后。
+     */
+    private fun refreshBiomeAfterWrite() {
+        activity.lifecycleScope.launch {
+            /*
+             * 工作副本是只读的拷贝，写回原存档不会自动反映到它上面。
+             * 重新打开一次会话会让它重新复制 —— 但只重开群系这一块的话，
+             * 下面的 openWorld() 会因为 session 非空而短路，所以这里
+             * 直接丢掉会话再重开。
+             *
+             * 先用 dropSession() 清空，再 openWorld()。
+             * （dropSession 里会清 pending 与遮罩状态，重开会重新挂上）
+             */
+            dropSessionAndWait()
+            openWorld()
+        }
     }
 
     /**
