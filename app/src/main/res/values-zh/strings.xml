@@ -1266,7 +1266,6 @@ ID：%3$s
     <string name="map_selection_entered">多选模式：拖动框选区块，双指平移地图</string>
     <string name="map_selection_exited">已退出多选模式</string>
     <string name="map_selection_count">已选 %1$d 个区块</string>
-    <string name="map_more_selection_panel">选区操作</string>
     <string name="map_selection_panel_title">选区</string>
     <string name="map_selection_panel_title_count">选区（%1$d 个区块）</string>
     <string name="map_selection_empty_hint">点一下选中区块，或拖动框选。多选模式下双指可以平移地图。</string>
@@ -1295,17 +1294,14 @@ ID：%3$s
     <string name="map_desc_overwrite_loaded">关闭时，改群系只会填那些还没有群系数据的区块（没探索过的）。</string>
     <string name="map_biome_all_skipped">%1$d 个区块都已有群系数据，已全部跳过</string>
     <string name="toast_set_biome_ok_skipped">已更新 %1$d 个区块的群系，跳过 %2$d 个</string>
-    <string name="map_selection_actions">选区操作</string>
     <string name="map_selection_none">还没选中区块 —— 点或拖地图来选</string>
     <string name="map_selection_exit_mode">退出多选模式</string>
     <string name="path_custom_short">自定义</string>
-    <string name="path_custom_manage">世界扫描目录</string>
     <string name="path_custom_add">添加文件夹</string>
     <string name="path_custom_add_hint">文件夹路径</string>
     <string name="path_custom_dup">这个目录已经加过了</string>
     <string name="path_custom_empty">还没有自定义目录 —— 上面添加一个</string>
     <string name="path_custom_remove">移除</string>
-    <string name="path_custom_scan_all">扫描全部目录</string>
     <string name="path_custom_title">自定义扫描目录</string>
     <string name="path_custom_added">已添加：%1$s</string>
     <string name="btn_share">分享</string>
@@ -1314,4 +1310,10 @@ ID：%3$s
     <string name="mcworld_delete_confirm">要删除「%1$s」吗？这个操作无法撤销。</string>
     <string name="mcworld_deleted">已删除</string>
     <string name="mcworld_delete_failed">删除失败</string>
+    <string name="map_selection_invert_short">反选</string>
+    <string name="map_selection_fit_short">适配</string>
+    <string name="map_selection_biome_short">设群系</string>
+    <string name="map_selection_clear_short">清空</string>
+    <string name="map_selection_copy_short">复制列表</string>
+    <string name="map_selection_need_mode">先点一下「选区」进入多选模式</string>
 </resources>

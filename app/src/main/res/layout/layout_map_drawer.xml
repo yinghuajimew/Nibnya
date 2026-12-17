@@ -454,41 +454,101 @@
         </LinearLayout>
 
         <!--
-          选区行（2026-12-17）。
+          选区操作区（2026-12-17 改成内嵌）。
 
-          只在多选模式或已有选区时出现。显示已选数量，点一下打开
-          选区操作面板 —— 和 chip 第二次点击、长按同一个入口。
+          ## 为什么不再弹窗
+          用户原话：「我的想法是抽屉应该是图片第一种的那样，这种的，
+          而不是说还是接着弹窗的样式，当我点击这个功能后才是弹窗」。
+
+          抽屉展开后本来就有一整块面板空间，再把操作塞进二级弹窗
+          等于让用户「点抽屉 → 再点按钮 → 再选菜单」。现在直接把
+          操作铺开在抽屉里，点一下就是点一下。
+
+          只在多选模式时出现（未进入多选 = 还不能选区块，操作无意义）。
         -->
         <LinearLayout
             android:id="@+id/row_drawer_selection"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
+            android:orientation="vertical"
             android:visibility="gone">
 
             <TextView
                 android:id="@+id/tv_drawer_selection"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:textColor="@color/app_text_secondary"
                 android:textSize="11.5sp" />
 
-            <TextView
-                android:id="@+id/btn_drawer_selection_actions"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:background="@drawable/bg_map_chip_off"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:text="@string/map_selection_actions"
-                android:textColor="@color/app_text_primary"
-                android:textSize="11.5sp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btn_drawer_sel_invert"
+                    style="@style/MapDrawerChip"
+                    android:layout_width="0dp"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:text="@string/map_selection_invert_short" />
+
+                <TextView
+                    android:id="@+id/btn_drawer_sel_fit"
+                    style="@style/MapDrawerChip"
+                    android:layout_width="0dp"
+                    android:layout_height="28dp"
+                    android:layout_weight="1"
+                    android:text="@string/map_selection_fit_short" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btn_drawer_sel_biome"
+                    style="@style/MapDrawerChip"
+                    android:layout_width="0dp"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:text="@string/map_selection_biome_short" />
+
+                <TextView
+                    android:id="@+id/btn_drawer_sel_clear"
+                    style="@style/MapDrawerChip"
+                    android:layout_width="0dp"
+                    android:layout_height="28dp"
+                    android:layout_weight="1"
+                    android:text="@string/map_selection_clear_short" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btn_drawer_sel_copy"
+                    style="@style/MapDrawerChip"
+                    android:layout_width="0dp"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:text="@string/map_selection_copy_short" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+            </LinearLayout>
         </LinearLayout>
 
         <!--

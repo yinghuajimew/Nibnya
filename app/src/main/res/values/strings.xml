@@ -1263,7 +1263,6 @@ The file will be removed permanently.</string>
     <string name="map_selection_entered">Selection mode: drag to box-select. Two fingers pan the map.</string>
     <string name="map_selection_exited">Selection mode off</string>
     <string name="map_selection_count">%1$d chunk(s) selected</string>
-    <string name="map_more_selection_panel">Selection actions</string>
     <string name="map_selection_panel_title">Chunk selection</string>
     <string name="map_selection_panel_title_count">Chunk selection (%1$d)</string>
     <string name="map_selection_empty_hint">Tap a chunk to select it, or drag to box-select. In selection mode use two fingers to pan the map.</string>
@@ -1292,17 +1291,14 @@ The file will be removed permanently.</string>
     <string name="map_desc_overwrite_loaded">When off, loading biome changes only fills chunks that have no biome data yet (unexplored ones).</string>
     <string name="map_biome_all_skipped">All %1$d chunk(s) already have biome data and were skipped</string>
     <string name="toast_set_biome_ok_skipped">Biome updated on %1$d chunk(s), %2$d skipped</string>
-    <string name="map_selection_actions">Selection actions</string>
     <string name="map_selection_none">Nothing selected yet — tap or drag chunks</string>
     <string name="map_selection_exit_mode">Exit selection mode</string>
     <string name="path_custom_short">Custom</string>
-    <string name="path_custom_manage">World scan folders</string>
     <string name="path_custom_add">Add folder</string>
     <string name="path_custom_add_hint">Folder path</string>
     <string name="path_custom_dup">This folder is already in the list</string>
     <string name="path_custom_empty">No custom folders yet — add one above</string>
     <string name="path_custom_remove">Remove</string>
-    <string name="path_custom_scan_all">Scan all folders</string>
     <string name="path_custom_title">Custom scan folders</string>
     <string name="path_custom_added">Added: %1$s</string>
     <string name="btn_share">Share</string>
@@ -1311,4 +1307,10 @@ The file will be removed permanently.</string>
     <string name="mcworld_delete_confirm">Delete "%1$s"? This cannot be undone.</string>
     <string name="mcworld_deleted">Deleted</string>
     <string name="mcworld_delete_failed">Could not delete</string>
+    <string name="map_selection_invert_short">Invert</string>
+    <string name="map_selection_fit_short">Fit</string>
+    <string name="map_selection_biome_short">Set biome</string>
+    <string name="map_selection_clear_short">Clear</string>
+    <string name="map_selection_copy_short">Copy list</string>
+    <string name="map_selection_need_mode">Tap Select first to enter selection mode</string>
 </resources>

@@ -203,13 +203,22 @@ class MapPageController(
             applyGrid()
             applyChips()
         }
+        /*
+         * 长按 = 切换坐标标签（2026-12-18 改）。
+         *
+         * 用户原话：「我点击后它确实有网格坐标，但是我长按确实没问题，
+         * 关闭了，但是再次长按就不会展示，我得需要重新开关，它才会展示」。
+         *
+         * 之前是**单向**的：只有 labelsOn 为 true 时才关，其余情况什么
+         * 都不做 —— 第一次长按关掉了标签，第二次长按就永远回不来，
+         * 只能靠单击把整个网格重开。现在改成 toggle：
+         * 关 → 开 → 关，随便按。
+         */
         tvGrid?.setOnLongClickListener {
-            if (labelsOn) {
-                labelsOn = false
-                activity.prefs?.edit()?.putBoolean("map_show_labels", false)?.apply()
-                mapView?.showGridLabels = false
-                applyChips()
-            }
+            labelsOn = !labelsOn
+            activity.prefs?.edit()?.putBoolean("map_show_labels", labelsOn)?.apply()
+            mapView?.showGridLabels = labelsOn
+            applyChips()
             true
         }
 
@@ -517,17 +526,18 @@ class MapPageController(
         }
         chipGrid?.setOnLongClickListener {
             /*
-             * 长按：只关坐标标签（网格还留着）。
+             * 长按：切换坐标标签（网格保留）—— 2026-12-18 改成 toggle。
              *
-             * 返回 true 是为了消费事件 —— 不然长按结束后还会补发一次
-             * 点击，刚关掉的标签立刻又被打开。
+             * 之前只关不开：关掉之后第二次长按没反应，只能单击把
+             * 网格整个重开，用户反馈「再次长按就不会展示」。
+             *
+             * 返回 true 消费事件 —— 不然长按结束后还会补发一次点击，
+             * 刚切换好的状态立刻又被翻回去。
              */
-            if (labelsOn) {
-                labelsOn = false
-                activity.prefs?.edit()?.putBoolean("map_show_labels", false)?.apply()
-                mapView?.showGridLabels = false
-                applyChips()
-            }
+            labelsOn = !labelsOn
+            activity.prefs?.edit()?.putBoolean("map_show_labels", labelsOn)?.apply()
+            mapView?.showGridLabels = labelsOn
+            applyChips()
             true
         }
         chipBiomes?.setOnClickListener {
@@ -561,31 +571,51 @@ class MapPageController(
          * 空面板只会打断节奏。先展开抽屉让用户看到「已选 0 个」和
          * 「选区操作」入口，选完再点才弹，才是有意义的。
          */
+        /*
+         * 选区 chip（2026-12-17 按用户要求重做）。
+         *
+         * 用户原话：「如果未进行任何选区，那么选区那个按钮就应该是
+         * 单击关闭跟打开是正常的逻辑，而不是说我再次开启后，然后再去
+         * 关闭，它还得需要点击区块，然后我才能关闭。所以我逻辑是这么想的：
+         * 单击正常关闭，正常打开。长按那么就打开对应的菜单，如果在
+         * 未打开的状态下是不能使用」。
+         *
+         * ```
+         * 单击          → 开 / 关多选模式（正常 toggle）
+         * 长按          → 打开选区菜单（未进多选时不给，提示先点开）
+         * ```
+         *
+         * 之前的「第一次点击进多选 + 展开抽屉，第二次点击才弹弹窗」
+         * 改错了方向：选完想关掉得先去找区块。现在回到标准开关语义。
+         */
         chipSelection?.setOnClickListener {
-            val mv = mapView ?: return@setOnClickListener
-            if (!mv.selectionMode) {
-                /*
-                 * 第一次点击：进多选 + 展开抽屉。
-                 * 注意不调用 toggleSelectionMode() —— 那个是「进/出」
-                 * 二合一，这里要的是「进」这一半。
-                 */
-                mv.selectionMode = true
-                setDrawerExpanded(true)
-                updateSelectionUi()
-            } else {
-                // 第二次点击：打开操作面板
-                showSelectionPanel()
-            }
+            toggleSelectionMode()
         }
         chipSelection?.setOnLongClickListener {
-            // 长按直达操作面板
+            val mv = mapView
+            if (mv == null || !mv.selectionMode) {
+                /*
+                 * 未进入多选时不能用长按菜单 —— 用户说「未打开的状态下
+                 * 是不能使用」。给一句提示而不是静默无效。
+                 */
+                setStatus(activity.getString(R.string.map_selection_need_mode))
+                return@setOnLongClickListener true
+            }
             showSelectionPanel()
             true
         }
 
-        // 抽屉里的「选区操作」按钮：和弹窗同一个入口
-        activity.findViewById<TextView?>(R.id.btn_drawer_selection_actions)
-            ?.setOnClickListener { showSelectionPanel() }
+        // 抽屉里的选区操作（内嵌，不再弹窗）
+        activity.findViewById<TextView?>(R.id.btn_drawer_sel_invert)
+            ?.setOnClickListener { doSelectionInvert() }
+        activity.findViewById<TextView?>(R.id.btn_drawer_sel_fit)
+            ?.setOnClickListener { doSelectionFit() }
+        activity.findViewById<TextView?>(R.id.btn_drawer_sel_copy)
+            ?.setOnClickListener { doSelectionCopy() }
+        activity.findViewById<TextView?>(R.id.btn_drawer_sel_clear)
+            ?.setOnClickListener { doSelectionClear() }
+        activity.findViewById<TextView?>(R.id.btn_drawer_sel_biome)
+            ?.setOnClickListener { doSelectionBiome() }
         chipSlime?.setOnClickListener {
             slimeOn = !slimeOn
             activity.prefs?.edit()?.putBoolean("map_show_slime", slimeOn)?.apply()
@@ -1530,21 +1560,13 @@ class MapPageController(
                 { showRadiusMenu() }
         }
 
-        if (hasSession) {
-            /*
-             * 选区已经移到了抽屉里的 chip（2026-12-17）：
-             *   点击 = 进/出多选模式
-             *   长按 = 打开选区操作面板
-             * 所以 ⋮ 里不再重复列这两项 —— 同一个功能两个入口，
-             * 用户会以为它们不一样。
-             */
-            val inSel = mapView?.selectionMode == true
-            if (inSel || (mapView?.selectedChunkCount() ?: 0) > 0) {
-                // 多选模式或已有选区时，留一个直达操作面板的入口方便快速使用
-                items += activity.getString(R.string.map_more_selection_panel) to
-                    { showSelectionPanel() }
-            }
-        }
+        /*
+         * ⋮ 里**不再**列任何选区项（2026-12-17）。
+         *
+         * 用户原话：「选区还是会被那三个点影响到」——
+         * 选区已经全部收进抽屉的 chip 与内嵌操作区，再在 ⋮ 里
+         * 挂一个入口只会让用户以为「选区菜单还在那三个点里」。
+         */
 
         if (hasSession && hasStaleTempFiles()) {
             items += activity.getString(R.string.map_more_sweep) to {
@@ -1607,6 +1629,86 @@ class MapPageController(
         updateSelectionUi()
     }
 
+    /**
+     * 抽屉里的选区操作（2026-12-17 从弹窗里抽出来）。
+     *
+     * 用户原话：「我的想法是抽屉应该是图片第一种的那样，这种的，
+     * 而不是说还是接着弹窗的样式，当我点击这个功能后才是弹窗」。
+     *
+     * 原来这五个操作都塞在 AlertDialog 列表里 —— 抽屉里点一下
+     * 「选区操作」，再弹一个框，再在框里点。现在是三个 button
+     * 直接铺在抽屉里：点就是点，不再有中间那一层。
+     *
+     * 「设置群系」是唯一还会弹窗的 —— 它要选具体哪个群系，
+     * 那个选择器本身就是一个界面。
+     */
+    private fun doSelectionInvert() {
+        val mv = mapView ?: return
+        val act = activity
+        if (mv.selectedChunkCount() == 0) {
+            setStatus(act.getString(R.string.map_selection_none))
+            return
+        }
+        if (mv.invertSelectionInViewport()) {
+            updateSelectionUi()
+        } else {
+            setStatus(act.getString(R.string.map_selection_too_large))
+        }
+    }
+
+    private fun doSelectionFit() {
+        val mv = mapView ?: return
+        val b = mv.selectionBounds()
+        if (b == null) {
+            setStatus(activity.getString(R.string.map_selection_none))
+            return
+        }
+        mv.fitBlockRange(
+            b[0] * 16, b[2] * 16 + 15,
+            b[1] * 16, b[3] * 16 + 15,
+        )
+        refreshAxisLabels()
+    }
+
+    private fun doSelectionCopy() {
+        val mv = mapView ?: return
+        val act = activity
+        val list = mv.selectedChunksSnapshot()
+        if (list.isEmpty()) {
+            setStatus(act.getString(R.string.map_selection_none))
+            return
+        }
+        /*
+         * 导出成 `cx cz` 一行一个。
+         * 用纯文本而不是 JSON：用户的下一步多半是粘进聊天框 / 笔记 /
+         * 自己写的小脚本，纯文本最好处理。
+         */
+        val text = list.joinToString("\n") { "${it.first} ${it.second}" }
+        copyText(text)
+        setStatus(act.getString(R.string.map_selection_copied, list.size))
+    }
+
+    private fun doSelectionClear() {
+        mapView?.clearSelection()
+        updateSelectionUi()
+    }
+
+    private fun doSelectionBiome() {
+        val mv = mapView ?: return
+        val act = activity
+        if (mv.selectedChunkCount() == 0) {
+            setStatus(act.getString(R.string.map_selection_none))
+            return
+        }
+        /*
+         * 用 Bedrock 原始 id 写回 —— 不做 Java/Bedrock 转换。
+         * 归档里存的就是 Bedrock id，拿 Java id 写会写成别的群系。
+         */
+        BedrockBiomePickerDialog.show(act) { entry ->
+            confirmSetBiome(mv, entry)
+        }
+    }
+
     /** openWorld 后台准备好的东西（2026-12-17）。 */
     private class Prepared(
         val anchor: Pair<Int, Int>,
@@ -1633,82 +1735,53 @@ class MapPageController(
      * 选完通常就看一眼、操作一次 —— 常驻会长期占掉屏幕下方
      * 那条本来就紧张的位置。放进 ⋮ 菜单，需要时才出现。
      */
+    /**
+     * 选区操作菜单（长按 chip 时弹出，2026-12-18）。
+     *
+     * ## 现在只有一个入口
+     * ```
+     * 单击 chip → 开关多选模式
+     * 长按 chip → 这里（菜单）
+     * ```
+     * 抽屉里另外铺了一组直接可点的操作按钮 —— 两处最终都调
+     * [doSelectionInvert] 等同一个实现，不会出现行为不一致。
+     *
+     * 用户原话：「单击正常关闭，正常打开。长按那么就打开对应的菜单，
+     * 如果在未打开的状态下是不能使用」—— 未进多选时长按不给菜单，
+     * 在 chip 的 longClick 里已经拦住了。
+     *
+     * ⚠️ 没选中任何区块时不要弹空菜单 —— 给一段"怎么选"的说明，
+     * 让用户知道该去地图上点或拖。
+     */
     private fun showSelectionPanel() {
         val mv = mapView ?: return
         val n = mv.selectedChunkCount()
         val act = activity
 
         if (n == 0) {
-            /*
-             * 什么都没选：这里不该是死路。
-             * 给出「怎么选」的说明，而不是弹一个空面板。
-             */
             FontAlertDialog.DlgBuilder(act)
                 .setTitle(act.getString(R.string.map_selection_panel_title))
                 .setMessage(act.getString(R.string.map_selection_empty_hint))
-                .setPositiveButton(act.getString(R.string.map_selection_start)) { _, _ -> }
+                .setPositiveButton(act.getString(R.string.map_selection_start), null)
                 .setNegativeButton(act.getString(R.string.btn_cancel), null)
                 .show()
             return
         }
 
-        val actions = ArrayList<Pair<String, () -> Unit>>(4)
+        val actions = ArrayList<Pair<String, () -> Unit>>(6)
 
-        actions += act.getString(R.string.map_selection_invert) to {
-            if (mv.invertSelectionInViewport()) {
-                updateSelectionUi()
-            } else {
-                setStatus(act.getString(R.string.map_selection_too_large))
-            }
-        }
-
-        actions += act.getString(R.string.map_selection_fit) to {
-            val b = mv.selectionBounds()
-            if (b != null) {
-                mv.fitBlockRange(
-                    b[0] * 16, b[2] * 16 + 15,
-                    b[1] * 16, b[3] * 16 + 15,
-                )
-                refreshAxisLabels()
-            }
-        }
-
-        actions += act.getString(R.string.map_selection_copy_list) to {
-            /*
-             * 导出成 `cx,cz` 一行一个。
-             *
-             * 用纯文本而不是 JSON：用户的下一步多半是粘进
-             * 聊天框 / 笔记 / 自己写的小脚本，纯文本最好处理。
-             */
-            val list = mv.selectedChunksSnapshot()
-            val text = list.joinToString("\n") { "${it.first} ${it.second}" }
-            copyText(text)
-            setStatus(act.getString(R.string.map_selection_copied, list.size))
-        }
-
-        actions += act.getString(R.string.map_more_set_biome) to {
-            /*
-             * 设置群系（2026-12-17，第二轮）。
-             *
-             * 用 Bedrock 原始 id 写回 —— 不做 Java/Bedrock 转换。
-             * 归档里存的就是 Bedrock id，拿 Java id 写会写成别的群系。
-             */
-            BedrockBiomePickerDialog.show(act) { entry ->
-                confirmSetBiome(mv, entry)
-            }
-        }
-
-        actions += act.getString(R.string.map_selection_clear) to {
-            mv.clearSelection()
-            updateSelectionUi()
-        }
+        actions += act.getString(R.string.map_selection_invert) to { doSelectionInvert() }
+        actions += act.getString(R.string.map_selection_fit) to { doSelectionFit() }
+        actions += act.getString(R.string.map_selection_copy_list) to { doSelectionCopy() }
+        actions += act.getString(R.string.map_more_set_biome) to { doSelectionBiome() }
+        actions += act.getString(R.string.map_selection_clear) to { doSelectionClear() }
 
         /*
-         * 退出多选（2026-12-17）。
+         * 退出多选（2026-12-18）。
          *
-         * 原来「再点一次 chip」就是退出，现在第二次点击改成了
-         * 打开这个面板 —— 所以退出的入口得挪到这里，
-         * 否则用户进了多选就出不去。
+         * 现在单击 chip 就是开关，这条其实和点 chip 等价 —— 但留着
+         * 方便：用户在菜单里做完一次操作后往往想「退出」，
+         * 不必再去找 chip。
          */
         actions += act.getString(R.string.map_selection_exit_mode) to {
             if (mv.selectionMode) {
@@ -1844,10 +1917,12 @@ class MapPageController(
         applyChips()
 
         /*
-         * 抽屉里的选区行（2026-12-17）：多选模式或已有选区时出现。
-         * 显示「已选 N 个区块」+「选区操作」按钮。
+         * 抽屉里的选区操作区（2026-12-17）。
+         *
+         * 只在多选模式下出现 —— 用户原话：「未打开的状态下是不能使用」。
+         * 退出多选后操作区也一起收起来，不留一个「点了没反应」的区。
          */
-        val showRow = mv.selectionMode || n > 0
+        val showRow = mv.selectionMode
         rowSelection?.visibility =
             if (showRow) android.view.View.VISIBLE else android.view.View.GONE
         if (showRow) {
