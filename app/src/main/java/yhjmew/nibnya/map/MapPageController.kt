@@ -1583,12 +1583,111 @@ class MapPageController(
             return
         }
 
-        FontAlertDialog.DlgBuilder(activity)
-            .setItems(items.map { it.first }.toTypedArray()) { _, which ->
-                items.getOrNull(which)?.second?.invoke()
+        /*
+         * 下拉气泡（2026-12-18 按用户要求）。
+         *
+         * 用户原话：「第一张图片把样式改成下拉选择弹出菜单」。
+         *
+         * 原来是 FontAlertDialog（整块居中弹窗，带标题区和「取消」按钮）——
+         * 对「三个点」这种工具菜单来说太重了：它只是两个选项，
+         * 却占掉半个屏幕。现在改成锚在按钮下方的小气泡，和设置页里
+         * 那些下拉选择框是同一种形态。
+         *
+         * ⚠️ 不用 DropDownSpinner：那是给「选中当前值」设计的，
+         *    菜单项是动作而不是选项，没有"当前选中"的概念。
+         *    ListPopupWindow 就是干这个的。
+         */
+        showDropdownMenu(btnMore, items.map { it.first }) { which ->
+            items.getOrNull(which)?.second?.invoke()
+        }
+    }
+
+    /**
+     * 把一个动作列表以「下拉气泡」的方式弹在 anchor 下方（2026-12-18）。
+     *
+     * 和设置页的下拉框同一种形态：白色圆角小面板，贴着触发按钮，
+     * 点外面就关。没有标题、没有取消按钮。
+     *
+     * @param anchor  锚点控件（通常是触发它的按钮）
+     * @param labels  每行的文字
+     * @param onPick  选中回调（下标）
+     */
+    private fun showDropdownMenu(
+        anchor: android.view.View?,
+        labels: List<String>,
+        onPick: (Int) -> Unit,
+    ) {
+        val a = anchor ?: return
+        val ctx = activity
+
+        /*
+         * 用 TextView 列表手工建 adapter 而不是 ArrayAdapter + 系统布局：
+         *  · 系统布局的字色/内边距在浅色/深色主题下不一致
+         *  · 这里要套 AppFont（项目字体），系统布局抓不到
+         */
+        val adapter = object : android.widget.BaseAdapter() {
+            override fun getCount(): Int = labels.size
+            override fun getItem(position: Int): Any = labels[position]
+            override fun getItemId(position: Int): Long = position.toLong()
+            override fun getView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup?): android.view.View {
+                val tv = (convertView as? TextView) ?: TextView(ctx).apply {
+                    setPadding(
+                        (16 * ctx.resources.displayMetrics.density).toInt(),
+                        (11 * ctx.resources.displayMetrics.density).toInt(),
+                        (16 * ctx.resources.displayMetrics.density).toInt(),
+                        (11 * ctx.resources.displayMetrics.density).toInt(),
+                    )
+                    textSize = 14f
+                    setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.app_text_primary))
+                    AppFont.apply(this)
+                }
+                tv.text = labels[position]
+                return tv
             }
-            .setNegativeButton(activity.getString(R.string.btn_cancel), null)
-            .show()
+        }
+
+        /*
+         * 宽度：按最宽那行文字实测（左右各 16dp 内边距）。
+         *
+         * 不能直接 WRAP_CONTENT —— ListPopupWindow 的 WRAP_CONTENT
+         * 靠测量的第一项定宽，第二项更长时会被截断。
+         * 自己算一遍最稳。
+         */
+        val density = ctx.resources.displayMetrics.density
+        val paint = android.text.TextPaint().apply {
+            textSize = 14f * ctx.resources.displayMetrics.scaledDensity
+        }
+        val widest = labels.maxOfOrNull { paint.measureText(it) } ?: 0f
+        val wantW = (widest + 32f * density).toInt().coerceAtLeast((a.width + 16).coerceAtLeast(120))
+
+        val pop = android.widget.ListPopupWindow(ctx).apply {
+            setAdapter(adapter)
+            anchorView = a
+            /*
+             * isModal = true 才会「点外面就关」——
+             * false 时 PopupWindow 不接收外面触点的关闭事件。
+             */
+            isModal = true
+            inputMethodMode = android.widget.ListPopupWindow.INPUT_METHOD_NOT_NEEDED
+            setBackgroundDrawable(
+                androidx.core.content.ContextCompat.getDrawable(ctx, R.drawable.bg_map_dropdown)
+            )
+            width = wantW
+            height = android.widget.ListPopupWindow.WRAP_CONTENT
+            /*
+             * 锚点在右上角，气泡从按钮右边缘向左展开 ——
+             * 否则气泡会往屏幕右边溢出。
+             */
+            horizontalOffset = (a.width - wantW).coerceAtMost(0)
+            verticalOffset = (4 * density).toInt()
+            setAnimationStyle(0)
+        }
+
+        pop.setOnItemClickListener { _, _, position, _ ->
+            pop.dismiss()
+            onPick(position)
+        }
+        pop.show()
     }
 
     /**

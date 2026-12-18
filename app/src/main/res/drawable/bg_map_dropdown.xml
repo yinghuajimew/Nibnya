@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  下拉气泡的底板（2026-12-18）。
+
+  和 bg_dialog_rounded 的区别：这个是给 ListPopupWindow 用的，
+  要更"小"一点 —— 圆角 8dp，带 1dp 分隔描边，让气泡边界清楚。
+  颜色走 app_surface，日夜主题各取各的。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/app_surface" />
+    <stroke
+        android:width="1dp"
+        android:color="@color/app_divider" />
+    <corners android:radius="8dp" />
+</shape>
