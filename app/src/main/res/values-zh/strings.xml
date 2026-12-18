@@ -1312,4 +1312,6 @@ ID：%3$s
     <string name="mcworld_delete_failed">删除失败</string>
     <string name="map_selection_need_mode">先点一下「选区」进入多选模式</string>
     <string name="map_selection_actions">选区操作</string>
+    <string name="map_more_reload">重新加载地图</string>
+    <string name="map_status_reloading">正在重新加载地图…</string>
 </resources>

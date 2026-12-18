@@ -128,6 +128,17 @@ class MapPageController(
     /** 最近一次成功打开的世界，避免重复打开同一个。 */
     private var loadedFolder: String? = null
 
+    /**
+     * 地图页不可见时收到「世界重新加载」—— 记下来，等 onShown 再处理
+     * （2026-12-18）。
+     *
+     * 用户是在**主页**重新点世界的，那时地图页 visible=false。
+     * 如果 collector 直接跳过，切回地图页时 loadedFolder 仍等于 folder，
+     * onShown 的 `if (folder != loadedFolder) openWorld()` 不会触发 ——
+     * 结果就是用户看到的「地图没刷新」。所以要有一个待办标记。
+     */
+    private var pendingReload = false
+
     /** 页面当前是否可见。底部导航切走时不加载。 */
     private var visible = false
 
@@ -269,6 +280,37 @@ class MapPageController(
         activity.lifecycleScope.launch {
             vm.worldList.collect { updateWorldLabel() }
         }
+
+        /*
+         * 「重新打开同一个世界」（2026-12-18）。
+         *
+         * 用户原话：「我重新点击了当前的世界，已经被再次拉取，从游戏里
+         * 拿的新的世界存档，但是地图却不会随着用户所选择的地图重新刷新」。
+         *
+         * `currentWorldFolder` 是 StateFlow：重复赋同一个值不会发射，
+         * 所以在主页再点一次同一个世界时，上面那个 collector 根本没反应。
+         * 这里改 collect 一个自增计数 —— 每次主动重开都会 +1。
+         *
+         * ⚠️ 先 dropSessionAndWait()：`openWorld()` 里有
+         *    `session ?: ...` 短路，不先丢掉旧会话就不会重抄 db。
+         */
+        activity.lifecycleScope.launch {
+            vm.worldReloadTick.collect { tick ->
+                if (tick <= 0) return@collect
+                if (!visible || folder == null) {
+                    /*
+                     * 地图页不可见（用户在主页点的）→ 先记下，等 onShown。
+                     * 直接跳过会让切回地图页时什么都不重来。
+                     */
+                    pendingReload = true
+                    return@collect
+                }
+                activity.lifecycleScope.launch {
+                    dropSessionAndWait()
+                    if (visible && folder != null) openWorld()
+                }
+            }
+        }
     }
 
     fun applyBoundary() {
@@ -366,6 +408,23 @@ class MapPageController(
         }
         showEmptyOverlay(false)
         mapView?.setGesturesEnabled(true)
+
+        /*
+         * 地图页不可见期间被要求过重载（2026-12-18）→ 现在补做一次。
+         *
+         * ⚠️ 必须先丢会话：`openWorld()` 里 `session ?: ...` 会短路，
+         *    而且 loadedFolder 还是旧值，光 `folder != loadedFolder`
+         *    判断不到「内容换了」这件事。
+         */
+        if (pendingReload) {
+            pendingReload = false
+            activity.lifecycleScope.launch {
+                dropSessionAndWait()
+                if (visible && folder != null) openWorld()
+            }
+            return
+        }
+
         if (folder != loadedFolder) openWorld()
     }
 
@@ -1556,6 +1615,19 @@ class MapPageController(
         }
 
         /*
+         * 重新加载地图（2026-12-18）。
+         *
+         * 用户原话：「给一个重新刷新的按钮，这样子也可以去重新拉取
+         * 用户所选的、原来被玩家玩过的一模一样的地图」。
+         *
+         * 和「重新点一次世界」等价：丢会话 → 重抄 db → 重算哈希 → 重挂瓦片。
+         * 放在 ⋮ 里是因为它低频 —— 玩家在游戏里玩完后才需要点一次。
+         */
+        if (hasSession) {
+            items += activity.getString(R.string.map_more_reload) to { reloadMap() }
+        }
+
+        /*
          * ⋮ 里**不再**列任何选区项（2026-12-17）。
          *
          * 用户原话：「选区还是会被那三个点影响到」——
@@ -1683,6 +1755,30 @@ class MapPageController(
             onPick(position)
         }
         pop.show()
+    }
+
+    /**
+     * 重新加载当前世界的地图（2026-12-18）。
+     *
+     * 把当前会话整个丢掉，从磁盘重读一份 —— 等价于「关掉世界再打开」。
+     *
+     * ## 展哪些步骤
+     * ```
+     * dropSessionAndWait()  → 停预取 / 取消加载 / 关库 / 摘掉数据源
+     * openWorld()           → 重抄 db / 重算内容哈希 / 建瓦片 / 定位
+     * ```
+     *
+     * ## 为什么要等
+     * `session` 不置空的话 `openWorld()` 第一行 `session ?: ...` 会
+     * 直接复用旧会话 —— 改了也白改（这是上一轮修过一次的同类坑）。
+     */
+    private fun reloadMap() {
+        val f = folder ?: return
+        activity.lifecycleScope.launch {
+            setStatus(activity.getString(R.string.map_status_reloading))
+            dropSessionAndWait()
+            if (folder == f) openWorld()
+        }
     }
 
     /**

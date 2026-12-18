@@ -238,6 +238,30 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
     val currentWorldFolder: StateFlow<String?> = _currentWorldFolder.asStateFlow()
 
     /**
+     * 「用户又点了一次同一个世界」（2026-12-18）。
+     *
+     * ## 为什么单独要一个信号
+     * 用户原话：「我重新点击了当前的世界，已经被再次拉取，从游戏里拿的
+     * 新的世界存档，但是地图却不会随着用户所选择的地图重新刷新」。
+     *
+     * 根子在 `_currentWorldFolder` 是 StateFlow：重复赋同一个值
+     * **不会发射**，`distinctUntilChanged` 语义下地图页收不到任何事件。
+     * 从主页「重新点一次世界」走的恰好就是这条路。
+     *
+     * 这里用一个自增计数：每次用户明确要求重新读这个世界就 +1。
+     * 地图页 collect 它 → 重开会话（重抄 db、重算哈希、重挂瓦片）。
+     *
+     * 只记录「次数」，不记录内容 —— 消费方只需要知道「又该刷新了」。
+     */
+    private val _worldReloadTick = MutableStateFlow(0)
+    val worldReloadTick: StateFlow<Int> = _worldReloadTick.asStateFlow()
+
+    /** 让地图页知道「这个世界的磁盘内容变了，该重来一遍」。 */
+    fun notifyWorldReloaded() {
+        _worldReloadTick.value = _worldReloadTick.value + 1
+    }
+
+    /**
      * 当前打开的存档属于哪个根目录。
      *
      * 「显示所有」模式下用户可能从旧版路径打开存档，
@@ -1667,6 +1691,14 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
      */
     fun openLevelDat(context: Context, folder: String, forceReload: Boolean = false) {
         AuditLog.record(context, getString(R.string.audit_open_world), folder)
+        /*
+         * 主动重新打开（forceReload）＝ 用户明确要求「按磁盘现在的内容重来」，
+         * 通知地图页把会话丢掉重建（2026-12-18）。
+         *
+         * ⚠️ 只在 forceReload 时发 —— 普通的打开（切页签回来）不应该
+         *    触发重建，否则每次进地图页都要重抄一遍 db。
+         */
+        if (forceReload) notifyWorldReloaded()
         if (isSafMode()) loadLevelDatViaSaf(context, folder, forceReload)
         else loadLevelDat(context, folder, forceReload)
     }

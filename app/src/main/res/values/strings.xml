@@ -1309,4 +1309,6 @@ The file will be removed permanently.</string>
     <string name="mcworld_delete_failed">Could not delete</string>
     <string name="map_selection_need_mode">Tap Select first to enter selection mode</string>
     <string name="map_selection_actions">Selection actions</string>
+    <string name="map_more_reload">Reload map from disk</string>
+    <string name="map_status_reloading">Reloading map…</string>
 </resources>
