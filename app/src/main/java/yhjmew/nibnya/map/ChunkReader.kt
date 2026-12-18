@@ -54,6 +54,18 @@ class ChunkReader(private val db: LevelDb) {
          */
         const val MIN_Y = -64
         const val MAX_Y = 319
+
+        /** 重建空区块时写的默认群系（平原，Bedrock id 1）。 */
+        const val DEFAULT_BIOME_ID = 1
+
+        /**
+         * 找不到现有版本键时写的 chunk format 字节（2026-12-18）。
+         *
+         * Bedrock 的 chunk format 枚举里，20 = V1_16_100（1.16.100 那档）。
+         * 这是个兜底值 —— 真实存档里几乎一定能读到现成的格式字节。
+         * 写在中间偏新：太新旧版游戏不认，太旧的新结构又读不出来。
+         */
+        const val DEFAULT_CHUNK_FORMAT = 20
     }
 
     // ══════════════════════════════════════════════════════
@@ -128,6 +140,180 @@ class ChunkReader(private val db: LevelDb) {
 
         if (subChunks.isEmpty() && biomes == null) return null
         return ParsedChunk(cx, cz, dim, subChunks, biomes)
+    }
+
+    /**
+     * 一个区块的体检结果（2026-12-18）。
+     *
+     * 「损坏」在存档里其实是三类东西，混在一起没法给用户做决定：
+     *
+     * ```
+     * ① 缺失     —— 这个坐标压根没有键（从没生成过 / 被删了）
+     * ② 损坏     —— 有键，但字节解析不出来（版本不认识 / 长度不对 / 截断）
+     * ③ 孤儿子块 —— 没有版本键，却有子区块键（半写坏的状态）
+     * ```
+     *
+     * 只有②③需要修；①是「没有」，用户要的「重建」是凭空造一块地形。
+     */
+    data class ChunkHealth(
+        val cx: Int,
+        val cz: Int,
+        val dim: Int,
+        /** 有几个子区块键。0 = 没有地形数据。 */
+        val subChunkKeys: Int,
+        /** 解析成功的子区块数。 */
+        val validSubChunks: Int,
+        /** 解析失败（损坏）的子区块数。 */
+        val brokenSubChunks: Int,
+        /** 有没有版本键（0x2c / 0x76）—— 老存档可能没有。 */
+        val hasVersion: Boolean,
+        /** 群系数据状态。 */
+        val biomeState: String,
+    ) {
+        /** 有键但一个都解析不出来 → 损坏。 */
+        val isBroken: Boolean
+            get() = subChunkKeys > 0 && validSubChunks == 0 || brokenSubChunks > 0
+
+        /** 什么都没有 → 缺失。 */
+        val isMissing: Boolean
+            get() = subChunkKeys == 0 && !hasVersion
+    }
+
+    /**
+     * 检查一个区块（2026-12-18）。
+     *
+     * ⚠️ 会读该区块的所有子区块键（最多 24 个），必须在 IO 线程调用。
+     */
+    fun inspectChunk(cx: Int, cz: Int, dim: Int = 0): ChunkHealth {
+        var keys = 0
+        var valid = 0
+        var broken = 0
+        for (yIndex in -4..19) {
+            val raw = try {
+                db.get(chunkKey(cx, cz, KEY_SUBCHUNK_TERRAIN, dim, yIndex))
+            } catch (_: Exception) {
+                null
+            } ?: continue
+            keys++
+            if (parseSubChunk(raw) != null) valid++ else broken++
+        }
+
+        val hasVersion = getKey(cx, cz, KEY_VERSION_NEW, dim) != null ||
+            getKey(cx, cz, KEY_VERSION_OLD, dim) != null
+
+        val biomeState = when {
+            getKey(cx, cz, KEY_DATA_3D, dim) != null -> "3d"
+            getKey(cx, cz, KEY_DATA_2D, dim) != null -> "2d"
+            else -> "none"
+        }
+
+        return ChunkHealth(cx, cz, dim, keys, valid, broken, hasVersion, biomeState)
+    }
+
+    /**
+     * 删掉一个区块的**所有**键（2026-12-18）。
+     *
+     * 用途：① 清掉损坏的区块，让游戏下次重新生成；
+     *      ② 「删除区块」这个操作本身。
+     *
+     * ⚠️ 删的是这个坐标在**该维度**下的全部键：子区块、版本、群系。
+     *    不能只删子区块 —— 留下 Data3D / 版本键会让游戏以为「区块还在，
+     *    只是空的」，不会重新生成。
+     *
+     * @return 实际删掉的键数
+     */
+    fun deleteChunk(cx: Int, cz: Int, dim: Int = 0): Int {
+        var n = 0
+        for (yIndex in -4..19) {
+            val k = chunkKey(cx, cz, KEY_SUBCHUNK_TERRAIN, dim, yIndex)
+            try {
+                if (db.get(k) != null) {
+                    db.delete(k)
+                    n++
+                }
+            } catch (_: Exception) {
+            }
+        }
+        for (type in intArrayOf(KEY_VERSION_NEW, KEY_VERSION_OLD, KEY_DATA_3D, KEY_DATA_2D)) {
+            val k = chunkKey(cx, cz, type, dim)
+            try {
+                if (db.get(k) != null) {
+                    db.delete(k)
+                    n++
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return n
+    }
+
+    /**
+     * 把损坏/缺失的区块「重建」成一块干净的地形（2026-12-18）。
+     *
+     * ## 重建 = 删地形 + 留版本键
+     *
+     * 参照 BedrockMap `chunkeditservice::createVoidChunks`：
+     * ```
+     * 删掉所有子区块键（SubChunkTerrain）
+     *   → 保留 / 写入版本键（VersionNew 或 VersionOld，值是 chunk format 字节）
+     * ```
+     *
+     * 这样游戏里那块地方变成「一个存在但空的区块」，下次进入会按种子
+     * 重新生成地形 —— 相当于把这块地重置。
+     *
+     * ⚠️ 不能自己编造地形：编出来的一定接不上旁边。空区块至少诚实。
+     *
+     * ⚠️ 版本键必须留：游戏靠它判断「这个区块存在」，没有它的话
+     *    这块区域读起来就是「不存在」，玩家走过去才会重新生成 ——
+     *    两种行为都不算错，但保留版本键更接近 BedrockMap 的做法，
+     *    也更稳（不然旧版本键还会残留，读起来就是旧地形）。
+     *
+     * @return true = 至少写入了版本键
+     */
+    fun rebuildChunk(cx: Int, cz: Int, dim: Int = 0): Boolean {
+        /*
+         * ① 先删干净所有子区块。
+         *    只删子区块、不动版本键 —— 我们随后要重写版本键。
+         */
+        for (yIndex in -4..19) {
+            val k = chunkKey(cx, cz, KEY_SUBCHUNK_TERRAIN, dim, yIndex)
+            try {
+                if (db.get(k) != null) db.delete(k)
+            } catch (_: Exception) {
+            }
+        }
+        /* ② 群系也要清掉（不然残留的 Data3D 会把旧群系显示出来） */
+        for (type in intArrayOf(KEY_DATA_3D, KEY_DATA_2D)) {
+            val k = chunkKey(cx, cz, type, dim)
+            try {
+                if (db.get(k) != null) db.delete(k)
+            } catch (_: Exception) {
+            }
+        }
+
+        /*
+         * ③ 版本键：格式字节在 VersionNew 的 payload[0]。
+         *    读现有的；读不到就用「现代格式」的默认值。
+         *
+         *    这里的默认值 20 = V1_16_100（1.18 之前一档）—— 不写太新的
+         *    是因为旧版游戏可能不认识；不写太旧的又会让新结构读不出来。
+         *    真实存档里几乎一定能读到现成的值，默认值只是兜底。
+         */
+        val existing = getKey(cx, cz, KEY_VERSION_NEW, dim)
+            ?: getKey(cx, cz, KEY_VERSION_OLD, dim)
+        val formatByte: Byte = existing?.firstOrNull() ?: DEFAULT_CHUNK_FORMAT.toByte()
+
+        val versionType = if (getKey(cx, cz, KEY_VERSION_OLD, dim) != null &&
+            getKey(cx, cz, KEY_VERSION_NEW, dim) == null
+        ) KEY_VERSION_OLD else KEY_VERSION_NEW
+
+        val key = chunkKey(cx, cz, versionType, dim)
+        return try {
+            db.put(key, byteArrayOf(formatByte))
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /**

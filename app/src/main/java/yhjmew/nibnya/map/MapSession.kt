@@ -702,6 +702,101 @@ class MapSession private constructor(
     }
 
     /**
+     * 单个区块的概要（2026-12-18，待办第 6 项）。
+     *
+     * ## 为什么不是「每个方块都列出来」
+     * 一个区块 16×16×384 = 98225 个方块，全列出来没法看也没法用。
+     * 用户真正想知道的通常只有三件事：
+     *
+     * ```
+     * 这个区块有哪些方块（种类 + 大致数量）
+     * 里面有什么实体
+     * 群系是什么
+     * ```
+     *
+     * 所以这里返回统计而不是明细 —— 方块按出现次数倒序，实体按类型分组。
+     *
+     * ⚠️ 会读库，必须在 IO 线程调用。
+     */
+    class ChunkSummary(
+        /** 方块统计：名字 -> 出现次数，按次数倒序。 */
+        val blocks: List<Pair<String, Int>>,
+        /** 这个区块里的实体（只保留坐标与类型）。 */
+        val entities: List<MapEntity>,
+        /** 群系分布：Bedrock id -> 列数（256 列）。 */
+        val biomes: List<Pair<Int, Int>>,
+        /** 这个区块有几个子区块。 */
+        val subChunkCount: Int,
+    )
+
+    /**
+     * 读一个区块的概要。⚠️ 会读库，需 IO 线程。
+     */
+    fun chunkSummary(cx: Int, cz: Int, dim: Int): ChunkSummary? {
+        return try {
+            val reader = yhjmew.nibnya.map.ChunkReader(database().rawDb())
+            val chunk = reader.readChunk(cx, cz, dim) ?: return null
+
+            /* ① 方块统计：遍历每个子区块的每一层 */
+            val counts = HashMap<String, Int>()
+            for (sub in chunk.subChunks.values) {
+                sub.layer.palette.forEach { e ->
+                    counts[e.name] = (counts[e.name] ?: 0) + 1
+                }
+                sub.overlay?.palette?.forEach { e ->
+                    counts[e.name] = (counts[e.name] ?: 0) + 1
+                }
+            }
+
+            /* ② 实体 */
+            val ents = try {
+                entities(dim).filter {
+                    (it.x.toInt() shr 4) == cx && (it.z.toInt() shr 4) == cz
+                }
+            } catch (_: Throwable) {
+                emptyList()
+            }
+
+            /* ③ 群系分布：256 列各自的 id 计数 */
+            val bioCounts = HashMap<Int, Int>()
+            chunk.biomes?.ids?.forEach { id ->
+                if (id >= 0) bioCounts[id] = (bioCounts[id] ?: 0) + 1
+            }
+
+            ChunkSummary(
+                blocks = counts.entries.sortedByDescending { it.value }
+                    .map { it.key to it.value },
+                entities = ents,
+                biomes = bioCounts.entries.sortedByDescending { it.value }
+                    .map { it.key to it.value },
+                subChunkCount = chunk.subChunks.size,
+            )
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * 区块体检（2026-12-18）。
+     *
+     * ⚠️ 会读该区块的键，必须在 IO 线程调用。
+     */
+    fun inspectChunk(cx: Int, cz: Int, dim: Int): yhjmew.nibnya.map.ChunkReader.ChunkHealth =
+        yhjmew.nibnya.map.ChunkReader(database().rawDb()).inspectChunk(cx, cz, dim)
+
+    /**
+     * 删掉一个区块（2026-12-18）。
+     *
+     * ⚠️ 会写库，必须在 IO 线程调用。
+     */
+    fun deleteChunk(cx: Int, cz: Int, dim: Int): Int =
+        yhjmew.nibnya.map.ChunkReader(database().rawDb()).deleteChunk(cx, cz, dim)
+
+    /** 重建一个区块（清掉损坏内容 + 写一份最小合法结构）（2026-12-18）。 */
+    fun rebuildChunk(cx: Int, cz: Int, dim: Int): Boolean =
+        yhjmew.nibnya.map.ChunkReader(database().rawDb()).rebuildChunk(cx, cz, dim)
+
+    /**
      * 长按读数：这一列的地表方块与高度（2026-12-13）。
      *
      * ## 为什么不用 ChunkSurfaceCache
@@ -943,7 +1038,18 @@ class MapSession private constructor(
      * @return 区块坐标；这个维度完全没有数据时返回 null
      */
     fun anchorChunk(dim: Int = 0): Pair<Int, Int>? {
-        spawnChunkOf(levelDatFile)?.let { return it }
+        /*
+         * 出生点只在主世界有意义（2026-12-18 改）。
+         *
+         * level.dat 里的 SpawnX/Z 是**主世界**的出生点。以前无论哪个
+         * 维度都先拿它，于是切到地狱/末地（以及对自定义维度更明显）
+         * 时，地图先被定位到主世界出生点对应的区块 —— 那里通常没有
+         * 该维度的数据，看起来像「维度是空的」。现在只有主世界走
+         * 出生点，其余维度一律用自己数据的包围盒中心。
+         */
+        if (dim == 0) {
+            spawnChunkOf(levelDatFile)?.let { return it }
+        }
         val bounds = ChunkIndex(database().rawDb()).scan(dim)
         if (bounds.isEmpty) return null
         return Pair(bounds.centerCx, bounds.centerCz)

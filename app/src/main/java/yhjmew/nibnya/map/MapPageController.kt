@@ -385,6 +385,16 @@ class MapPageController(
         mapView?.onSelectionChanged = { _ -> updateSelectionUi() }
 
         /*
+         * 选区超过上限时的提示（2026-12-18）。
+         *
+         * 用户原话：「超过 1024 区块时目前静默丢弃，应明确告知」。
+         * 这里只在「真的没选上」时冒一句，多选区超限时不会漏。
+         */
+        mapView?.onSelectionOverflow = { wanted ->
+            setStatus(activity.getString(R.string.map_selection_overflow, wanted, MapView.MAX_SELECTION_CHUNKS))
+        }
+
+        /*
          * 没有世界时，视口回到原点并且**禁用拖动/缩放**。
          *
          * 以前这里只改状态栏文字就 return，但 MapView 仍然吃触摸事件 ——
@@ -1217,36 +1227,80 @@ class MapPageController(
     // ── 维度菜单 ──
 
     private fun updateDimLabel() {
-        val name = activity.getString(
-            when (currentDim) {
-                MapSettings.DIM_NETHER -> R.string.map_dim_nether
-                MapSettings.DIM_END -> R.string.map_dim_end
-                else -> R.string.map_dim_overworld
-            }
-        )
+        val name = dimName(currentDim)
         // 带箭头表示「可以点开换一个」，不然它看起来只是一行文字
         tvDim?.text = name + " " + activity.getString(R.string.map_dim_caret)
         tvDrawerDim?.text = name
     }
 
+    /**
+     * 维度菜单（2026-12-18 改成读存档里**实际存在**的维度）。
+     *
+     * 用户原话：「自定义维度：现在写死主世界 / 下界 / 末地，需读存档里
+     * 实际存在的维度」。
+     *
+     * 以前永远是那三项。但存档可能只玩过主世界，或者装了模组 / 插件
+     * 有 dim 3、4…… 菜单应该列出「真有的」，而不是摆着三个点进去
+     * 全是空的。
+     */
     private fun showDimMenu() {
-        val labels = arrayOf(
-            activity.getString(R.string.map_dim_overworld),
-            activity.getString(R.string.map_dim_nether),
-            activity.getString(R.string.map_dim_end),
-        )
+        val s = session
+        if (s == null) {
+            showDimMenuWith(intArrayOf(
+                MapSettings.DIM_OVERWORLD,
+                MapSettings.DIM_NETHER,
+                MapSettings.DIM_END,
+            ))
+            return
+        }
+        activity.lifecycleScope.launch {
+            val dims = withContext(Dispatchers.IO) {
+                try {
+                    yhjmew.nibnya.map.ChunkIndex(s.database().rawDb()).dimensions()
+                } catch (_: Throwable) {
+                    intArrayOf(
+                        MapSettings.DIM_OVERWORLD,
+                        MapSettings.DIM_NETHER,
+                        MapSettings.DIM_END,
+                    )
+                }
+            }
+            if (dims.isNotEmpty()) showDimMenuWith(dims)
+        }
+    }
+
+    /**
+     * 维度名：0/1/2 用内置名，其余显示「维度 N」。
+     *
+     * 自定义维度没有名字可读（Bedrock 的维度定义不在 db 里，在行为包中），
+     * 所以直接报维度号 —— 比编一个名字诚实。
+     */
+    private fun dimName(dim: Int): String = activity.getString(
+        when (dim) {
+            MapSettings.DIM_OVERWORLD -> R.string.map_dim_overworld
+            MapSettings.DIM_NETHER -> R.string.map_dim_nether
+            MapSettings.DIM_END -> R.string.map_dim_end
+            else -> R.string.map_dim_custom
+        },
+        dim,
+    )
+
+    private fun showDimMenuWith(dims: IntArray) {
+        val labels = dims.map { dimName(it) }.toTypedArray()
+        val sel = dims.indexOf(currentDim).coerceAtLeast(0)
         FontAlertDialog.DlgBuilder(activity)
             .setTitle(activity.getString(R.string.map_dim_title))
-            .setSingleChoiceItems(labels, currentDim) { dialog, which ->
+            .setSingleChoiceItems(labels, sel) { dialog, which ->
                 dialog.dismiss()
-                if (which == currentDim) return@setSingleChoiceItems
-                currentDim = which
+                val target = dims[which]
+                if (target == currentDim) return@setSingleChoiceItems
+                currentDim = target
                 /*
                  * 改动是针对某个维度的位置。切维度后还留着它，
                  * 保存时会把玩家传到另一个维度 —— 直接丢掉更安全。
                  */
                 clearPending()
-                MapSettings.setDimension(activity, which)
+                MapSettings.setDimension(activity, target)
                 updateDimLabel()
                 /*
                  * 换维度只需改数据源的维度，**不用重新 openWorld()**：
@@ -1258,7 +1312,7 @@ class MapPageController(
                  * 但锚点还是得重算：优先用这个维度存档里的第一个区块，
                  * 没有就用种子层出生点。
                  */
-                switchDimension(which)
+                switchDimension(target)
             }
             .setNegativeButton(activity.getString(R.string.btn_cancel), null)
             .show()
@@ -1396,6 +1450,28 @@ class MapPageController(
             val text = info.biomeId.toString()
             copyText(text)
             setStatus(act.getString(R.string.map_copy_biome_copied, text))
+        }
+
+        /*
+         * 区块编辑器（2026-12-18，待办第 6 项）。
+         *
+         * 用户原话：「区块编辑器：单区块级别的方块 / 实体 / 群系查看与修改」。
+         *
+         * 放在长按菜单里，和「区块修复」挨着 —— 都是针对这一个区块
+         * 的操作。点击后先看这个区块里有什么，再决定改什么。
+         */
+        actions += act.getString(R.string.map_menu_chunk_editor) to {
+            showChunkEditor(cx, cz)
+        }
+
+        /*
+         * 区块修复（2026-12-18，待办第 8 项）。
+         *
+         * 放在长按菜单：它是「针对这一个区块」的操作，和旁边的
+         * 「传送到这里」「复制方块 ID」同属一类。
+         */
+        actions += act.getString(R.string.map_menu_chunk_repair) to {
+            showChunkRepair(cx, cz)
         }
 
         actions += act.getString(R.string.map_menu_tp_command) to {
@@ -1755,6 +1831,222 @@ class MapPageController(
             onPick(position)
         }
         pop.show()
+    }
+
+    /**
+     * 区块编辑器（2026-12-18，待办第 6 项）。
+     *
+     * 用户原话：「区块编辑器：单区块级别的方块 / 实体 / 群系查看与修改」。
+     *
+     * ## 看什么
+     * 一个区块 16×16×384 ≈ 9.8 万个方块 —— 列明细没人看得下去。所以
+     * 给的是**统计**：
+     *
+     * ```
+     * 方块：grass_block × 1200、dirt × 800、stone × 300…
+     * 实体：Zombie、Cow …
+     * 群系：平原、森林…
+     * ```
+     *
+     * ## 改什么
+     * 「修改」这一版先做**群系**（有现成的写回链路：Bedrock id →
+     * writeChunkBiome → 备份 → 覆盖回存档）。方块级别的修改要重编码
+     * 整个子区块的调色板 + 位打包索引，那是另一块工作 —— 先把能改的
+     * 做实，不要为了「看起来全」而写一个不可靠的方块写入。
+     *
+     * ⚠️ 读概要会碰数据库，必须在 IO。
+     */
+    private fun showChunkEditor(cx: Int, cz: Int) {
+        val s = session ?: return
+        val act = activity
+        activity.lifecycleScope.launch {
+            val sum = withContext(Dispatchers.IO) {
+                try {
+                    s.chunkSummary(cx, cz, currentDim)
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            if (sum == null) {
+                setStatus(act.getString(R.string.map_chunk_editor_empty))
+                return@launch
+            }
+
+            /* 文本概要：每类最多列 8 行，太多就把面板撑爆了 */
+            val text = buildString {
+                append(act.getString(R.string.map_chunk_editor_blocks))
+                append("\n")
+                if (sum.blocks.isEmpty()) {
+                    append("  ").append(act.getString(R.string.map_chunk_editor_none))
+                    append("\n")
+                } else {
+                    sum.blocks.take(8).forEach { (name, n) ->
+                        append("  ").append(name).append(" × ").append(n).append("\n")
+                    }
+                    if (sum.blocks.size > 8) {
+                        append("  ").append(act.getString(R.string.map_chunk_editor_more, sum.blocks.size - 8))
+                        append("\n")
+                    }
+                }
+                append("\n")
+                append(act.getString(R.string.map_chunk_editor_entities, sum.entities.size))
+                if (sum.entities.isNotEmpty()) {
+                    val grouped = sum.entities.groupingBy { it.typeId }.eachCount()
+                        .entries.sortedByDescending { it.value }
+                    append("\n")
+                    grouped.take(6).forEach { (type, n) ->
+                        append("  ").append(type).append(" × ").append(n).append("\n")
+                    }
+                }
+                append("\n")
+                append(act.getString(R.string.map_chunk_editor_biomes))
+                append("\n")
+                if (sum.biomes.isEmpty()) {
+                    append("  ").append(act.getString(R.string.map_chunk_editor_none))
+                } else {
+                    sum.biomes.take(6).forEach { (id, n) ->
+                        val java = yhjmew.nibnya.map.BiomeIds.toJava(id)
+                        val nm = yhjmew.nibnya.map.BiomeColors.nameOf(java) ?: ("#" + id)
+                        append("  ").append(nm).append(" (").append(id).append(") × ").append(n)
+                        append("\n")
+                    }
+                }
+            }
+
+            val actions = ArrayList<Pair<String, () -> Unit>>(2)
+            actions += act.getString(R.string.map_chunk_editor_set_biome) to {
+                /*
+                 * 改群系：复用「选区批量改群系」的同一条链路
+                 * （Bedrock 原始 id → writeChunkBiome → 备份 → 写回）。
+                 * 这里只传一个区块坐标。
+                 */
+                yhjmew.nibnya.map.BedrockBiomePickerDialog.show(act) { entry ->
+                    vm.setChunksBiome(
+                        act,
+                        folder ?: return@show,
+                        listOf(cx to cz),
+                        entry.id,
+                        currentDim,
+                        s.workDir.absolutePath,
+                    ) { ok, _, _ ->
+                        setStatus(
+                            act.getString(
+                                if (ok) R.string.map_chunk_editor_biome_done
+                                else R.string.map_chunk_editor_biome_failed
+                            )
+                        )
+                        if (ok) reloadMap()
+                    }
+                }
+            }
+
+            FontAlertDialog.DlgBuilder(act)
+                .setTitle(act.getString(R.string.map_chunk_editor_title, cx, cz))
+                .setMessage(text)
+                .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
+                    actions.getOrNull(which)?.second?.invoke()
+                }
+                .setNegativeButton(act.getString(R.string.btn_cancel), null)
+                .show()
+        }
+    }
+
+    /**
+     * 「区块修复」对话框（2026-12-18，待办第 8 项）。
+     *
+     * 用户原话：「区块修复：检测损坏或缺失的区块，提供重建 / 删除」。
+     *
+     * ## 先体检，再给选项
+     * 不是一上来就弹「要重建还是删除」，而是先跑 [MapSession.inspectChunk]
+     * 告诉用户这一块是什么状态：
+     *
+     * ```
+     * 正常 —— 子区块 N 个，全部解析得出来
+     * 缺失 —— 这个坐标没有任何数据（从没生成 / 被删）
+     * 损坏 —— 有键但解析不出来（坏字节 / 截断）
+     * ```
+     *
+     * ## 健康区块不给「重建」
+     * 对一个好好的区块点「重建」等于把它夷平。所以正常状态只显示
+     * 体检结果，动作列表为空 —— 这是保护，不是功能缺失。
+     */
+    private fun showChunkRepair(cx: Int, cz: Int) {
+        val s = session ?: return
+        val act = activity
+        activity.lifecycleScope.launch {
+            val health = withContext(Dispatchers.IO) {
+                try {
+                    s.inspectChunk(cx, cz, currentDim)
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            if (health == null) {
+                setStatus(act.getString(R.string.map_chunk_repair_failed))
+                return@launch
+            }
+
+            val stateText = when {
+                health.isBroken -> act.getString(
+                    R.string.map_chunk_state_broken,
+                    health.brokenSubChunks,
+                    health.subChunkKeys,
+                )
+                health.isMissing -> act.getString(R.string.map_chunk_state_missing)
+                else -> act.getString(
+                    R.string.map_chunk_state_ok,
+                    health.validSubChunks,
+                    health.biomeState,
+                )
+            }
+
+            if (health.isBroken || health.isMissing) {
+                val actions = listOf(
+                    act.getString(R.string.map_chunk_action_rebuild) to {
+                        vm.applyChunkEdit(
+                            act, folder ?: return@to, cx, cz, currentDim,
+                            s.workDir.absolutePath, rebuild = true,
+                        ) { ok, _ ->
+                            if (ok) {
+                                setStatus(act.getString(R.string.map_chunk_repair_done))
+                                reloadMap()
+                            } else {
+                                setStatus(act.getString(R.string.map_chunk_repair_failed))
+                            }
+                        }
+                    },
+                    act.getString(R.string.map_chunk_action_delete) to {
+                        vm.applyChunkEdit(
+                            act, folder ?: return@to, cx, cz, currentDim,
+                            s.workDir.absolutePath, rebuild = false,
+                        ) { ok, _ ->
+                            if (ok) {
+                                setStatus(act.getString(R.string.map_chunk_repair_done))
+                                reloadMap()
+                            } else {
+                                setStatus(act.getString(R.string.map_chunk_repair_failed))
+                            }
+                        }
+                    },
+                )
+                FontAlertDialog.DlgBuilder(act)
+                    .setTitle(act.getString(R.string.map_chunk_repair_title, cx, cz))
+                    .setMessage(stateText + "\n\n" + act.getString(R.string.map_chunk_repair_hint))
+                    .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
+                        actions.getOrNull(which)?.second?.invoke()
+                    }
+                    .setNegativeButton(act.getString(R.string.btn_cancel), null)
+                    .show()
+            } else {
+                FontAlertDialog.DlgBuilder(act)
+                    .setTitle(act.getString(R.string.map_chunk_repair_title, cx, cz))
+                    .setMessage(
+                        stateText + "\n\n" + act.getString(R.string.map_chunk_repair_healthy_hint)
+                    )
+                    .setPositiveButton(act.getString(R.string.btn_confirm), null)
+                    .show()
+            }
+        }
     }
 
     /**

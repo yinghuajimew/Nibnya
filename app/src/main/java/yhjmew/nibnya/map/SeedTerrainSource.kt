@@ -468,6 +468,19 @@ class SeedTerrainSource(
     private fun render(
         scale: Int, tileX: Int, tileZ: Int, bpc: Int, dim: Int,
     ): Bitmap? {
+        /*
+         * 自定义维度（dim 之外 0/1/2）：种子层算不出来（2026-12-18）。
+         *
+         * cubiomes 只认识主世界 / 下界 / 末地三种维度 —— native 那边
+         * `bedrock_to_cubiomes_dim` 收到 3、4…… 会直接返回 ERR_BAD_DIM。
+         * 与其每块瓦片都失败、还刷一大堆日志，不如在这里就返回 null：
+         * 那个维度只有存档里的真实数据（没数据的地方就是空）。
+         *
+         * 不做「把自定义维度当主世界算」这种近似 —— 那会画出根本不存在
+         * 的群系，比空白更误导。
+         */
+        if (dim != 0 && dim != 1 && dim != 2) return null
+
         val pixels = IntArray(CELLS * CELLS)
 
         // 瓦片左上角的方块坐标

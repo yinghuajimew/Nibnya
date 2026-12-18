@@ -151,4 +151,57 @@ class ChunkIndex(private val db: LevelDb) {
             Bounds(minX, maxX, minZ, maxZ, count)
         }
     }
+
+    /**
+     * 存档里**实际存在**的维度列表（2026-12-18）。
+     *
+     * 用户原话：「现在写死主世界 / 下界 / 末地，需读存档里实际存在的维度」。
+     *
+     * 以前维度胶囊里只有三个写死的选项。但存档可能：
+     *   · 只玩过主世界（下界/末地一个区块都没有）
+     *   · 装了模组 / 插件，有 dim 3、dim 4 之类自定义维度
+     *
+     * 所以这里全库扫一遍，收集所有出现过的维度号，再排序返回。
+     * 主世界（0）永远排第一 —— 它是默认视图，即使暂时没有区块。
+     *
+     * ⚠️ 全库扫，必须在 IO 线程调用。
+     */
+    fun dimensions(): IntArray {
+        val set = java.util.TreeSet<Int>()
+        /* 0 永远在列表里：没数据时用户还能停在主世界空视图 */
+        set.add(0)
+        try {
+            db.iterator().use { it ->
+                it.seekToFirst()
+                while (it.isValid()) {
+                    val key = it.key
+                    if (key != null) {
+                        /*
+                         * 只认子区块键（type 47）：
+                         *   dim 0   → 10 字节，[x][z][47][y]
+                         *   dim !=0 → 14 字节，[x][z][dim][47][y]
+                         *
+                         * ⚠️ 长度是判定维度的关键：主世界键没有 dim 字段，
+                         *    如果按「14 字节就有 dim」去读 10 字节的键会越界。
+                         */
+                        if (key.size == 10) {
+                            if ((key[8].toInt() and 0xFF) == 47) {
+                                // dim 0
+                                set.add(0)
+                            }
+                        } else if (key.size == 14) {
+                            if ((key[12].toInt() and 0xFF) == 47) {
+                                val buf = ByteBuffer.wrap(key).order(ByteOrder.LITTLE_ENDIAN)
+                                val d = buf.getInt(8)
+                                if (d in -1..255) set.add(d)
+                            }
+                        }
+                    }
+                    it.next()
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return set.toIntArray()
+    }
 }

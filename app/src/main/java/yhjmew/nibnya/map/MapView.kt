@@ -848,6 +848,20 @@ class MapView @JvmOverloads constructor(
     /** 选区变化回调。传的是已选区块数。 */
     var onSelectionChanged: ((chunkCount: Int) -> Unit)? = null
 
+    /**
+     * 「这次框选超过了上限，整块被丢弃」通知（2026-12-18）。
+     *
+     * 传的是**想选的数量**（不是已选数量）。
+     *
+     * ## 为什么需要它
+     * 之前超限时 `addChunksInRange` 直接 `return`，界面上什么都不发生
+     * —— 用户拖了一个大框，松手后选区没变，会以为「拖坏了 / 卡住了」。
+     * 用户原话：「超过 1024 区块时目前静默丢弃，应明确告知」。
+     *
+     * 丢还是丢（不把几千个区块塞进选区），但要说一声。
+     */
+    var onSelectionOverflow: ((wanted: Int) -> Unit)? = null
+
     /** 打包区块坐标。用 Int 上下位避免每次分配对象。 */
     private fun chunkKey(cx: Int, cz: Int): Long =
         (cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)
@@ -865,6 +879,17 @@ class MapView @JvmOverloads constructor(
     fun toggleChunk(cx: Int, cz: Int): Boolean {
         val k = chunkKey(cx, cz)
         val nowSelected = if (!selectedChunks.remove(k)) {
+            /*
+             * 点选也要守上限（2026-12-18）。
+             *
+             * 框选有保护、点选没有 —— 一直点也能点到 1024 以上。
+             * 超了就拒绝并告知，不能悄悄突破。
+             */
+            if (selectedChunks.size >= MAX_SELECTION_CHUNKS) {
+                onSelectionOverflow?.invoke(selectedChunks.size + 1)
+                invalidate()
+                return false
+            }
             selectedChunks.add(k)
             true
         } else false
@@ -962,7 +987,14 @@ class MapView @JvmOverloads constructor(
          * 后续操作（批量写回）绝不该接这么大的量，而且界面上也
          * 表达不清。超过就拒绝，并让调用方给出提示。
          */
-        if ((c1x - c0x + 1).toLong() * (c1z - c0z + 1) > MAX_SELECTION_CHUNKS) {
+        val wanted = (c1x - c0x + 1).toLong() * (c1z - c0z + 1)
+        if (wanted > MAX_SELECTION_CHUNKS) {
+            /*
+             * 超过上限：整块丢弃，但告诉调用方（2026-12-18）。
+             * 静默 return 会让人以为拖动没生效。
+             */
+            onSelectionOverflow?.invoke(wanted.toInt())
+            invalidate()
             return
         }
         for (cz in c0z..c1z) {

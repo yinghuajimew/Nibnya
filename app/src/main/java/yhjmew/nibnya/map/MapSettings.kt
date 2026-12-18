@@ -155,8 +155,15 @@ object MapSettings {
      * 与「存档」无关：用户在 A 存档看下界，换到 B 存档仍然从下界开始，
      * 因为「我正在看哪个维度」是操作习惯，不是存档属性。
      */
+    /*
+     * ⚠️ 不再 coerceIn(0, 2)（2026-12-18）。
+     *
+     * 以前写死三个维度，现在存档可能带自定义维度（模组 / 插件），
+     * 维度号可以是 3、4…… 如果还夹到 2，用户刚切到 dim 3，
+     * 下次进地图页又被拉回末地 —— 看起来像「切了没用」。
+     */
     fun dimension(ctx: Context): Int =
-        prefs(ctx).getInt("map_dim", DIM_OVERWORLD).coerceIn(0, 2)
+        prefs(ctx).getInt("map_dim", DIM_OVERWORLD).coerceIn(0, 255)
 
     fun setDimension(ctx: Context, dim: Int) {
         prefs(ctx).edit().putInt("map_dim", dim).apply()

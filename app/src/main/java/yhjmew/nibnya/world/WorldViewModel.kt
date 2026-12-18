@@ -2004,6 +2004,118 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
     }
 
     /**
+     * 区块修复：删除或重建单个区块（2026-12-18，待办第 8 项）。
+     *
+     * ## 为什么走和改群系同一条链路
+     * 它和 [setChunksBiome] 是同一类操作 —— 都是「改存档里的一个小区块」：
+     *
+     * ```
+     * sourceDbPath → working_db_<ts>     独立副本（绝不直接改原库）
+     *              → 改（deleteChunk / rebuildChunk）
+     *              → backupDbCopy         强制备份（失败就中止）
+     *              → pushWorkingDbToWorld 覆盖回存档（含原子替换/归属修复）
+     *              → finally 删临时副本
+     * ```
+     *
+     * 单独写一套只会漏掉其中几步。备份这一步尤其不能省 ——
+     * 删错了区块没有回头路，用户得能从 Backups 里捞回来。
+     *
+     * @param rebuild true = 重建（清掉损坏内容 + 写最小合法结构）
+     *                false = 删除（整个区块的键都删掉）
+     * @param onDone  (成功?, 影响到的键数)
+     */
+    fun applyChunkEdit(
+        context: Context,
+        folder: String,
+        cx: Int,
+        cz: Int,
+        dim: Int,
+        sourceDbPath: String,
+        rebuild: Boolean,
+        onDone: ((Boolean, Int) -> Unit)? = null,
+    ) {
+        AuditLog.record(
+            context,
+            getString(if (rebuild) R.string.audit_chunk_rebuild else R.string.audit_chunk_delete),
+            folder,
+            "chunk($cx,$cz) dim=$dim",
+        )
+
+        viewModelScope.launch(Dispatchers.IO) {
+            _isLoading.value = true
+            _loadingMessage.value = getString(R.string.map_chunk_repair_running)
+
+            var ok = false
+            var touched = 0
+            /*
+             * 临时副本的名字提到 try 外面：finally 里要删它（2026-12-17）。
+             */
+            var workName: String? = null
+            try {
+                val src = File(sourceDbPath)
+                if (!src.exists() || !src.isDirectory) {
+                    throw Exception(getString(R.string.map_tp_bad_source))
+                }
+
+                val uniqueId = System.currentTimeMillis().toString()
+                workName = "working_db_$uniqueId"
+                val work = File(worksDir(context), workName)
+                smartCopy(src, work)
+                cleanLevelDbMeta(work)
+
+                val db = PlayerDbManager(work.absolutePath)
+                try {
+                    val reader = yhjmew.nibnya.map.ChunkReader(db.rawDb())
+                    if (rebuild) {
+                        ok = reader.rebuildChunk(cx, cz, dim)
+                        touched = if (ok) 1 else 0
+                    } else {
+                        touched = reader.deleteChunk(cx, cz, dim)
+                        ok = touched > 0
+                    }
+                } finally {
+                    try {
+                        db.close()
+                    } catch (_: Throwable) {
+                    }
+                }
+
+                if (!ok) throw Exception(getString(R.string.map_chunk_repair_nothing_done))
+
+                // 强制备份（失败必须中止 —— 没退路时绝不能继续）
+                try {
+                    backupDbCopy(context, folder, work)
+                } catch (e: Throwable) {
+                    throw Exception(getString(R.string.map_tp_backup_failed, e.message ?: ""))
+                }
+
+                // 覆盖回存档（复用与主页保存完全相同的写回逻辑）
+                pushWorkingDbToWorld(context, folder, work) { _, _ -> }
+
+                AppLogger.info(
+                    "ChunkRepair",
+                    "区块修复完成：($cx,$cz) dim=$dim rebuild=$rebuild touched=$touched",
+                )
+            } catch (e: Throwable) {
+                AppLogger.warn("ChunkRepair", "区块修复失败：${e.message}")
+            } finally {
+                try {
+                    if (workName != null) {
+                        File(worksDir(context), workName).deleteRecursively()
+                    }
+                } catch (_: Throwable) {
+                }
+                _isLoading.value = false
+                _progressMessage.value = ""
+            }
+
+            withContext(Dispatchers.Main) {
+                onDone?.invoke(ok, touched)
+            }
+        }
+    }
+
+    /**
      * 把 db 副本备份到 Backups/<世界>/db_<时间戳>/。
      *
      * 与 [createBackup] 的区别：那个读 evm 状态并受节流控制；
