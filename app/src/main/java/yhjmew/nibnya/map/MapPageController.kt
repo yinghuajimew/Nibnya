@@ -605,17 +605,12 @@ class MapPageController(
             true
         }
 
-        // 抽屉里的选区操作（内嵌，不再弹窗）
-        activity.findViewById<TextView?>(R.id.btn_drawer_sel_invert)
-            ?.setOnClickListener { doSelectionInvert() }
-        activity.findViewById<TextView?>(R.id.btn_drawer_sel_fit)
-            ?.setOnClickListener { doSelectionFit() }
-        activity.findViewById<TextView?>(R.id.btn_drawer_sel_copy)
-            ?.setOnClickListener { doSelectionCopy() }
-        activity.findViewById<TextView?>(R.id.btn_drawer_sel_clear)
-            ?.setOnClickListener { doSelectionClear() }
-        activity.findViewById<TextView?>(R.id.btn_drawer_sel_biome)
-            ?.setOnClickListener { doSelectionBiome() }
+        /*
+         * 抽屉里只剩一个「选区操作」按钮（2026-12-18 改回）。
+         * 点它再展开操作菜单 —— 不再把五个按钮全铺在抽屉里。
+         */
+        activity.findViewById<TextView?>(R.id.btn_drawer_selection_actions)
+            ?.setOnClickListener { showSelectionPanel() }
         chipSlime?.setOnClickListener {
             slimeOn = !slimeOn
             activity.prefs?.edit()?.putBoolean("map_show_slime", slimeOn)?.apply()
@@ -2016,12 +2011,12 @@ class MapPageController(
         applyChips()
 
         /*
-         * 抽屉里的选区操作区（2026-12-17）。
+         * 抽屉里的选区行（2026-12-18 改回一行）。
          *
-         * 只在多选模式下出现 —— 用户原话：「未打开的状态下是不能使用」。
-         * 退出多选后操作区也一起收起来，不留一个「点了没反应」的区。
+         * 多选模式或已有选区时出现 —— 有选区就该能看到数量与入口，
+         * 原话：「已选 1 个区块」+「选区操作」。
          */
-        val showRow = mv.selectionMode
+        val showRow = mv.selectionMode || n > 0
         rowSelection?.visibility =
             if (showRow) android.view.View.VISIBLE else android.view.View.GONE
         if (showRow) {

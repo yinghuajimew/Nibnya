@@ -1307,10 +1307,6 @@ The file will be removed permanently.</string>
     <string name="mcworld_delete_confirm">Delete "%1$s"? This cannot be undone.</string>
     <string name="mcworld_deleted">Deleted</string>
     <string name="mcworld_delete_failed">Could not delete</string>
-    <string name="map_selection_invert_short">Invert</string>
-    <string name="map_selection_fit_short">Fit</string>
-    <string name="map_selection_biome_short">Set biome</string>
-    <string name="map_selection_clear_short">Clear</string>
-    <string name="map_selection_copy_short">Copy list</string>
     <string name="map_selection_need_mode">Tap Select first to enter selection mode</string>
+    <string name="map_selection_actions">Selection actions</string>
 </resources>

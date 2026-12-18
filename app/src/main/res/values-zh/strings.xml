@@ -1310,10 +1310,6 @@ ID：%3$s
     <string name="mcworld_delete_confirm">要删除「%1$s」吗？这个操作无法撤销。</string>
     <string name="mcworld_deleted">已删除</string>
     <string name="mcworld_delete_failed">删除失败</string>
-    <string name="map_selection_invert_short">反选</string>
-    <string name="map_selection_fit_short">适配</string>
-    <string name="map_selection_biome_short">设群系</string>
-    <string name="map_selection_clear_short">清空</string>
-    <string name="map_selection_copy_short">复制列表</string>
     <string name="map_selection_need_mode">先点一下「选区」进入多选模式</string>
+    <string name="map_selection_actions">选区操作</string>
 </resources>
