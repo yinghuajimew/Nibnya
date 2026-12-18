@@ -2721,8 +2721,19 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         worldFolder: String,
         basePath: String,
     ): Pair<File, SessionStore.SessionMeta>? {
-        if (!SessionPrefs.keepSession(context)) return null
-
+        /*
+         * ⚠️ 这里**不再**检查「保留会话」开关（2026-12-18）。
+         *
+         * 地图页自己复制出来的 `map_db_*` 现在也登记了元数据
+         * （[registerSessionCopy]）。如果还看那个开关，
+         * 「关着开关 + 先开地图 + 再点编辑玩家」就会无视现成的 map_db_*，
+         * 再整份复制一遍 —— 正是用户报的重复。
+         *
+         * 复用本来就不会丢掉任何东西：目录是游戏侧的完整快照，
+         * 且下面的 SessionChecker 会先确认游戏没改过才采用。
+         * 开关只该决定「要不要**留住**副本」，不该决定
+         * 「眼前这份能不能用」。
+         */
         val works = worksDir(context)
         val hit = SessionStore.findForWorld(works, worldFolder, basePath) ?: return null
         val (dir, meta) = hit
@@ -3607,10 +3618,14 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         val dir = worksDir(context)
         /*
          * 全清之前先通知地图页（2026-12-18）：它可能正借用这里的
-         * working_db_*，目录被删后句柄就悬空了。
+         * working_db_*（或认领了 map_db_*），目录被删后句柄就悬空了。
+         *
+         * 光发 currentWorkingDbPath 不够 —— 地图可能借的是 map_db_*，
+         * 而编辑器还没点过「编辑玩家」（currentWorkingDbPath == null）。
+         * 所以传 null 就表示「我这一整片都要清」，地图页自己去判断
+         * 会话目录在不在里面。
          */
-        val shared = currentWorkingDbPath
-        if (shared != null) onSharedWorkingReplaced?.invoke(shared)
+        onSharedWorkingReplaced?.invoke(currentWorkingDbPath)
         dir.listFiles()?.forEach { deleteRecursive(it) }
         currentWorkingDbPath = null
         currentWorkingFileOrDir = null
@@ -4712,8 +4727,11 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
      *
      * 地图页可能正借用那个目录（见 [mapSharedWorkingDir]）。
      * 它收到后应当立刻丢弃会话，否则会握着被删掉的目录。
+     *
+     * `oldDirPath == null` 表示整个 Works 目录要被清空
+     * （[clearAllCache]）—— 地图不管借的是哪一份都得放手。
      */
-    var onSharedWorkingReplaced: ((oldDirPath: String) -> Unit)? = null
+    var onSharedWorkingReplaced: ((oldDirPath: String?) -> Unit)? = null
 
     /**
      * 地图页能不能直接用编辑器的工作副本（2026-12-18）。
@@ -4736,12 +4754,73 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
      */
     fun mapSharedWorkingDir(folder: String): File? {
         if (lastLoadedWorldFolder == null || lastLoadedWorldFolder != folder) return null
-        val p = currentWorkingDbPath ?: return null
-        val dir = File(p)
-        if (!dir.exists() || !dir.isDirectory) return null
-        if (!File(dir, "CURRENT").exists()) return null
+        /*
+         * ① 优先用编辑器已建好的工作副本（点过「编辑玩家」）。
+         */
+        val p = currentWorkingDbPath
+        if (p != null) {
+            val dir = File(p)
+            if (dir.isDirectory && File(dir, "CURRENT").exists()) return dir
+        }
+        /*
+         * ② 没点过「编辑玩家」也要能借（2026-12-18 用户反馈）。
+         *
+         * 用户原话：「如果我先点击好存档，但是我没有点击编辑玩家。
+         * 那么去点击地图，地图依旧正常被缓存出来，但是他不会去点
+         * 击编辑玩家让他去加载出 working_db 而是，还是旧的 map_db」。
+         *
+         * 地图自己复制的那份（`map_db_*`）现在也会登记元数据
+         * （见 [MapSession] 的 registerSharedCopy），所以这里按元数据
+         * 就能找回它 —— 地图重进时不会再复制第二份。
+         */
+        return reusableWorkingDirOf(folder)
+    }
+
+    /**
+     * 把地图页自己复制出来的目录登记为「这个存档的工作副本」。
+     *
+     * ## 为什么由地图来登记
+     * 顺序反了：地图先打开时 `working_db_*` 还不存在，只有地图自己的
+     * `map_db_*`。让编辑器认得它，之后点「编辑玩家」就不用再复制
+     * 第二份完整 db（2026-12-18，用户反馈的正是这个）。
+     *
+     * 调用方保证目录已经是完整可读的 LevelDB（MapSession.open 刚建好）。
+     */
+    fun registerSessionCopy(
+        ctx: Context,
+        dbDir: File,
+        worldFolder: String,
+        worldDir: File,
+    ) {
+        writeSessionMeta(
+            context = ctx,
+            workDir = dbDir,
+            worldFolder = worldFolder,
+            worldName = worldFolder,
+            basePath = currentWorldBase(),
+            ownerPackage = PackageResolver.packageOfPath(worldDir.absolutePath).orEmpty(),
+            worldDir = worldDir,
+        )
+    }
+
+    /**
+     * 找这个存档已有的、可直接借给地图的工作副本（2026-12-18）。
+     *
+     * 与 [findReusableSession] 的区别：那条要求「保留会话」开关打开
+     * （它是给编辑器复用准备的），这里不看那个开关 ——
+     * 目录已经存在了，地图读它是白赚的。
+     */
+    private fun reusableWorkingDirOf(folder: String): File? {
+        val base = currentWorldBase()
+        val hit = SessionStore.findForWorld(worksDirPublic(), folder, base) ?: return null
+        val (dir, _) = hit
+        if (!dir.isDirectory || !File(dir, "CURRENT").exists()) return null
         return dir
     }
+
+    /** 不依赖 Context 的 Works 目录（[mapSharedWorkingDir] 要在 IO 线程调）。 */
+    private fun worksDirPublic(): File =
+        appContext?.let { worksDir(it) } ?: File("/")
 
     /**
      * 记录「当前打开的存档来自哪个根目录」。

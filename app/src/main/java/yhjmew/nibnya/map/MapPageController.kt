@@ -88,6 +88,9 @@ class MapPageController(
     /** 已选的群系 id；空 = 全部（2026-12-12）。 */
     private var biomeFilter: Set<Int> = emptySet()
 
+    /** 已选的实体 id；空 = 全部（2026-12-18）。同样是会话内临时状态。 */
+    private var entityFilter: Set<String> = emptySet()
+
     /** 遮罩浓度（0..255）。默认 0x8C ≈ 55%，用户可在选择器里调。 */
     private var biomeMaskAlpha: Int = 0x8C
     private var slimeOn = false
@@ -196,6 +199,8 @@ class MapPageController(
         biomesOn = activity.prefs?.getBoolean("map_show_biomes", false) ?: false
         // 群系高亮是**临时操作**，不跨会话保留（2026-12-12）
         biomeFilter = emptySet()
+        // 实体筛选同理（2026-12-18）
+        entityFilter = emptySet()
         slimeOn = activity.prefs?.getBoolean("map_show_slime", false) ?: false
         currentY = activity.prefs?.getInt("map_view_y", 64) ?: 64
 
@@ -300,7 +305,16 @@ class MapPageController(
          */
         vm.onSharedWorkingReplaced = onShared@{ oldDir ->
             val s = session ?: return@onShared
-            if (s.sharedFromEditor && s.workDir.absolutePath == oldDir) {
+            /*
+             * 两种情况都要处理（2026-12-18）：
+             *   · sharedFromEditor：借的是编辑器的工作副本
+             *   · 编辑器认领了地图的 map_db_*：现在那份目录归编辑器了，
+             *     它要被换掉 —— 地图也得先放手，否则句柄悬空
+             *
+             * oldDir == null 表示「Works 整片要清掉了」（clearAllCache），
+             * 此时不管借的是哪个目录都得丢会话。
+             */
+            if (oldDir == null || s.workDir.absolutePath == oldDir) {
                 activity.lifecycleScope.launch {
                     if (visible) {
                         dropSessionAndWait()
@@ -553,7 +567,16 @@ class MapPageController(
             mapView?.selectionMode == true || (mapView?.selectedChunkCount() ?: 0) > 0,
         )
         applyChip(chipPlayer, playerOn)
+        /*
+         * 实体 chip：高亮 = 开关开着。有筛选时把数量写进文字，
+         * 和群系 chip 保持一致（收起抽屉也能知道筛了几个）。
+         */
         applyChip(chipEntities, entitiesOn)
+        chipEntities?.text = if (entityFilter.isEmpty()) {
+            activity.getString(R.string.map_drawer_chip_entities)
+        } else {
+            activity.getString(R.string.entity_filter_count, entityFilter.size)
+        }
         applyChip(chipBiomes, biomesOn)
         /*
          * chip 上带数量（2026-12-12）。
@@ -717,11 +740,31 @@ class MapPageController(
             mapView?.showSlime = slimeOn && currentDim == 0
             applyChips()
         }
+        /*
+         * 实体 chip（2026-12-18 按用户要求加重）。
+         *
+         * 用户原话：「实体也可以进行长按去筛选出要展示的或者不展示的，
+         * 就像群系那样，但是他实际上点击的行为像选区那样，但是不会有
+         * 另一个多出来的选择，只有点击开和关，以及长按它是有一个菜单
+         * 显示出来」。
+         *
+         * ```
+         * 单击 → 开 / 关（和以前一样，纯 toggle）
+         * 长按 → 筛选菜单（选哪些实体画、哪些不画）
+         * ```
+         *
+         * 与选区 chip 的差别：实体这里**不要求**先打开才能长按 ——
+         * 筛选本身和「看不看实体」是两件事。群系那边也是直接弹选择器。
+         */
         chipEntities?.setOnClickListener {
             entitiesOn = !entitiesOn
             activity.prefs?.edit()?.putBoolean("map_show_entities", entitiesOn)?.apply()
             mapView?.showEntities = entitiesOn
             applyChips()
+        }
+        chipEntities?.setOnLongClickListener {
+            openEntityPicker()
+            true
         }
         chipPlayer?.setOnClickListener {
             playerOn = !playerOn
@@ -1039,6 +1082,43 @@ class MapPageController(
         )
     }
 
+    // ── 实体筛选（2026-12-18）──
+
+    /**
+     * 打开实体筛选（长按实体 chip）。
+     *
+     * 列的是**当前存档里真实出现过的**实体，不是固定全集 ——
+     * 存档里没有僵尸却列一个「僵尸」，勾了也什么都看不到。
+     */
+    private fun openEntityPicker() {
+        val mv = mapView ?: return
+        val counts = mv.entityTypeCounts()
+        if (counts.isEmpty()) {
+            setStatus(activity.getString(R.string.entity_filter_empty))
+            return
+        }
+        EntityPickerDialog.show(
+            activity,
+            all = counts,
+            selected = entityFilter,
+            onPreview = { ids ->
+                // 实时预览：勾一下立刻看到效果
+                mv.setEntityFilter(ids)
+            },
+            onDone = { ids ->
+                entityFilter = ids
+                mv.setEntityFilter(ids)
+                // 筛了东西却把实体层关着，等于什么都没发生 —— 顺手打开
+                if (ids.isNotEmpty() && !entitiesOn) {
+                    entitiesOn = true
+                    activity.prefs?.edit()?.putBoolean("map_show_entities", true)?.apply()
+                    mv.showEntities = true
+                }
+                applyChips()
+            },
+        )
+    }
+
     // ── 浮动按钮（2026-12-09）──
 
     private fun setupFabs() {
@@ -1231,11 +1311,12 @@ class MapPageController(
         // 任何一步失败都停在原地，已成功的部分保留
         fun saveSpawnThenFinish() {
             val sp = spawn ?: run { done(true); return }
-            val datPath = s.currentLevelDatPath()
-            if (datPath == null) {
-                done(false)
-                return
-            }
+            /*
+             * 用 levelDatPath()：复用了编辑器 Works/level.dat 时
+             * currentLevelDatPath() 是 null（那不是我们复制的），
+             * 用它会让「保存重生点」无声失败（2026-12-18）。
+             */
+            val datPath = s.levelDatPath()
             vm.writeSpawnPoint(
                 activity, s.worldFolder, java.io.File(datPath),
                 sp.first, sp.second, sp.third,
@@ -1856,6 +1937,7 @@ class MapPageController(
                      */
                     mapView?.setBiomeMask(dimMask)
                     mapView?.setBiomeFilter(biomeFilter)
+                    mapView?.setEntityFilter(entityFilter)
                     mapView?.setBiomeMaskAlpha(biomeMaskAlpha)
                     mapView?.clearVisited()
                     mapView?.clearSlimeCache()
@@ -3005,6 +3087,7 @@ class MapPageController(
                      */
                     mapView?.setBiomeMask(prebuiltMask)
                     mapView?.setBiomeFilter(biomeFilter)
+                    mapView?.setEntityFilter(entityFilter)
                     mapView?.setBiomeMaskAlpha(biomeMaskAlpha)
                     mapView?.clearVisited()
                     mapView?.clearSlimeCache()

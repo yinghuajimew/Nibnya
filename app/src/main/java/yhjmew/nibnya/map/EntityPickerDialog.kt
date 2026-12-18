@@ -1,0 +1,257 @@
+package yhjmew.nibnya.map
+
+import android.content.Context
+import android.graphics.drawable.GradientDrawable
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import yhjmew.nibnya.util.FontAlertDialog
+import kotlin.math.roundToInt
+
+/**
+ * 实体筛选对话框（2026-12-18）。
+ *
+ * ## 用户要求
+ * 「实体也可以进行长按去筛选出要展示的或者不展示的，就像群系那样，
+ * 但是他实际上点击的行为像选区那样，但是不会有另一个多出来的选择，
+ * 只有点击开和关，以及长按它是有一个菜单显示出来」。
+ *
+ * 所以：单击 = 开关（在 MapPageController 里），长按 = 这个对话框。
+ *
+ * ## 为什么和群系选择器几乎一样
+ * 它们解决的是同一个问题：「存档里有一百种东西，我只想看清其中几种」。
+ * 布局、搜索、取消回滚都直接照搬 —— 用户学会一个就会用另一个。
+ * 区别只有两点：
+ *   · 左边用实体图标（而不是色块）
+ *   · 列的是**当前存档里真实出现过**的实体，不是固定全集
+ *
+ * ## 空集 = 不过滤
+ * 和群系那边一致：空集表示「都画」，而不是「一个都不画」。
+ * 「一个都不画」直接关掉实体层就完了，没必要多一种状态。
+ */
+object EntityPickerDialog {
+
+    /**
+     * @param all     当前维度出现过的实体 id → 数量
+     * @param selected 当前筛选（空集 = 全部显示）
+     * @param onPreview 勾选变化时的实时回调
+     */
+    fun show(
+        ctx: Context,
+        all: Map<String, Int>,
+        selected: Set<String>,
+        onPreview: (Set<String>) -> Unit,
+        onDone: (Set<String>) -> Unit,
+    ) {
+        if (all.isEmpty()) {
+            // 这个维度没有实体：说清楚，而不是弹一个空列表
+            FontAlertDialog.DlgBuilder(ctx)
+                .setTitle(ctx.getString(yhjmew.nibnya.R.string.entity_filter_title))
+                .setMessage(ctx.getString(yhjmew.nibnya.R.string.entity_filter_empty))
+                .setPositiveButton(ctx.getString(yhjmew.nibnya.R.string.btn_confirm), null)
+                .show()
+            return
+        }
+
+        val ids = all.keys.sorted()
+        val chosen = HashSet(selected)
+
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = dp(ctx, 14)
+            setPadding(pad, dp(ctx, 10), pad, 0)
+        }
+
+        // ── 搜索框 ──
+        val search = EditText(ctx).apply {
+            hint = ctx.getString(yhjmew.nibnya.R.string.entity_filter_search)
+            setSingleLine()
+            textSize = 14f
+        }
+        root.addView(
+            search,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+
+        // ── 列表（两列）──
+        val scroll = ScrollView(ctx)
+        val grid = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(grid)
+        root.addView(
+            scroll,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(ctx, 340),
+            ).apply { topMargin = dp(ctx, 8) },
+        )
+
+        fun rebuild(filter: String) {
+            // 记住滚动位置：每点一项都要重建列表，不还原会弹回顶部
+            val keepY = scroll.scrollY
+
+            grid.removeAllViews()
+
+            val f = filter.trim().lowercase()
+            val shown = ids.filter { id ->
+                if (f.isEmpty()) return@filter true
+                entityName(id).lowercase().contains(f) ||
+                    id.lowercase().contains(f)
+            }
+
+            var i = 0
+            while (i < shown.size) {
+                val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                val idA = shown[i]
+                row.addView(
+                    makeItem(ctx, idA, all[idA] ?: 0, chosen) {
+                        toggle(chosen, idA, onPreview)
+                        rebuild(search.text.toString())
+                    },
+                    LinearLayout.LayoutParams(0, dp(ctx, 40), 1f),
+                )
+                if (i + 1 < shown.size) {
+                    val idB = shown[i + 1]
+                    row.addView(
+                        makeItem(ctx, idB, all[idB] ?: 0, chosen) {
+                            toggle(chosen, idB, onPreview)
+                            rebuild(search.text.toString())
+                        },
+                        LinearLayout.LayoutParams(0, dp(ctx, 40), 1f),
+                    )
+                } else {
+                    row.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+                }
+                grid.addView(row)
+                i += 2
+            }
+
+            if (shown.isEmpty()) {
+                grid.addView(TextView(ctx).apply {
+                    text = ctx.getString(yhjmew.nibnya.R.string.entity_filter_none)
+                    setPadding(0, dp(ctx, 16), 0, 0)
+                    gravity = Gravity.CENTER
+                })
+            }
+
+            scroll.post { scroll.scrollTo(0, keepY) }
+        }
+
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) = rebuild(s?.toString() ?: "")
+        })
+
+        rebuild("")
+
+        val before = HashSet(selected)
+
+        FontAlertDialog.DlgBuilder(ctx)
+            .setTitle(ctx.getString(yhjmew.nibnya.R.string.entity_filter_title))
+            .setView(root)
+            .setNeutralButton(ctx.getString(yhjmew.nibnya.R.string.entity_filter_all)) { d, _ ->
+                // 「全部」= 清空筛选 = 不过滤
+                chosen.clear()
+                onDone(emptySet())
+                d.dismiss()
+            }
+            .setNegativeButton(ctx.getString(yhjmew.nibnya.R.string.btn_cancel)) { d, _ ->
+                onPreview(before)
+                d.dismiss()
+            }
+            .setPositiveButton(ctx.getString(yhjmew.nibnya.R.string.btn_ok)) { d, _ ->
+                // 全选等价于不过滤：不要留下「选了 156 项」这种没意义的状态
+                onDone(if (chosen.size >= all.size) emptySet() else HashSet(chosen))
+                d.dismiss()
+            }
+            .show()
+    }
+
+    private fun toggle(chosen: MutableSet<String>, id: String, onPreview: (Set<String>) -> Unit) {
+        if (!chosen.remove(id)) chosen.add(id)
+        onPreview(HashSet(chosen))
+    }
+
+    /**
+     * 显示名。
+     *
+     * 没有做完整的中文名表 —— 那要维护 150+ 条且每个版本都会变。
+     * 这里把 id 整理成人能读的形式：去掉命名空间、下划线转空格。
+     * 搜索同时匹配 id 和这个名字。
+     */
+    fun entityName(id: String): String =
+        id.substringAfter(':').replace('_', ' ')
+
+    /** 一行 = 勾选框 + 图标 + 名称 + 数量。 */
+    private fun makeItem(
+        ctx: Context,
+        id: String,
+        count: Int,
+        chosen: Set<String>,
+        onClick: () -> Unit,
+    ): View {
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setOnClickListener { onClick() }
+            isClickable = true
+            isFocusable = true
+        }
+
+        val on = id in chosen
+
+        row.addView(TextView(ctx).apply {
+            text = if (on) "☑" else "☐"
+            textSize = 15f
+            setPadding(0, 0, dp(ctx, 6), 0)
+            setTextColor(ctx.getColor(yhjmew.nibnya.R.color.c_link_lang))
+        })
+
+        /*
+         * 图标：查不到就画一个小圆点。
+         * 不能留空 —— 空位会让整行看起来没渲染好。
+         */
+        val iconRes = MinecraftIcons.entity(id)
+        row.addView(if (iconRes != null) {
+            ImageView(ctx).apply {
+                setImageResource(iconRes)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+        } else {
+            View(ctx).apply {
+                background = GradientDrawable().apply {
+                    setColor(0x66000000)
+                    cornerRadius = dp(ctx, 3).toFloat()
+                }
+            }
+        }, LinearLayout.LayoutParams(dp(ctx, 14), dp(ctx, 14)).apply { marginEnd = dp(ctx, 6) })
+
+        row.addView(TextView(ctx).apply {
+            text = entityName(id)
+            textSize = 12.5f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        row.addView(TextView(ctx).apply {
+            text = count.toString()
+            textSize = 11f
+            setTextColor(ctx.getColor(yhjmew.nibnya.R.color.app_text_secondary))
+            setPadding(dp(ctx, 4), 0, 0, 0)
+        })
+
+        return row
+    }
+
+    private fun dp(ctx: Context, v: Int): Int =
+        (v * ctx.resources.displayMetrics.density).roundToInt()
+}

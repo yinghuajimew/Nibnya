@@ -1222,6 +1222,12 @@ ID：%3$s
     <string name="biome_filter_all">全部</string>
     <string name="biome_filter_none">没有匹配的群系</string>
     <string name="biome_filter_count">群系 %1$d 个</string>
+    <string name="entity_filter_title">显示哪些实体</string>
+    <string name="entity_filter_search">搜索实体…</string>
+    <string name="entity_filter_all">全部</string>
+    <string name="entity_filter_none">没有匹配的实体</string>
+    <string name="entity_filter_empty">这个维度没有保存的实体</string>
+    <string name="entity_filter_count">实体 %1$d 种</string>
     <string name="biome_mask_alpha">遮罩 %1$d%%</string>
     <string name="map_cache_measuring">统计中…</string>
     <string name="map_btn_clear_tiles">清理瓦片</string>

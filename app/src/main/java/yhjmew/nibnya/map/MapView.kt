@@ -535,6 +535,23 @@ class MapView @JvmOverloads constructor(
     private var entities: List<MapEntity> = emptyList()
     private val entityIcons = HashMap<String, android.graphics.Bitmap?>()
 
+    /**
+     * 只画这些实体 id（2026-12-18）。
+     *
+     * 空集 = 不过滤（全部画）。和群系筛选同一个语义 ——
+     * 「空集 = 关掉筛选」，而不是「一个都不选」。
+     */
+    private var entityFilter: Set<String> = emptySet()
+
+    /** 每种实体各有多少个（筛选菜单据此列）。 */
+    fun entityTypeCounts(): Map<String, Int> =
+        entities.groupingBy { it.typeId }.eachCount()
+
+    fun setEntityFilter(ids: Set<String>) {
+        entityFilter = ids
+        invalidate()
+    }
+
     fun setEntities(list: List<MapEntity>) {
         entities = list
         invalidate()
@@ -2135,14 +2152,26 @@ class MapView @JvmOverloads constructor(
          * 撞格就被跳过 —— 表现就是「一滑动，羊驼一会儿没了一会儿又回来」。
          *
          * 改成用实体自身的世界坐标除格宽：平移时分组完全不变，
-         * 只有真正进出视野才会变。格宽按「屏幕上大约一个图标」换算，
-         * 所以放大时几乎不去重，缩小时才合并。
+         * 只有真正进出视野才会变。
+         *
+         * ## 格宽为什么**不能**跟着 bpp 变（2026-12-18 修）
+         * 原来写的是 `cellBlocks = size * bpp` —— 格宽随缩放连续变化，
+         * 于是**同一群实体**在缩放过程中会不断重新分组：
+         * 某一帧 A 和 B 同格（留下 A），下一帧格宽变了它们分到两格
+         * （A、B 都画），再下一帧又并回去。用户的描述是「显示实体进行
+         * 放大跟缩小会有闪烁的问题，就那种堆积在一块的」——正是这个。
+         *
+         * 现在格宽取**固定的世界尺寸**步进（2/4/8/16/32… 区块方块），
+         * 只在跨过档位时变一次，缩放时绝大多数帧分组完全一致。
+         * 档位跟当前 bpp 走，保证屏幕上一个图标格大约就是一个图标大。
          */
-        val cellBlocks = (size * bpp).coerceAtLeast(0.0001f)
+        val cellBlocks = dedupCellBlocks(bpp)
         val occupied = HashSet<Long>(512)
 
         for (e in entities) {
             if (drawn >= 300) break
+            // 筛选：空集不筛（与群系筛选取同一个语义）
+            if (entityFilter.isNotEmpty() && e.typeId !in entityFilter) continue
             val sx = px + ((e.x - centerX) / bpp).toFloat()
             val sy = py + ((e.z - centerZ) / bpp).toFloat()
             if (sx < -half || sx > width + half || sy < -half || sy > height + half) continue
@@ -2160,6 +2189,21 @@ class MapView @JvmOverloads constructor(
             )
             drawn++
         }
+    }
+
+    /**
+     * 实体去重的格宽（方块数）。
+     *
+     * 取 2 的幂（1、2、4、8、16、32、64…）：跨档时才变，
+     * 缩放过程中分组稳定 —— 避免图标闪烁。目标是一个格子在屏幕上
+     * 约等于一个图标大（20dp）。
+     */
+    private fun dedupCellBlocks(bpp: Float): Double {
+        val density = resources.displayMetrics.density
+        val want = (20f * density * bpp).toDouble().coerceAtLeast(1.0)
+        var cell = 1.0
+        while (cell * 2 <= want) cell *= 2.0
+        return cell
     }
 
     private fun drawPlayerMarker(canvas: Canvas, px: Float, py: Float) {

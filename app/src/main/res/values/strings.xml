@@ -1228,6 +1228,12 @@ The file will be removed permanently.</string>
     <string name="biome_filter_all">All</string>
     <string name="biome_filter_none">No match</string>
     <string name="biome_filter_count">Biomes (%1$d)</string>
+    <string name="entity_filter_title">Which entities</string>
+    <string name="entity_filter_search">Search entities…</string>
+    <string name="entity_filter_all">All</string>
+    <string name="entity_filter_none">No matching entities</string>
+    <string name="entity_filter_empty">No saved entities in this dimension</string>
+    <string name="entity_filter_count">%1$d types</string>
     <string name="biome_mask_alpha">Mask %1$d%%</string>
     <string name="map_cache_measuring">Measuring…</string>
     <string name="map_btn_clear_tiles">Clear tiles</string>

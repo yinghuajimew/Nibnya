@@ -295,6 +295,40 @@ class MapSession private constructor(
                 throw IllegalStateException("数据库目录为空，无法读取地形：${srcDb.absolutePath}")
             }
 
+            /*
+             * 把自己复制出来的目录也登记成「这个存档的工作副本」
+             * （2026-12-18）。
+             *
+             * ## 为什么
+             * 用户原话：「如果我先点击好存档，但是我没有点击编辑玩家。
+             * 那么去点击地图，地图依旧正常被缓存出来，但是他不会去点击
+             * 编辑玩家让他去加载出 working_db 而是，还是旧的 map_db」。
+             *
+             * 不登记的话，地图这份 `map_db_*` 对编辑器完全不透明 ——
+             * 之后点「编辑玩家」，编辑器看不到它，会再复制一份
+             * `working_db_*`，于是又变成两份完整副本。
+             *
+             * 登记之后 `SessionStore.findForWorld` 能找到它，
+             * [WorldViewModel.loadPlayerData] 的复用分支会直接认领，
+             * 不再复制。
+             *
+             * 只在「保留工作副本」开启、且目录名是稳定的
+             * `map_db_<hash>` 时登记 —— `map_db_tmp_*` 会话结束就删，
+             * 登记了只会留下孤儿元数据。
+             */
+            if (!sharedFromEditor && keepCopy && workDir.name.startsWith("map_db_")) {
+                try {
+                    vm.registerSessionCopy(
+                        ctx = ctx,
+                        dbDir = workDir,
+                        worldFolder = worldFolder,
+                        worldDir = worldDir,
+                    )
+                } catch (e: Throwable) {
+                    AppLogger.warn("MapSession", "登记工作副本失败：${e.message}")
+                }
+            }
+
             val session = MapSession(workDir, worldFolder, worldDir)
             session.worksRoot = vm.worksDir(ctx)
             /*
@@ -518,10 +552,24 @@ class MapSession private constructor(
     /**
      * 把 level.dat 弄到「一定能读」的位置。
      *
-     * 顺序与 db 一致：
-     *   ① 能直接读 → 原地读（老版本路径 `/storage/emulated/0/games/...`
+     * 顺序：
+     *   ① 编辑器已经复制过一份（`Works/level.dat`）→ 直接用它（2026-12-18）
+     *   ② 原存档能直接读 → 原地读（老版本路径 `/storage/emulated/0/games/...`
      *      就是这种情况，本来就没问题）
-     *   ② 读不了 → Shizuku 复制到兜底目录，再拉回工作副本
+     *   ③ 读不了 → Shizuku 复制到兜底目录，再拉回工作副本
+     *
+     * ## 为什么先看编辑器那份
+     * 用户原话：「map_level_1797602448878.dat, level.dat 也是如此 但是情况
+     * 和这个不一样，它是会多复制出来一份，应该直接用原来的就可以，
+     * 而不是说还要再复制」。
+     *
+     * 打开存档时编辑器已经把 level.dat 复制到 `Works/level.dat` 了
+     * （[WorldViewModel.loadLevelDat]），地图再抄一份 `map_level_*.dat`
+     * 是纯重复。而且两份内容一旦分叉（一边改了没同步），地图的种子层
+     * 就会和存档对不上。
+     *
+     * ⚠️ 只**读**它，不写、也不标记成「我们复制的」（levelDatCopy 保持
+     *    null），这样 cleanupCopies 不会把编辑器的文件删掉。
      *
      * ## 为什么用「读一个字节」来判断而不是 `canRead()`
      * `File.canRead()` 在分区存储下会对 `Android/data` 里的文件
@@ -535,13 +583,29 @@ class MapSession private constructor(
             return
         }
 
-        // ① 试试原地读
+        /*
+         * ① 编辑器复制过的那份。
+         *
+         * ⚠️ `Works/level.dat` 是**所有世界共用**的一个文件名 ——
+         *    必须确认编辑器当前打开的就是这个世界，否则会把 A 的
+         *    种子/出生点画到 B 的地图上（两层完全错位）。
+         */
+        if (vm.lastLoadedWorldFolder == worldFolder) {
+            val editorCopy = File(vm.worksDir(ctx), yhjmew.nibnya.MainActivity.LEVEL_DAT_NAME)
+            if (editorCopy.isFile && editorCopy.length() > 0L && probeReadable(editorCopy)) {
+                levelDatFile = editorCopy
+                AppLogger.info("MapSession", "直接复用编辑器的 level.dat：${editorCopy.name}")
+                return
+            }
+        }
+
+        // ② 试试原地读
         if (probeReadable(src)) {
             levelDatFile = src
             return
         }
 
-        // ② Shizuku 中转
+        // ③ Shizuku 中转
         val fallback = File(vm.worksDir(ctx), "map_level_${System.currentTimeMillis()}.dat")
         val ok = try {
             val bridgeRoot = yhjmew.nibnya.MainActivity.BRIDGE_ROOT
@@ -1320,6 +1384,19 @@ class MapSession private constructor(
      * 清理逻辑据此判断「能不能删」—— 绝不误删 Minecraft 的文件。
      */
     fun currentLevelDatPath(): String? = levelDatCopy?.absolutePath
+
+    /**
+     * 本会话**读**的 level.dat 路径（2026-12-18）。
+     *
+     * 与 [currentLevelDatPath] 的区别：
+     *   · currentLevelDatPath = 我们自己复制出来的那份（可删）
+     *   · 这个 = 实际在读的那份（可能是编辑器的 Works/level.dat，也可能是原存档）
+     *
+     * 写重生点这类「要解析 level.dat」的操作必须用这个 ——
+     * 用 currentLevelDatPath 时，一旦复用了编辑器的副本就返回 null，
+     * 写重生点会直接失败。
+     */
+    fun levelDatPath(): String = levelDatFile.absolutePath
 
     fun cleanupCopies() {
         levelDatCopy?.let { f ->
