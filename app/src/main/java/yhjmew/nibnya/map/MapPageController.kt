@@ -148,6 +148,14 @@ class MapPageController(
         tvRadius?.setOnClickListener { showRadiusMenu() }
         updateRadiusLabel()
 
+        /*
+         * 装维度配置表（2026-12-18）。
+         *
+         * ChunkReader 扫子区块用的 yIndex 范围从这张表来 ——
+         * 自定义维度可以有自己 min/max 高度，不再写死主世界的 -4..19。
+         */
+        yhjmew.nibnya.map.DimensionConfig.install(activity)
+
         currentDim = MapSettings.dimension(activity)
         updateDimLabel()
         tvDim?.setOnClickListener { showDimMenu() }
@@ -279,6 +287,29 @@ class MapPageController(
 
         activity.lifecycleScope.launch {
             vm.worldList.collect { updateWorldLabel() }
+        }
+
+        /*
+         * 编辑器要换掉工作副本时（2026-12-18）。
+         *
+         * 地图现在会直接借用编辑器的 working_db_*（见 [MapSession] 的
+         * sharedFromEditor）。编辑器保存后会把旧工作副本删掉、换一个新
+         * 目录 —— 如果地图还握着旧的，句柄就指向一个已被删除的目录。
+         *
+         * 收到通知：丢弃会话并重开一次（会重新借新目录）。
+         */
+        vm.onSharedWorkingReplaced = onShared@{ oldDir ->
+            val s = session ?: return@onShared
+            if (s.sharedFromEditor && s.workDir.absolutePath == oldDir) {
+                activity.lifecycleScope.launch {
+                    if (visible) {
+                        dropSessionAndWait()
+                        if (folder != null) openWorld()
+                    } else {
+                        pendingReload = true
+                    }
+                }
+            }
         }
 
         /*
@@ -1243,29 +1274,50 @@ class MapPageController(
      * 有 dim 3、4…… 菜单应该列出「真有的」，而不是摆着三个点进去
      * 全是空的。
      */
+    /**
+     * 维度菜单（2026-12-18 第三版，参考 NaroX）。
+     *
+     * ## 从「扫存档」改成「读配置表」
+     * 上一版是全库扫一遍 db，看有哪些维度号 —— 那样**不能凭空创建**
+     * 维度：游戏还没生成过区块的维度永远不出现。
+     *
+     * 用户原话：「自定义维度你可以看看 narox……实际上是能让编辑器
+     * 创建出来的」。NaroX 的做法是一张可编辑的维度配置表
+     * （[DimensionConfig]）：
+     *
+     * ```
+     * 0 主世界    -64..320
+     * 1 下界       0..128
+     * 2 末地       0..256
+     * 3 暮色森林   0..256   ← 用户可以自己加
+     * ```
+     *
+     * 菜单里再加一项「维度配置」，进去可以增删改、上下移。
+     *
+     * 另外仍保留一次「扫存档」：配置表里没有、但 db 里真有的维度号
+     * 也列出来（标成「维度 N」），免得模组维度完全看不见。
+     */
     private fun showDimMenu() {
+        val cfg = yhjmew.nibnya.map.DimensionConfig.list(activity)
         val s = session
         if (s == null) {
-            showDimMenuWith(intArrayOf(
-                MapSettings.DIM_OVERWORLD,
-                MapSettings.DIM_NETHER,
-                MapSettings.DIM_END,
-            ))
+            showDimMenuWith(cfg.map { it.id }.toIntArray())
             return
         }
         activity.lifecycleScope.launch {
-            val dims = withContext(Dispatchers.IO) {
+            val found = withContext(Dispatchers.IO) {
                 try {
                     yhjmew.nibnya.map.ChunkIndex(s.database().rawDb()).dimensions()
                 } catch (_: Throwable) {
-                    intArrayOf(
-                        MapSettings.DIM_OVERWORLD,
-                        MapSettings.DIM_NETHER,
-                        MapSettings.DIM_END,
-                    )
+                    IntArray(0)
                 }
             }
-            if (dims.isNotEmpty()) showDimMenuWith(dims)
+            /*
+             * 配置表的顺序 = 菜单顺序；去重后把存档里多出来的追加到末尾。
+             */
+            val ordered = cfg.map { it.id }.toMutableList()
+            found.forEach { d -> if (d !in ordered) ordered.add(d) }
+            if (ordered.isNotEmpty()) showDimMenuWith(ordered.toIntArray(), allowConfig = true)
         }
     }
 
@@ -1275,23 +1327,39 @@ class MapPageController(
      * 自定义维度没有名字可读（Bedrock 的维度定义不在 db 里，在行为包中），
      * 所以直接报维度号 —— 比编一个名字诚实。
      */
-    private fun dimName(dim: Int): String = activity.getString(
-        when (dim) {
-            MapSettings.DIM_OVERWORLD -> R.string.map_dim_overworld
-            MapSettings.DIM_NETHER -> R.string.map_dim_nether
-            MapSettings.DIM_END -> R.string.map_dim_end
-            else -> R.string.map_dim_custom
-        },
-        dim,
-    )
+    private fun dimName(dim: Int): String {
+        /*
+         * 配置表里如果用户起了名字，就用它（NaroX 也允许改维度名）。
+         */
+        val custom = yhjmew.nibnya.map.DimensionConfig.find(activity, dim)
+            ?.name?.takeIf { it.isNotBlank() }
+        if (custom != null) return custom
+        return activity.getString(
+            when (dim) {
+                MapSettings.DIM_OVERWORLD -> R.string.map_dim_overworld
+                MapSettings.DIM_NETHER -> R.string.map_dim_nether
+                MapSettings.DIM_END -> R.string.map_dim_end
+                else -> R.string.map_dim_custom
+            },
+            dim,
+        )
+    }
 
-    private fun showDimMenuWith(dims: IntArray) {
-        val labels = dims.map { dimName(it) }.toTypedArray()
+    private fun showDimMenuWith(dims: IntArray, allowConfig: Boolean = false) {
+        val labels = dims.map { dimName(it) }.toMutableList()
+        if (allowConfig) {
+            labels.add(activity.getString(R.string.map_dim_config_menu))
+        }
         val sel = dims.indexOf(currentDim).coerceAtLeast(0)
         FontAlertDialog.DlgBuilder(activity)
             .setTitle(activity.getString(R.string.map_dim_title))
-            .setSingleChoiceItems(labels, sel) { dialog, which ->
+            .setSingleChoiceItems(labels.toTypedArray(), sel) { dialog, which ->
                 dialog.dismiss()
+                if (which >= dims.size) {
+                    /* 「维度配置…」那一项 */
+                    showDimensionConfig()
+                    return@setSingleChoiceItems
+                }
                 val target = dims[which]
                 if (target == currentDim) return@setSingleChoiceItems
                 currentDim = target
@@ -1302,19 +1370,175 @@ class MapPageController(
                 clearPending()
                 MapSettings.setDimension(activity, target)
                 updateDimLabel()
-                /*
-                 * 换维度只需改数据源的维度，**不用重新 openWorld()**：
-                 *
-                 *   · 各维度的瓦片键本来就不同，共存于 LRU 里
-                 *   · 重开要走 MapSession.open()，那里面有一次 Shizuku
-                 *     拷贝 + 全库扫描，日志里实测阻塞主线程 2016ms → ANR
-                 *
-                 * 但锚点还是得重算：优先用这个维度存档里的第一个区块，
-                 * 没有就用种子层出生点。
-                 */
                 switchDimension(target)
             }
             .setNegativeButton(activity.getString(R.string.btn_cancel), null)
+            .show()
+    }
+
+    /**
+     * 「维度配置」界面（2026-12-18，参考 NaroX）。
+     *
+     * 一行一条维度，显示：
+     * ```
+     * 名称 / 类型 id / 默认高度 / 最大高度 / 最低高度
+     * ```
+     * 点一条进入编辑；长按给 上移 / 下移 / 删除。
+     * 右上（标题栏下的「添加」）可以加一条。
+     *
+     * 约束（同 NaroX）：
+     *   · 至少保留一条
+     *   · 必须保留类型 0（主世界）
+     *   · 类型 id 不能重复
+     */
+    private fun showDimensionConfig() {
+        val act = activity
+        fun rebuild() {
+            val cfg = yhjmew.nibnya.map.DimensionConfig.list(act)
+            val labels = cfg.map { e ->
+                val nm = if (e.name.isNotBlank()) e.name else dimName(e.id)
+                "$nm  (id=${e.id})  [${e.minHeight}..${e.maxHeight}]"
+            }.toMutableList()
+            labels.add(act.getString(R.string.map_dim_config_add))
+
+            FontAlertDialog.DlgBuilder(act)
+                .setTitle(act.getString(R.string.map_dim_config_title))
+                .setItems(labels.toTypedArray()) { _, which ->
+                    if (which >= cfg.size) {
+                        showDimensionEdit(null) { rebuild() }
+                    } else {
+                        val e = cfg[which]
+                        showDimensionEntryActions(e) { rebuild() }
+                    }
+                }
+                .setNeutralButton(act.getString(R.string.map_dim_config_reset)) { _, _ ->
+                    yhjmew.nibnya.map.DimensionConfig.reset(act)
+                    yhjmew.nibnya.map.DimensionConfig.install(act)
+                    updateDimLabel()
+                    rebuild()
+                }
+                .setNegativeButton(act.getString(R.string.btn_cancel), null)
+                .show()
+        }
+        rebuild()
+    }
+
+    /** 点某一条维度：编辑 / 删除 / 上移 / 下移。 */
+    private fun showDimensionEntryActions(
+        e: yhjmew.nibnya.map.DimensionConfig.Entry,
+        onChanged: () -> Unit,
+    ) {
+        val act = activity
+        val actions = ArrayList<Pair<String, () -> Unit>>(4)
+        actions += act.getString(R.string.map_dim_config_edit) to {
+            showDimensionEdit(e) { onChanged() }
+        }
+        actions += act.getString(R.string.map_dim_config_move_up) to {
+            if (yhjmew.nibnya.map.DimensionConfig.move(act, e.id, -1)) {
+                yhjmew.nibnya.map.DimensionConfig.install(act)
+                onChanged()
+            }
+        }
+        actions += act.getString(R.string.map_dim_config_move_down) to {
+            if (yhjmew.nibnya.map.DimensionConfig.move(act, e.id, +1)) {
+                yhjmew.nibnya.map.DimensionConfig.install(act)
+                onChanged()
+            }
+        }
+        if (e.id != 0) {
+            actions += act.getString(R.string.btn_delete) to {
+                if (yhjmew.nibnya.map.DimensionConfig.remove(act, e.id)) {
+                    yhjmew.nibnya.map.DimensionConfig.install(act)
+                    onChanged()
+                } else {
+                    setStatus(act.getString(R.string.map_dim_config_cannot_delete))
+                }
+            }
+        }
+        FontAlertDialog.DlgBuilder(act)
+            .setTitle(dimName(e.id))
+            .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
+                actions.getOrNull(which)?.second?.invoke()
+            }
+            .setNegativeButton(act.getString(R.string.btn_cancel), null)
+            .show()
+    }
+
+    /**
+     * 新增 / 编辑一条维度配置。
+     *
+     * 用一列输入框而不是复杂表单：字段只有 5 个，做成一个纵向
+     * LinearLayout + 5 个 EditText 最省事也最容易看清。
+     */
+    private fun showDimensionEdit(
+        existing: yhjmew.nibnya.map.DimensionConfig.Entry?,
+        onChanged: () -> Unit,
+    ) {
+        val act = activity
+        val dp = act.resources.displayMetrics.density
+        fun box(hint: String, value: String, inputType: Int = android.text.InputType.TYPE_CLASS_NUMBER): android.widget.EditText =
+            android.widget.EditText(act).apply {
+                this.hint = hint
+                setText(value)
+                setSingleLine()
+                this.inputType = inputType
+                AppFont.apply(this)
+            }
+
+        val nameBox = box(
+            act.getString(R.string.map_dim_config_field_name),
+            existing?.name ?: "",
+            android.text.InputType.TYPE_CLASS_TEXT,
+        )
+        val idBox = box(act.getString(R.string.map_dim_config_field_id), (existing?.id ?: 3).toString())
+        val defBox = box(act.getString(R.string.map_dim_config_field_default), (existing?.defaultHeight ?: 64).toString())
+        val maxBox = box(act.getString(R.string.map_dim_config_field_max), (existing?.maxHeight ?: 256).toString())
+        val minBox = box(act.getString(R.string.map_dim_config_field_min), (existing?.minHeight ?: 0).toString())
+
+        val wrap = android.widget.LinearLayout(act).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            val pad = (16 * dp).toInt()
+            setPadding(pad, pad, pad, pad)
+            addView(nameBox); addView(idBox); addView(defBox); addView(maxBox); addView(minBox)
+        }
+
+        FontAlertDialog.DlgBuilder(act)
+            .setTitle(
+                act.getString(
+                    if (existing == null) R.string.map_dim_config_add else R.string.map_dim_config_edit
+                )
+            )
+            .setView(wrap)
+            .setPositiveButton(act.getString(R.string.btn_confirm)) { _, _ ->
+                val id = idBox.text.toString().trim().toIntOrNull()
+                if (id == null || id < 0) {
+                    setStatus(act.getString(R.string.map_dim_config_bad_id))
+                    return@setPositiveButton
+                }
+                val e = yhjmew.nibnya.map.DimensionConfig.Entry(
+                    id = id,
+                    name = nameBox.text.toString().trim(),
+                    defaultHeight = defBox.text.toString().trim().toIntOrNull() ?: 64,
+                    maxHeight = maxBox.text.toString().trim().toIntOrNull() ?: 256,
+                    minHeight = minBox.text.toString().trim().toIntOrNull() ?: 0,
+                )
+                if (e.maxHeight <= e.minHeight) {
+                    setStatus(act.getString(R.string.map_dim_config_bad_range))
+                    return@setPositiveButton
+                }
+                if (existing == null) {
+                    if (!yhjmew.nibnya.map.DimensionConfig.add(act, e)) {
+                        setStatus(act.getString(R.string.map_dim_config_dup_id, id))
+                        return@setPositiveButton
+                    }
+                } else {
+                    yhjmew.nibnya.map.DimensionConfig.update(act, e.copy(id = existing.id))
+                }
+                yhjmew.nibnya.map.DimensionConfig.install(act)
+                updateDimLabel()
+                onChanged()
+            }
+            .setNegativeButton(act.getString(R.string.btn_cancel), null)
             .show()
     }
 
@@ -1704,6 +1928,16 @@ class MapPageController(
         }
 
         /*
+         * 修复 DB（2026-12-18，参考 NaroX）。
+         *
+         * 低频兜底功能：存档「打不开 / 区块数据错误」时才用。
+         * 放在 ⋮ 里，和「重新加载地图」一样属于工具类。
+         */
+        if (hasSession) {
+            items += activity.getString(R.string.map_more_repair_db) to { confirmRepairDb() }
+        }
+
+        /*
          * ⋮ 里**不再**列任何选区项（2026-12-17）。
          *
          * 用户原话：「选区还是会被那三个点影响到」——
@@ -1952,6 +2186,94 @@ class MapPageController(
     }
 
     /**
+     * 「修改区块版本」对话框（2026-12-18，参考 NaroX）。
+     *
+     * 先读出这个区块现有的子区块版本分布，再让用户选转成哪个：
+     * ```
+     * 当前：v9 × 24
+     * [ 转成 v8 (旧版) ]
+     * [ 转成 v9 (1.18+) ]
+     * ```
+     * 只有一种版本时也允许转 —— 用户可能就是「想转成另一种」。
+     */
+    private fun showChunkVersion(cx: Int, cz: Int) {
+        val s = session ?: return
+        val act = activity
+        activity.lifecycleScope.launch {
+            val versions = withContext(Dispatchers.IO) {
+                try {
+                    s.subChunkVersions(cx, cz, currentDim)
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            if (versions == null) {
+                setStatus(act.getString(R.string.map_chunk_repair_failed))
+                return@launch
+            }
+            if (versions.isEmpty()) {
+                setStatus(act.getString(R.string.map_chunk_version_nothing))
+                return@launch
+            }
+            val desc = versions.entries.joinToString("  ") { "v${it.key} × ${it.value}" }
+            val actions = listOf(
+                act.getString(R.string.map_chunk_version_to_v9) to true,
+                act.getString(R.string.map_chunk_version_to_v8) to false,
+            )
+            FontAlertDialog.DlgBuilder(act)
+                .setTitle(act.getString(R.string.map_chunk_version_title, cx, cz))
+                .setMessage(act.getString(R.string.map_chunk_version_current, desc))
+                .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
+                    val toV9 = actions.getOrNull(which)?.second ?: return@setItems
+                    vm.convertChunkVersion(
+                        act, folder ?: return@setItems, cx, cz, currentDim,
+                        s.workDir.absolutePath, toV9,
+                    ) { ok, n ->
+                        if (ok) {
+                            setStatus(act.getString(R.string.map_chunk_version_done, n))
+                            reloadMap()
+                        } else {
+                            setStatus(act.getString(R.string.map_chunk_version_failed))
+                        }
+                    }
+                }
+                .setNegativeButton(act.getString(R.string.btn_cancel), null)
+                .show()
+        }
+    }
+
+    /**
+     * 「修复 DB」确认（2026-12-18，参考 NaroX）。
+     *
+     * 这是**兜底**操作：平时不该用到。所以先给一段说明，
+     * 确认后才动 —— 它会丢弃读不出来的键。
+     */
+    private fun confirmRepairDb() {
+        val s = session ?: run {
+            setStatus(activity.getString(R.string.map_more_nothing_here))
+            return
+        }
+        val act = activity
+        FontAlertDialog.DlgBuilder(act)
+            .setTitle(act.getString(R.string.map_more_repair_db))
+            .setMessage(act.getString(R.string.map_repair_db_hint))
+            .setPositiveButton(act.getString(R.string.btn_confirm)) { _, _ ->
+                vm.repairDb(
+                    act, folder ?: return@setPositiveButton, s.workDir.absolutePath,
+                ) { ok, n ->
+                    if (ok) {
+                        setStatus(act.getString(R.string.map_repair_db_done, n))
+                        reloadMap()
+                    } else {
+                        setStatus(act.getString(R.string.map_repair_db_failed))
+                    }
+                }
+            }
+            .setNegativeButton(act.getString(R.string.btn_cancel), null)
+            .show()
+    }
+
+    /**
      * 「区块修复」对话框（2026-12-18，待办第 8 项）。
      *
      * 用户原话：「区块修复：检测损坏或缺失的区块，提供重建 / 删除」。
@@ -2002,6 +2324,9 @@ class MapPageController(
 
             if (health.isBroken || health.isMissing) {
                 val actions = listOf(
+                    act.getString(R.string.map_chunk_action_version) to {
+                        showChunkVersion(cx, cz)
+                    },
                     act.getString(R.string.map_chunk_action_rebuild) to {
                         vm.applyChunkEdit(
                             act, folder ?: return@to, cx, cz, currentDim,
@@ -2038,12 +2363,26 @@ class MapPageController(
                     .setNegativeButton(act.getString(R.string.btn_cancel), null)
                     .show()
             } else {
+                /*
+                 * 健康区块（2026-12-18 补）。
+                 *
+                 * 上一版这里只给一个「知道了」—— 但「修改区块版本」是
+                 * **独立操作**（NaroX 也是单独一项）：用户可能就是想把
+                 * 旧 v8 存档转成 v9（或反过来），和区块健不健康无关。
+                 * 所以给一个「修改区块版本」的入口。
+                 */
+                val actions = listOf(
+                    act.getString(R.string.map_chunk_action_version) to {
+                        showChunkVersion(cx, cz)
+                    },
+                )
                 FontAlertDialog.DlgBuilder(act)
                     .setTitle(act.getString(R.string.map_chunk_repair_title, cx, cz))
-                    .setMessage(
-                        stateText + "\n\n" + act.getString(R.string.map_chunk_repair_healthy_hint)
-                    )
-                    .setPositiveButton(act.getString(R.string.btn_confirm), null)
+                    .setMessage(stateText + "\n\n" + act.getString(R.string.map_chunk_repair_healthy_hint))
+                    .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
+                        actions.getOrNull(which)?.second?.invoke()
+                    }
+                    .setNegativeButton(act.getString(R.string.btn_cancel), null)
                     .show()
             }
         }

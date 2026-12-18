@@ -1342,4 +1342,34 @@ ID：%3$s
     <string name="map_chunk_editor_set_biome">设置这个区块的群系</string>
     <string name="map_chunk_editor_biome_done">群系已修改</string>
     <string name="map_chunk_editor_biome_failed">群系修改失败</string>
+    <string name="map_dim_config_menu">维度配置…</string>
+    <string name="map_dim_config_title">维度配置</string>
+    <string name="map_dim_config_add">＋ 添加维度</string>
+    <string name="map_dim_config_edit">编辑</string>
+    <string name="map_dim_config_move_up">上移</string>
+    <string name="map_dim_config_move_down">下移</string>
+    <string name="map_dim_config_reset">恢复默认</string>
+    <string name="map_dim_config_field_name">名称</string>
+    <string name="map_dim_config_field_id">维度类型 id（0 = 主世界）</string>
+    <string name="map_dim_config_field_default">默认高度</string>
+    <string name="map_dim_config_field_max">最大高度</string>
+    <string name="map_dim_config_field_min">最低高度</string>
+    <string name="map_dim_config_cannot_delete">主世界维度不能删除</string>
+    <string name="map_dim_config_bad_id">无效的 id</string>
+    <string name="map_dim_config_bad_range">最大高度必须大于最低高度</string>
+    <string name="map_dim_config_dup_id">维度类型 %1$d 已存在</string>
+    <string name="map_chunk_action_version">修改区块版本（v8 ↔ v9）</string>
+    <string name="map_chunk_version_title">区块版本 (%1$d, %2$d)</string>
+    <string name="map_chunk_version_current">当前：%1$s</string>
+    <string name="map_chunk_version_to_v9">转成 v9（1.18+）</string>
+    <string name="map_chunk_version_to_v8">转成 v8（旧版）</string>
+    <string name="map_chunk_version_done">已转换 %1$d 个子区块</string>
+    <string name="map_chunk_version_failed">版本转换失败</string>
+    <string name="map_chunk_version_nothing">没有可转换的子区块</string>
+    <string name="map_more_repair_db">修复数据库…</string>
+    <string name="map_repair_db_hint">把能读出来的数据重新打包成一份新的数据库。读不出来的条目会被丢弃。会先自动备份。</string>
+    <string name="map_repair_db_done">数据库已修复（%1$d 条键）</string>
+    <string name="map_repair_db_failed">数据库修复失败</string>
+    <string name="audit_chunk_version">修改区块版本</string>
+    <string name="audit_db_repair">修复数据库</string>
 </resources>

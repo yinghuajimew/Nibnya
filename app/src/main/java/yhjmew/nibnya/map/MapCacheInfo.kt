@@ -101,13 +101,20 @@ object MapCacheInfo {
      *
      * ⚠️ 代价最大：下次打开任何世界都要重新复制整个 `db/`。
      *
+     * ## 不删 working_db_*（2026-12-18）
+     * 地图现在**直接借用**编辑器的工作副本（[MapSession.sharedFromEditor]）。
+     * 如果把 working_db_* 也清掉，那不仅让编辑器丢失未保存的编辑，
+     * 还会让地图会话握着一个刚被删掉的目录（句柄悬空）。
+     *
+     * 所以这里只清「地图自己复制出来的」map_db_* 与 mcworld_*；
+     * working_db_* 归编辑器管（它有自己的 [cleanDirContent] 与过期策略）。
+     *
      * @param keep 当前正在使用的目录名；为 null 表示全清
      */
     fun clearWorkCopies(worksRoot: File, keep: String? = null): Boolean = try {
         worksRoot.listFiles()
             ?.filter { it.isDirectory && (
                 it.name.startsWith("map_db_") ||
-                    it.name.startsWith("working_db_") ||
                     it.name.startsWith("mcworld_")
                 ) }
             ?.filter { it.name != keep }

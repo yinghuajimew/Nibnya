@@ -48,6 +48,19 @@ class MapSession private constructor(
         private set
 
     /**
+     * 这个工作目录是不是**从编辑器借来的**（2026-12-18）。
+     *
+     * true = `workDir` 就是编辑器的 `working_db_*`，它属于编辑器：
+     * 会话结束时**不能删**（那些可能是未保存的编辑），
+     * 清理工作副本（[pruneWorks]）时也要跳过。
+     *
+     * 地图页和编辑器共用同一个目录 → 少一份完整副本，
+     * 而且编辑器改了东西（方块、村庄…）地图立刻能看到。
+     */
+    var sharedFromEditor: Boolean = false
+        internal set
+
+    /**
      * 这个工作副本是临时的吗（2026-12-16）。
      *
      * 用户在设置里关掉「保留工作副本」时为 true：
@@ -191,6 +204,36 @@ class MapSession private constructor(
              * worldFolder 可能含中文、空格、`=` 等字符，直接做目录名
              * 在不同文件系统上行为不一致。取短哈希最省事。
              */
+            /*
+             * ── 复用编辑器的工作副本（2026-12-18）──
+             *
+             * 用户原话：「我的建议是把 map 的也合并到 working……
+             * 一个存档是 512mb，已经复制了一遍，就在工作目录里，
+             * 不用再多复制一遍给地图用，这样子能省出 512mb」。
+             *
+             * 编辑器此刻如果打开的是同一个存档，它的 working_db_* 就是
+             * 一份现成、完整的 db。地图直接借来读 —— 不再建 map_db_*。
+             *
+             * ⚠️ 借来的目录**不能删**（那是编辑器的工作副本，里面可能有
+             *    未保存的编辑）。所以这里用 sharedFromEditor 标记，
+             *    close / prune 时都要跳过它。
+             */
+            val shared = vm.mapSharedWorkingDir(worldFolder)
+            val sharedFromEditor = shared != null
+
+            /*
+             * 借来的目录：不再复制，直接当工作目录用。
+             * 但里面可能残着 LOCK/LOG —— 删掉它们（只是临时文件）。
+             */
+            if (shared != null) {
+                try {
+                    File(shared, "LOCK").takeIf { it.exists() }?.delete()
+                    File(shared, "LOG").takeIf { it.exists() }?.delete()
+                    File(shared, "LOG.old").takeIf { it.exists() }?.delete()
+                } catch (_: Throwable) {
+                }
+            }
+
             val stableId = worldFolder.hashCode().toUInt().toString(16)
             val keepCopy = MapSettings.keepMapCopies(ctx)
             /*
@@ -202,8 +245,8 @@ class MapSession private constructor(
              * 兜住，但用户既然明确关掉了保留，就不该还占着磁盘。
              */
             val dirName = if (keepCopy) "map_db_$stableId" else "map_db_tmp_${System.currentTimeMillis()}"
-            val workDir = File(vm.worksDir(ctx), dirName)
-            if (!workDir.exists()) workDir.mkdirs()
+            val workDir = shared ?: File(vm.worksDir(ctx), dirName)
+            if (!sharedFromEditor && !workDir.exists()) workDir.mkdirs()
 
             /*
              * ⚠️ 「能列出文件」不等于「能读文件」。
@@ -215,8 +258,12 @@ class MapSession private constructor(
              *
              * 现在按**实际复制成功的文件数**判定：一个都没读到，
              * 就当作读不了，转 Shizuku。
+             *
+             * sharedFromEditor 时不走复制（目录已经是现成的）。
              */
-            val copied = if (srcDb.exists() && srcDb.isDirectory) {
+            val copied = if (sharedFromEditor) {
+                workDir.listFiles()?.count { it.isFile } ?: 0
+            } else if (srcDb.exists() && srcDb.isDirectory) {
                 syncIncremental(srcDb, workDir)
             } else {
                 0
@@ -225,7 +272,7 @@ class MapSession private constructor(
             val empty = workDir.listFiles().isNullOrEmpty() ||
                 (workDir.listFiles()?.none { it.isFile } ?: true)
 
-            if (copied == 0 || empty) {
+            if (!sharedFromEditor && (copied == 0 || empty)) {
                 AppLogger.warn(
                     "MapSession",
                     "普通复制得到空库（copied=$copied），改走 Shizuku：${srcDb.absolutePath}"
@@ -250,6 +297,10 @@ class MapSession private constructor(
 
             val session = MapSession(workDir, worldFolder, worldDir)
             session.worksRoot = vm.worksDir(ctx)
+            /*
+             * 借来的目录（编辑器的工作副本）：会话结束 / 清理时绝不能删它。
+             */
+            session.sharedFromEditor = sharedFromEditor
             // level.dat 与 db 走同一套权限判定：读不了就经 Shizuku 中转
             session.prepareLevelDat(ctx, vm)
 
@@ -795,6 +846,10 @@ class MapSession private constructor(
     /** 重建一个区块（清掉损坏内容 + 写一份最小合法结构）（2026-12-18）。 */
     fun rebuildChunk(cx: Int, cz: Int, dim: Int): Boolean =
         yhjmew.nibnya.map.ChunkReader(database().rawDb()).rebuildChunk(cx, cz, dim)
+
+    /** 该区块的子区块版本分布（2026-12-18）。⚠️ 会读库，需 IO 线程。 */
+    fun subChunkVersions(cx: Int, cz: Int, dim: Int): Map<Int, Int> =
+        yhjmew.nibnya.map.ChunkReader(database().rawDb()).subChunkVersions(cx, cz, dim)
 
     /**
      * 长按读数：这一列的地表方块与高度（2026-12-13）。

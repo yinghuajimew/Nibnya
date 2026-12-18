@@ -59,6 +59,22 @@ class ChunkReader(private val db: LevelDb) {
         const val DEFAULT_BIOME_ID = 1
 
         /**
+         * 某维度要扫哪些子区块 yIndex（2026-12-18）。
+         *
+         * 地图里由 [DimensionConfig.install] 装上 —— 维度高度不再是
+         * 写死的 -4..19（主世界），而是从维度配置表按维度算出来：
+         * 自定义维度可以有自己的 min/max 高度。
+         *
+         * 默认值（没装时）是主世界范围，保证老调用方行为不变。
+         */
+        @Volatile
+        var subChunkRangeResolver: ((dim: Int) -> IntRange)? = null
+
+        /** 取某维度的 yIndex 范围。 */
+        fun rangeFor(dim: Int): IntRange =
+            subChunkRangeResolver?.invoke(dim) ?: (-4..19)
+
+        /**
          * 找不到现有版本键时写的 chunk format 字节（2026-12-18）。
          *
          * Bedrock 的 chunk format 枚举里，20 = V1_16_100（1.16.100 那档）。
@@ -124,7 +140,7 @@ class ChunkReader(private val db: LevelDb) {
 
         // 子区块 Y 索引：主世界 -4..19（-64..319）。
         // 旧存档（1.18 前）只有 0..15，多扫几个不存在的键只是几次 miss，很便宜。
-        for (yIndex in -4..19) {
+        for (yIndex in rangeFor(dim)) {
             val raw = try {
                 db.get(chunkKey(cx, cz, KEY_SUBCHUNK_TERRAIN, dim, yIndex))
             } catch (_: Exception) {
@@ -188,7 +204,7 @@ class ChunkReader(private val db: LevelDb) {
         var keys = 0
         var valid = 0
         var broken = 0
-        for (yIndex in -4..19) {
+        for (yIndex in rangeFor(dim)) {
             val raw = try {
                 db.get(chunkKey(cx, cz, KEY_SUBCHUNK_TERRAIN, dim, yIndex))
             } catch (_: Exception) {
@@ -224,7 +240,7 @@ class ChunkReader(private val db: LevelDb) {
      */
     fun deleteChunk(cx: Int, cz: Int, dim: Int = 0): Int {
         var n = 0
-        for (yIndex in -4..19) {
+        for (yIndex in rangeFor(dim)) {
             val k = chunkKey(cx, cz, KEY_SUBCHUNK_TERRAIN, dim, yIndex)
             try {
                 if (db.get(k) != null) {
@@ -275,7 +291,7 @@ class ChunkReader(private val db: LevelDb) {
          * ① 先删干净所有子区块。
          *    只删子区块、不动版本键 —— 我们随后要重写版本键。
          */
-        for (yIndex in -4..19) {
+        for (yIndex in rangeFor(dim)) {
             val k = chunkKey(cx, cz, KEY_SUBCHUNK_TERRAIN, dim, yIndex)
             try {
                 if (db.get(k) != null) db.delete(k)
@@ -314,6 +330,136 @@ class ChunkReader(private val db: LevelDb) {
         } catch (_: Exception) {
             false
         }
+    }
+
+    /**
+     * 区块子区块版本（2026-12-18，参考 NaroX 的「修改区块版本」）。
+     *
+     * ## v8 与 v9 的差别
+     * ```
+     * v8： [0x08][层数]              —— 没有 yIndex 字节
+     * v9： [0x09][层数][yIndex:i8]   —— 多了 1 个字节记录自己在哪一层
+     * ```
+     * 1.18+（含 -64 高度的新世界）用 v9；更早的存档用 v8。
+     * 版本对不上时游戏读出来的地形会「错层 / 消失」，这时可以转一下。
+     *
+     * ## 为什么要有这个操作
+     * 用户把旧存档搬进新版本、或把新存档放回旧版本时，子区块版本
+     * 与游戏期望的不一致 —— 表现就是「区块存在但什么都没显示」。
+     * NaroX 那里叫「修改区块版本」，我们照做。
+     */
+    enum class SubChunkVersion(val byte: Int) {
+        V8(8), V9(9);
+
+        companion object {
+            fun of(b: Int): SubChunkVersion? = when (b) {
+                8 -> V8
+                9 -> V9
+                else -> null
+            }
+        }
+    }
+
+    /**
+     * 把一个区块的所有子区块在 v8 ↔ v9 之间转换（2026-12-18）。
+     *
+     * ## 转换规则（与 NaroX 的 `ChunkVersion` 一致）
+     * ```
+     * v8 → v9： [8][层数][...]  →  [9][层数][yIndex][...]
+     * v9 → v8： [9][层数][y][...] → [8][层数][...]
+     * ```
+     * yIndex 从**键名**里取（键的最后一字节就是它）—— 不改数据本体。
+     * 同时把版本键（44 / 118）的字节同步过去：
+     * ```
+     * 44  (VersionNew) 的 payload 是 1 字节 chunk format
+     * 118 (VersionOld) 同理
+     * ```
+     * 这里只改「版本键的值」，不增删键 —— 版本键在哪个就用哪个。
+     *
+     * @param target 目标版本（V8 或 V9）
+     * @return 实际改动的子区块数；0 = 没有需要改的
+     */
+    fun convertSubChunkVersion(cx: Int, cz: Int, dim: Int, target: SubChunkVersion): Int {
+        var changed = 0
+        for (yIndex in rangeFor(dim)) {
+            val key = chunkKey(cx, cz, KEY_SUBCHUNK_TERRAIN, dim, yIndex)
+            val raw = try {
+                db.get(key)
+            } catch (_: Exception) {
+                null
+            } ?: continue
+            if (raw.isEmpty()) continue
+
+            val from = raw[0].toInt() and 0xFF
+            if (from == target.byte.toInt()) continue
+            val src = SubChunkVersion.of(from) ?: continue
+            if (src == target) continue
+
+            val out: ByteArray = when {
+                src == SubChunkVersion.V8 && target == SubChunkVersion.V9 -> {
+                    /* v8: [8][层数][body…] → v9: [9][层数][yIndex][body…] */
+                    val out = ByteArray(raw.size + 1)
+                    out[0] = target.byte.toByte().toByte()
+                    if (raw.size > 1) System.arraycopy(raw, 1, out, 2, raw.size - 1)
+                    out[1] = raw.getOrNull(1) ?: 0
+                    out[2] = yIndex.toByte()
+                    out
+                }
+                src == SubChunkVersion.V9 && target == SubChunkVersion.V8 -> {
+                    /* v9: [9][层数][y][body…] → v8: [8][层数][body…] */
+                    if (raw.size < 3) continue
+                    val out = ByteArray(raw.size - 1)
+                    out[0] = target.byte.toByte().toByte()
+                    out[1] = raw[1]
+                    System.arraycopy(raw, 3, out, 2, raw.size - 3)
+                    out
+                }
+                else -> continue
+            }
+            try {
+                db.put(key, out)
+                changed++
+            } catch (_: Exception) {
+            }
+        }
+
+        /*
+         * 版本键字节：NaroX 在 v9 时写 42 (0x2a = 1.18 那档)，
+         * v8 时写 19 (0x13)。我们照它的值，因为那正是它验证过的组合。
+         * 只改已有的那个键 —— 不凭空造。
+         */
+        val markerByte = if (target == SubChunkVersion.V9) 42 else 19
+        for (type in intArrayOf(KEY_VERSION_NEW, KEY_VERSION_OLD)) {
+            val k = chunkKey(cx, cz, type, dim)
+            try {
+                val cur = db.get(k) ?: continue
+                if (cur.size == 1 && cur[0].toInt() == markerByte) continue
+                db.put(k, byteArrayOf(markerByte.toByte()))
+            } catch (_: Exception) {
+            }
+        }
+        return changed
+    }
+
+    /**
+     * 读一个区块所有子区块的版本分布（给「修改区块版本」界面显示）。
+     *
+     * @return 版本字节 -> 层数；空表示没有子区块
+     */
+    fun subChunkVersions(cx: Int, cz: Int, dim: Int): Map<Int, Int> {
+        val out = HashMap<Int, Int>()
+        for (yIndex in rangeFor(dim)) {
+            val key = chunkKey(cx, cz, KEY_SUBCHUNK_TERRAIN, dim, yIndex)
+            val raw = try {
+                db.get(key)
+            } catch (_: Exception) {
+                null
+            } ?: continue
+            if (raw.isEmpty()) continue
+            val v = raw[0].toInt() and 0xFF
+            out[v] = (out[v] ?: 0) + 1
+        }
+        return out
     }
 
     /**

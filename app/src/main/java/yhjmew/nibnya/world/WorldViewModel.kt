@@ -2116,6 +2116,157 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
     }
 
     /**
+     * 修改一个区块的子区块版本（v8 ↔ v9）（2026-12-18，参考 NaroX）。
+     *
+     * 链路与 [applyChunkEdit] 完全一致：working_db 副本 → 改 →
+     * 强制备份 → 覆盖回存档 → 删副本。这里只多一个「改什么」的差别，
+     * 所以单独一个方法而不复用 applyChunkEdit 的 rebuild 布尔
+     * （那个只有两种动作，塞第三个会变得难读）。
+     *
+     * @param targetV9 true = 转成 v9（1.18+）；false = 转成 v8（旧版）
+     */
+    fun convertChunkVersion(
+        context: Context,
+        folder: String,
+        cx: Int,
+        cz: Int,
+        dim: Int,
+        sourceDbPath: String,
+        targetV9: Boolean,
+        onDone: ((Boolean, Int) -> Unit)? = null,
+    ) {
+        AuditLog.record(
+            context,
+            getString(R.string.audit_chunk_version),
+            folder,
+            "chunk($cx,$cz) dim=$dim -> ${if (targetV9) "v9" else "v8"}",
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            _isLoading.value = true
+            _loadingMessage.value = getString(R.string.map_chunk_repair_running)
+
+            var ok = false
+            var touched = 0
+            var workName: String? = null
+            try {
+                val src = File(sourceDbPath)
+                if (!src.exists() || !src.isDirectory) {
+                    throw Exception(getString(R.string.map_tp_bad_source))
+                }
+                val uniqueId = System.currentTimeMillis().toString()
+                workName = "working_db_$uniqueId"
+                val work = File(worksDir(context), workName)
+                smartCopy(src, work)
+                cleanLevelDbMeta(work)
+
+                val db = PlayerDbManager(work.absolutePath)
+                try {
+                    val reader = yhjmew.nibnya.map.ChunkReader(db.rawDb())
+                    touched = reader.convertSubChunkVersion(
+                        cx, cz, dim,
+                        if (targetV9) yhjmew.nibnya.map.ChunkReader.SubChunkVersion.V9
+                        else yhjmew.nibnya.map.ChunkReader.SubChunkVersion.V8,
+                    )
+                    ok = touched > 0
+                } finally {
+                    try { db.close() } catch (_: Throwable) {}
+                }
+
+                if (!ok) throw Exception(getString(R.string.map_chunk_version_nothing))
+
+                try {
+                    backupDbCopy(context, folder, work)
+                } catch (e: Throwable) {
+                    throw Exception(getString(R.string.map_tp_backup_failed, e.message ?: ""))
+                }
+
+                pushWorkingDbToWorld(context, folder, work) { _, _ -> }
+                AppLogger.info("ChunkRepair", "版本转换完成：($cx,$cz) dim=$dim -> v9=$targetV9 n=$touched")
+            } catch (e: Throwable) {
+                AppLogger.warn("ChunkRepair", "版本转换失败：${e.message}")
+            } finally {
+                try {
+                    if (workName != null) File(worksDir(context), workName).deleteRecursively()
+                } catch (_: Throwable) {
+                }
+                _isLoading.value = false
+                _progressMessage.value = ""
+            }
+            withContext(Dispatchers.Main) { onDone?.invoke(ok, touched) }
+        }
+    }
+
+    /**
+     * 修复整个 DB（2026-12-18，参考 NaroX 的「修复DB」）。
+     *
+     * 把当前存档的 db 读一遍、能读出来的键写进一份新的 LevelDB，
+     * 然后用新库覆盖回存档。读不出来的键直接丢弃。
+     *
+     * ## 和 NaroX 的差别
+     * NaroX 先 `db → db/backup` 再在原目录重建，中途失败要靠手动改回。
+     * 这里**先写到旁边的临时目录**，读成功了才覆盖回存档 ——
+     * 失败时原存档一个字节都没动。
+     *
+     * ## 什么时候用
+     * 游戏里偶尔出现「存档打不开 / 区块全是数据错误」时。属于兜底
+     * 手段，平时不用。
+     */
+    fun repairDb(
+        context: Context,
+        folder: String,
+        sourceDbPath: String,
+        onDone: ((Boolean, Int) -> Unit)? = null,
+    ) {
+        AuditLog.record(context, getString(R.string.audit_db_repair), folder, "")
+        viewModelScope.launch(Dispatchers.IO) {
+            _isLoading.value = true
+            _loadingMessage.value = getString(R.string.map_chunk_repair_running)
+
+            var ok = false
+            var count = 0
+            var workName: String? = null
+            var outName: String? = null
+            try {
+                val src = File(sourceDbPath)
+                if (!src.exists() || !src.isDirectory) {
+                    throw Exception(getString(R.string.map_tp_bad_source))
+                }
+                val uniqueId = System.currentTimeMillis().toString()
+                workName = "working_db_$uniqueId"
+                val work = File(worksDir(context), workName)
+                smartCopy(src, work)
+                cleanLevelDbMeta(work)
+
+                outName = "working_db_repair_$uniqueId"
+                val out = File(worksDir(context), outName)
+                count = yhjmew.nibnya.map.DbRepair.repack(work, out)
+                ok = count > 0
+
+                if (ok) {
+                    try {
+                        backupDbCopy(context, folder, out)
+                    } catch (e: Throwable) {
+                        throw Exception(getString(R.string.map_tp_backup_failed, e.message ?: ""))
+                    }
+                    pushWorkingDbToWorld(context, folder, out) { _, _ -> }
+                    AppLogger.info("DbRepair", "修复 DB 完成：$count 条键")
+                }
+            } catch (e: Throwable) {
+                AppLogger.warn("DbRepair", "修复 DB 失败：${e.message}")
+            } finally {
+                try {
+                    if (workName != null) File(worksDir(context), workName).deleteRecursively()
+                    if (outName != null) File(worksDir(context), outName).deleteRecursively()
+                } catch (_: Throwable) {
+                }
+                _isLoading.value = false
+                _progressMessage.value = ""
+            }
+            withContext(Dispatchers.Main) { onDone?.invoke(ok, count) }
+        }
+    }
+
+    /**
      * 把 db 副本备份到 Backups/<世界>/db_<时间戳>/。
      *
      * 与 [createBackup] 的区别：那个读 evm 状态并受节流控制；
@@ -3279,6 +3430,12 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                         }
                     }
 
+                    /*
+                     * 通知地图页：它如果正借用这个旧目录，必须先放掉
+                     * （2026-12-18）。否则我们这边把人家的工作副本删了，
+                     * 地图那边还握着已删除目录的 LevelDB 句柄。
+                     */
+                    onSharedWorkingReplaced?.invoke(oldWorkDir.absolutePath)
                     deleteRecursive(oldWorkDir)
                     currentWorkingDbPath = newWorkDir.absolutePath
                     // 已成功写回磁盘，会话不再需要
@@ -3448,6 +3605,12 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
     fun clearAllCache(context: Context) {
         AuditLog.record(context, getString(R.string.audit_clear_cache))
         val dir = worksDir(context)
+        /*
+         * 全清之前先通知地图页（2026-12-18）：它可能正借用这里的
+         * working_db_*，目录被删后句柄就悬空了。
+         */
+        val shared = currentWorkingDbPath
+        if (shared != null) onSharedWorkingReplaced?.invoke(shared)
         dir.listFiles()?.forEach { deleteRecursive(it) }
         currentWorkingDbPath = null
         currentWorkingFileOrDir = null
@@ -4543,6 +4706,42 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
 
     /** 供 UI 展示用：暴露世界目录路径 */
     fun resolveWorldPathPublic(folder: String): String = resolveWorldPath(folder)
+
+    /**
+     * 编辑器要删掉一个旧工作副本前的通知（2026-12-18）。
+     *
+     * 地图页可能正借用那个目录（见 [mapSharedWorkingDir]）。
+     * 它收到后应当立刻丢弃会话，否则会握着被删掉的目录。
+     */
+    var onSharedWorkingReplaced: ((oldDirPath: String) -> Unit)? = null
+
+    /**
+     * 地图页能不能直接用编辑器的工作副本（2026-12-18）。
+     *
+     * ## 为什么
+     * 用户原话：「我的建议是把 map 的也合并到 working…… 一个存档是
+     * 512mb，已经复制了一遍，就在工作目录里，不用再多复制一遍给
+     * 地图用，这样子能省出 512mb」。
+     *
+     * 所以地图会话不再自己建 `map_db_*`：只要编辑器此刻打开的是同一个
+     * 存档、工作副本还在，直接把 `working_db_*` 借给地图。
+     * 好处有两个：
+     *   · 少一份完整副本（512MB 就是 512MB）
+     *   · 在编辑器里改的东西（方块、村庄……）不用提交，地图就能看到
+     *
+     * ## 校验
+     * 必须同时满足：同一个存档（lastLoadedWorldFolder）、路径存在、
+     * 像一份完整 LevelDB（有 CURRENT）。任何一条不满足就返回 null，
+     * 地图退回自己复制。
+     */
+    fun mapSharedWorkingDir(folder: String): File? {
+        if (lastLoadedWorldFolder == null || lastLoadedWorldFolder != folder) return null
+        val p = currentWorkingDbPath ?: return null
+        val dir = File(p)
+        if (!dir.exists() || !dir.isDirectory) return null
+        if (!File(dir, "CURRENT").exists()) return null
+        return dir
+    }
 
     /**
      * 记录「当前打开的存档来自哪个根目录」。

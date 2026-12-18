@@ -1339,4 +1339,34 @@ The file will be removed permanently.</string>
     <string name="map_chunk_editor_set_biome">Set biome for this chunk</string>
     <string name="map_chunk_editor_biome_done">Biome updated</string>
     <string name="map_chunk_editor_biome_failed">Could not update biome</string>
+    <string name="map_dim_config_menu">Dimension settings…</string>
+    <string name="map_dim_config_title">Dimension settings</string>
+    <string name="map_dim_config_add">+ Add dimension</string>
+    <string name="map_dim_config_edit">Edit</string>
+    <string name="map_dim_config_move_up">Move up</string>
+    <string name="map_dim_config_move_down">Move down</string>
+    <string name="map_dim_config_reset">Reset to default</string>
+    <string name="map_dim_config_field_name">Name</string>
+    <string name="map_dim_config_field_id">Dimension type id (0 = overworld)</string>
+    <string name="map_dim_config_field_default">Default height</string>
+    <string name="map_dim_config_field_max">Max height</string>
+    <string name="map_dim_config_field_min">Min height</string>
+    <string name="map_dim_config_cannot_delete">Cannot delete the overworld</string>
+    <string name="map_dim_config_bad_id">Invalid id</string>
+    <string name="map_dim_config_bad_range">Max height must be greater than min height</string>
+    <string name="map_dim_config_dup_id">Dimension id %1$d already exists</string>
+    <string name="map_chunk_action_version">Change chunk version (v8 ↔ v9)</string>
+    <string name="map_chunk_version_title">Chunk version (%1$d, %2$d)</string>
+    <string name="map_chunk_version_current">Current: %1$s</string>
+    <string name="map_chunk_version_to_v9">Convert to v9 (1.18+)</string>
+    <string name="map_chunk_version_to_v8">Convert to v8 (older)</string>
+    <string name="map_chunk_version_done">Converted %1$d sub-chunks</string>
+    <string name="map_chunk_version_failed">Version conversion failed</string>
+    <string name="map_chunk_version_nothing">Nothing to convert</string>
+    <string name="map_more_repair_db">Repair database…</string>
+    <string name="map_repair_db_hint">Rebuild the database from readable data. Unreadable entries will be dropped. A backup is created first.</string>
+    <string name="map_repair_db_done">Database repaired (%1$d keys)</string>
+    <string name="map_repair_db_failed">Database repair failed</string>
+    <string name="audit_chunk_version">Chunk version converted</string>
+    <string name="audit_db_repair">Database repaired</string>
 </resources>

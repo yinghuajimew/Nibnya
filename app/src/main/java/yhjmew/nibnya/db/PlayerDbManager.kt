@@ -10,17 +10,29 @@ class PlayerDbManager(dbFolderPath: String) {
     private var db: LevelDb?
     private val dbFolder = File(dbFolderPath)
 
+    /** 共享句柄池里的 key（绝对路径）。见 [acquire]。 */
+    private val handleKey: String = dbFolder.absolutePath
+
     init {
         if (!dbFolder.exists()) {
             dbFolder.mkdirs()
         }
 
-        // 清理 LOCK 和 LOG（临时文件，打开时会重建；CURRENT/MANIFEST 是索引不能删）
-        File(dbFolder, "LOCK").takeIf { it.exists() }?.delete()
-        File(dbFolder, "LOG").takeIf { it.exists() }?.delete()
-        File(dbFolder, "LOG.old").takeIf { it.exists() }?.delete()
-
-        db = openWithRetry()
+        /*
+         * 同一个目录只开一个 LevelDB 句柄（2026-12-18）。
+         *
+         * ## 为什么
+         * 地图页和编辑器现在共用同一个工作副本目录 —— 地图会话会
+         * 长时间持有数据库，编辑器又要频繁地打开/关闭它。
+         * 如果两个 [PlayerDbManager] 各自 `DB(folder).open()`：
+         *   · LevelDB 的 LOCK 文件冲突 → 打开失败
+         *   · 就算删掉 LOCK 硬开，两套句柄同时写 = 存档损坏
+         *
+         * 所以改成**进程内引用计数**：第一个打开的人真正去 open，
+         * 后面来的直接复用那个句柄；大家 close() 完最后一个才真正关。
+         * 这样「地图在看、编辑器在改」可以同时进行，而且只有一份数据。
+         */
+        db = acquire(dbFolder)
     }
 
     /**
@@ -34,41 +46,6 @@ class PlayerDbManager(dbFolderPath: String) {
      * 用 `catch (e: Exception)` 根本接不住，整页会直接崩。
      * 所以这里必须 catch Throwable。
      */
-    private fun openWithRetry(): LevelDb {
-        val preferJava = LevelDbEngine.current(dbFolder.absolutePath) == LevelDbEngine.ENGINE_JAVA
-
-        if (!preferJava) {
-            var lastErr: Throwable? = null
-            for (attempt in 0 until 3) {
-                try {
-                    return LitlLevelDb.open(dbFolder)
-                } catch (e: Throwable) {
-                    lastErr = e
-                    if (attempt < 2) {
-                        // 再清一次 LOCK/LOG
-                        File(dbFolder, "LOCK").takeIf { it.exists() }?.delete()
-                        File(dbFolder, "LOG").takeIf { it.exists() }?.delete()
-                        File(dbFolder, "LOG.old").takeIf { it.exists() }?.delete()
-                        Thread.sleep(150)
-                    }
-                }
-            }
-            // 走到这里说明 C++ 版确实用不了，记一笔再降级
-            yhjmew.nibnya.util.AppLogger.warn(
-                "PlayerDbManager",
-                "C++ LevelDB 不可用（${lastErr?.javaClass?.simpleName}: ${lastErr?.message}），回退纯 Java 版"
-            )
-        }
-
-        try {
-            return JavaBackedLevelDb.open(dbFolder)
-        } catch (e: Throwable) {
-            throw Exception(
-                getString(R.string.label_sub_database_is_not_open) + "：" + (e.message ?: ""),
-                e
-            )
-        }
-    }
 
     @Throws(Exception::class)
     fun readLocalPlayer(): ByteArray? {
@@ -219,11 +196,91 @@ class PlayerDbManager(dbFolderPath: String) {
     }
 
     fun close() {
-        db?.close()
+        val d = db ?: return
         db = null
+        release(handleKey, d)
     }
 
     companion object {
+        /**
+         * 目录 -> 共享句柄 + 引用计数（2026-12-18）。
+         *
+         * 生命周期完全由 `PlayerDbManager` 的构造 / close 驱动，
+         * 外部不需要知道。锁粒度是整个表（同一时刻只有一个线程在
+         * 增减引用 / 打开 / 关闭），够用且不会死锁 —— 真正慢的 open /
+         * close 都在 synchronized 里面做，但只有第一个 / 最后一个会走到。
+         */
+        private class Shared(val db: LevelDb) {
+            var refs: Int = 1
+        }
+
+        private val pool = HashMap<String, Shared>()
+
+        @Synchronized
+        private fun acquire(dir: File): LevelDb {
+            val key = dir.absolutePath
+            pool[key]?.let { shared ->
+                shared.refs++
+                return shared.db
+            }
+            // 清理 LOCK 和 LOG（临时文件，打开时会重建；CURRENT/MANIFEST 是索引不能删）
+            File(dir, "LOCK").takeIf { it.exists() }?.delete()
+            File(dir, "LOG").takeIf { it.exists() }?.delete()
+            File(dir, "LOG.old").takeIf { it.exists() }?.delete()
+
+            val opened = openLocked(dir)
+            pool[key] = Shared(opened)
+            return opened
+        }
+
+        @Synchronized
+        private fun release(key: String, db: LevelDb) {
+            val shared = pool[key] ?: return
+            shared.refs--
+            if (shared.refs <= 0) {
+                pool.remove(key)
+                try {
+                    shared.db.close()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+
+        /** 真正打开一次（带重试 + Java 回退）。调用方必须持有 pool 锁。 */
+        private fun openLocked(dir: File): LevelDb {
+            val preferJava = LevelDbEngine.current(dir.absolutePath) == LevelDbEngine.ENGINE_JAVA
+
+            if (!preferJava) {
+                var lastErr: Throwable? = null
+                for (attempt in 0 until 3) {
+                    try {
+                        return LitlLevelDb.open(dir)
+                    } catch (e: Throwable) {
+                        lastErr = e
+                        if (attempt < 2) {
+                            File(dir, "LOCK").takeIf { it.exists() }?.delete()
+                            File(dir, "LOG").takeIf { it.exists() }?.delete()
+                            File(dir, "LOG.old").takeIf { it.exists() }?.delete()
+                            Thread.sleep(150)
+                        }
+                    }
+                }
+                yhjmew.nibnya.util.AppLogger.warn(
+                    "PlayerDbManager",
+                    "C++ LevelDB 不可用（${lastErr?.javaClass?.simpleName}: ${lastErr?.message}），回退纯 Java 版"
+                )
+            }
+
+            try {
+                return JavaBackedLevelDb.open(dir)
+            } catch (e: Throwable) {
+                throw Exception(
+                    getString(R.string.label_sub_database_is_not_open) + "：" + (e.message ?: ""),
+                    e
+                )
+            }
+        }
+
         // 加载 so 库
         init {
             try {
