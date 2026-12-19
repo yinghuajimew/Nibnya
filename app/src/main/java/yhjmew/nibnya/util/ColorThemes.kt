@@ -327,6 +327,21 @@ object ColorThemes {
             "c_btn_switch_path" to p,
 
             /*
+             * 主页那三个彩色图标按钮（树形 / 显示 / 搜索）。
+             *
+             * 用户原话：「这三个按钮可以跟随着设置的颜色走」。
+             * 它们本来就是「点缀色」的三处入口，纯色主题下统一成同一个色，
+             * 否则会出现「绿按钮 + 绿橙蓝三个图标」的割裂。
+             * 全屏模式下的同一组（_fs）一起刷，两处不该不同色。
+             */
+            "c_icon_tree" to p,
+            "c_icon_view" to p,
+            "c_icon_search" to p,
+            "c_icon_tree_fs" to p,
+            "c_icon_view_fs" to p,
+            "c_icon_search_fs" to p,
+
+            /*
              * 底部导航选中态跟按钮同色 —— 它本质是「当前在哪一页」的
              * 指示，用同一个色读者才能把它和按钮看成一套。
              *
@@ -340,7 +355,6 @@ object ColorThemes {
              * 下面这些**故意不返回**，保持 colors.xml 原值：
              *   c_btn_parse        —— 解析按钮本来就是中性灰，不该染色
              *   c_bar_sidebar/top  —— 大面积色块，染了整页会变味
-             *   c_icon_*           —— 小图标，跟中性走更稳
              *   c_header_green*    —— 弹窗头部渐变
              *   c_tab_selected / c_tab_unselected / c_danger
              *   c_map_*            —— 地图页背景与文字（用户要求原样）
