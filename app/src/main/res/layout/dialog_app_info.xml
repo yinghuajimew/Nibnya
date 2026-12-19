@@ -2352,16 +2352,28 @@
             android:clickable="true"
             android:background="?android:attr/selectableItemBackground">
 
-            <TextView
+            <!--
+              关于徽章（2026-12-19 换成图标）。
+              原来是圆底上一个「!」字符 —— 字号和基线随字体漂移，
+              圆里经常偏。改用 FrameLayout 保圆底 + info 图标居中。
+              id 仍挂在圆底那层，ColorApplier 换色逻辑不用改。
+            -->
+            <FrameLayout
                 android:id="@+id/badge_about_circle"
                 android:layout_width="24dp"
                 android:layout_height="24dp"
-                android:text="!"
-                android:textColor="#FFFFFF"
-                android:textSize="14sp"
-                android:gravity="center"
                 android:background="@drawable/bg_circle_about"
-                android:layout_marginEnd="16dp" />
+                android:layout_marginEnd="16dp">
+
+                <ImageView
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:layout_gravity="center"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_info"
+                    android:tint="#FFFFFF"
+                    android:importantForAccessibility="no" />
+            </FrameLayout>
 
             <TextView
                 android:layout_width="0dp"

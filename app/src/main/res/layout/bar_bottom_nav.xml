@@ -118,7 +118,7 @@
             android:layout_height="20dp"
             android:layout_marginBottom="1dp"
             android:scaleType="fitCenter"
-            android:src="@drawable/ic_more_horiz"
+            android:src="@drawable/ic_widget_small"
             android:tint="@color/app_text_secondary"
             android:importantForAccessibility="no" />
 

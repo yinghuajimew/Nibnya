@@ -20,6 +20,7 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import yhjmew.nibnya.R
+import yhjmew.nibnya.util.CheckBoxStyler
 import yhjmew.nibnya.util.ColorScheme
 import yhjmew.nibnya.util.ColorSlots
 import yhjmew.nibnya.util.ColorThemes
@@ -85,57 +86,30 @@ object ColorSettingsUi {
             // ⚠️ RadioButton 在 Theme.Material 下需要显式给尺寸和 tintMode，
             //    否则圆钮可能完全不绘制（2026-11-02 用户反馈「圆钮丢失」）。
             //    这里最小化依赖：直接自己画一个圆，不依赖控件主题。
-            // 自绘单选圆，不依赖 RadioButton 的控件主题
-            // （它在 Theme.Material 下可能完全不绘制，2026-11-02 踩过）。
-            //
-            // 结构按用户示意图，三层同心圆：
-            //   ① 最外：主题色圆环（描边）
-            //   ② 中间：白色间隙（填充层）
-            //   ③ 中心：实心小圆（主题色）—— 仅选中时出现
-            //
-            // 未选中只有 ① ②，即一个空心圆环。
+            /*
+             * 单选圆用官方图标（2026-12-19 再改）。
+             *
+             * 之前是自绘三层同心圆（外环 + 白隙 + 内点）。它确实能跟随
+             * 主题强调色，但：
+             *   · 形状是「我们发明的」，和系统/其他应用的单选圆不一致
+             *   · 白隙那层是硬编码白色，深色主题下会亮得刺眼
+             *
+             * 现在用 Material Symbols 的 radio_button_checked /
+             * radio_button_unchecked，颜色走 tint → 照样跟随主题，
+             * 而且形状和用户在别处见到的一致。
+             */
             val selected = ColorScheme.mode(prefs) == value
-            val size = dp(ctx, 18)
-
-            val layers = mutableListOf<android.graphics.drawable.Drawable>()
-
-            // ② 白色间隙层（铺满整个圆）
-            layers.add(GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0xFFFFFFFF.toInt())
-                setBounds(0, 0, size, size)
-            })
-
-            // ① 最外圆环
-            layers.add(GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(android.graphics.Color.TRANSPARENT)
-                setStroke(dpF(ctx, 2.0f), if (selected) accent else dim)
-                setBounds(0, 0, size, size)
-            })
-
-            // ③ 中心实心圆（选中才有）
-            //   用 InsetDrawable 从四边等距内缩，自动居中，不用手算偏移
-            if (selected) {
-                val inset = dp(ctx, 4)
-                layers.add(android.graphics.drawable.InsetDrawable(
-                    GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(accent)
-                    },
-                    inset, inset, inset, inset,
-                ).apply { setBounds(0, 0, size, size) })
-            }
-
-            val radio = View(ctx).apply {
-                background = android.graphics.drawable.LayerDrawable(
-                    layers.toTypedArray()
+            val radio = android.widget.ImageView(ctx).apply {
+                setImageResource(
+                    if (selected) R.drawable.ic_radio_checked
+                    else R.drawable.ic_radio_unchecked
                 )
-                layoutParams = LinearLayout.LayoutParams(size, size).apply {
-                    topMargin = dp(ctx, 3)
-                    // 和右边文字之间留一口气，别贴在一起（2026-11-02 反馈）
+                setColorFilter(if (selected) accent else dim)
+                layoutParams = LinearLayout.LayoutParams(dp(ctx, 20), dp(ctx, 20)).apply {
+                    topMargin = dp(ctx, 2)
                     marginEnd = dp(ctx, 10)
                 }
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                 isClickable = false
             }
             val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
@@ -651,8 +625,15 @@ object ColorSettingsUi {
         val cb = CheckBox(ctx).apply {
             isChecked = checked
             setOnCheckedChangeListener { _, v -> onToggle(v) }
-            // 勾选框跟随主题强调色（2026-11-02 用户要求）
-            buttonTintList = android.content.res.ColorStateList.valueOf(accent)
+            /*
+             * 图形换成官方 XML（2026-12-19）。
+             *
+             * 原来只设 buttonTintList —— 那只改颜色，**形状还是系统主题画的**。
+             * 在第三方主题 / 强制简洁按钮样式下，方框会变成圆角方块甚至
+             * 只剩空心框。CheckBoxStyler 挂的是我们自己的两态 drawable，
+             * 形状和颜色都归我们管。
+             */
+            CheckBoxStyler.apply(this, accent, dim)
         }
         row.addView(cb, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,

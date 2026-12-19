@@ -107,7 +107,7 @@ object MapSettingsUi {
                     onChange()
                 },
                 customBtn = btn,
-                customLabel = { v -> "✎ $v" + ctx.getString(spec.unitRes) },
+                customLabel = { v -> "$v" + ctx.getString(spec.unitRes) },
                 rememberCustom = { v ->
                     ctx.getSharedPreferences("nibnya_map", Context.MODE_PRIVATE)
                         .edit().putInt("${spec.prefKey}_custom", v).apply()
@@ -141,7 +141,7 @@ object MapSettingsUi {
                     MapSettings.setStatusSeconds(ctx, v)
                     onChange()
                 },
-                customLabel = { v -> "✎ " + ctx.getString(R.string.map_status_seconds_fmt, v) },
+                customLabel = { v -> ctx.getString(R.string.map_status_seconds_fmt, v) },
             )
         }
 

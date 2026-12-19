@@ -164,6 +164,17 @@ class MapPageController(
         tvDim?.setOnClickListener { showDimMenu() }
         btnMore?.setOnClickListener { showMoreMenu() }
 
+        /*
+         * 用户手动拖动 / 缩放 → 定位按钮退回「未定位」（2026-12-19）。
+         *
+         * 用户原话：「就像地图应用那样，就是当点击后使用 my_location，
+         * 当你滑动的时候，那么会变成 location_searching，
+         * 就相当于类似一个失去目标的样子」。
+         */
+        mapView?.onUserMovedViewport = {
+            if (locateFound) setLocateFound(false)
+        }
+
         // 视口读数：中心坐标 + 缩放
         mapView?.onViewportChanged = { cx, cz, bpp ->
             /*

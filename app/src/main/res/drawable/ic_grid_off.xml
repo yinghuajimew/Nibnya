@@ -1,15 +1,13 @@
-<?xml version="1.0" encoding="utf-8"?>
 <!--
-  网格关闭（带斜线）。地图顶栏的网格开关
-
-  来源：Material Symbols（Google，Apache-2.0）。
+  Material Symbols（Google，Apache-2.0）。
+  官方 Android VectorDrawable 版本，填充改为白色 ——
+  颜色由使用处的 android:tint 决定。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M8.33,19V15.68H5V19H8.33Zm5.35,0V16.5l-0.82,-0.83H10.33V19h3.35Zm5.23,-3.33Zm-10.25,-2V11.15L7.5,10.33H5v3.35H8.33Zm8.67,0V10.33H15.68V12.8l0.88,0.88H19Zm-5.77,-3.35ZM5,8.32Zm8.68,0V5H10.33V7.45L11.2,8.32h2.47Zm5.32,0V5H15.68V8.32H19ZM21,18.13L5.88,3H19q0.83,0 1.41,0.59T21,5V18.13ZM5,21q-0.83,0 -1.41,-0.59T3,19V3L21,21H5Zm15.48,2.3L0.7,3.5L2.1,2.1L21.9,21.9l-1.43,1.4Z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M20.48,23.3L18.18,21H16.33V19.15l-2-2V21H9.68V16.33H13.5l-2-2H9.68V12.48l-2-2v3.85H3V9.67H6.88l-2-2H3V5.8L0.7,3.5L2.1,2.1L21.9,21.9l-1.43,1.4ZM5,21q-0.83,0-1.41-0.59T3,19V16.33H7.68V21H5Zm16-2.9l-1.77-1.78H21V18.1Zm-3.77-3.78l-0.9-0.9V9.67H21v4.65H17.23Zm-2.9-2.9L12.58,9.67h1.75v1.75ZM10.58,7.68l-0.9-0.9V3h4.65V7.68H10.58Zm5.75,0V3H19q0.83,0 1.41,0.59T21,5V7.68H16.33ZM7.68,4.77L5.9,3H7.68V4.77Z"/>
 </vector>

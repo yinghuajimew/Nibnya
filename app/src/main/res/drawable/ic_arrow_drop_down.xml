@@ -1,18 +1,13 @@
-<?xml version="1.0" encoding="utf-8"?>
 <!--
-  下拉箭头（折叠态）。替代原来的 ▾ 字符
-
-  来源：Material Symbols（Google，Apache-2.0），
-  FILL0 / wght400 / GRAD0 / opsz24 标准档。
-  统一填白色：这些图标都垫在彩色底或跟随 android:tint，
-  填色由使用处决定。
+  Material Symbols（Google，Apache-2.0）。
+  官方 Android VectorDrawable 版本，填充改为白色 ——
+  颜色由使用处的 android:tint 决定。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M12,15L7,10H17l-5,5Z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M12,15L7,10H17l-5,5Z"/>
 </vector>

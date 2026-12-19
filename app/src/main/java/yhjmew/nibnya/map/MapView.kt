@@ -571,6 +571,14 @@ class MapView @JvmOverloads constructor(
     var onViewportChanged: ((centerX: Int, centerZ: Int, bpp: Float) -> Unit)? = null
 
     /**
+     * 用户**手动**改变视口（拖动 / 缩放 / 双指）时回调（2026-12-19）。
+     *
+     * 与 [onViewportChanged] 的区别：那个连程序自己居中也会触发，
+     * 这个只在用户手上动作时触发。定位按钮靠它判断「用户离开了玩家附近」。
+     */
+    var onUserMovedViewport: (() -> Unit)? = null
+
+    /**
      * 是否接受拖动与缩放。
      *
      * 没有打开世界时设为 false：页面本来就没有数据，允许滑动只会
@@ -1452,6 +1460,13 @@ class MapView @JvmOverloads constructor(
 
             MotionEvent.ACTION_UP -> {
                 if (selectionMode && !multiTouch) finishSelectionGesture(event)
+                /*
+                 * 手势结束：通知外部「用户自己动过画面」（2026-12-19）。
+                 *
+                 * 定位按钮据此判断要不要退回「未定位」状态 ——
+                 * 和地图类应用一致：点了定位就跟住玩家，手动一拖就松手。
+                 */
+                onUserMovedViewport?.invoke()
                 dragFromX = null
                 dragFromZ = null
                 dragToX = null

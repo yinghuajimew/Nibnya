@@ -89,9 +89,11 @@
                         <ImageButton
                             android:id="@+id/btn_fullscreen_tree"
                             android:background="@null"
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
                             android:layout_gravity="center"
+                            android:padding="0dp"
+                            android:scaleType="fitCenter"
                             android:src="@drawable/ic_forest" />
                     </FrameLayout>
 
@@ -111,9 +113,11 @@
                         <ImageButton
                             android:id="@+id/btn_fullscreen_view"
                             android:background="@null"
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
                             android:layout_gravity="center"
+                            android:padding="0dp"
+                            android:scaleType="fitCenter"
                             android:src="@drawable/ic_visibility" />
                     </FrameLayout>
 
@@ -133,24 +137,29 @@
                         <ImageButton
                             android:id="@+id/btn_fullscreen_search"
                             android:background="@null"
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
                             android:layout_gravity="center"
+                            android:padding="0dp"
+                            android:scaleType="fitCenter"
                             android:src="@drawable/ic_search" />
                     </FrameLayout>
 
-                    <!-- 6. 菜单 (透明) -->
-                    <Button
+                    <!--
+                      6. 菜单（2026-12-19 换成图标）
+                      原来用 ⋮ 字符：不同字体的三点粗细/间距差很多，
+                      全屏顶栏里还会随字号顶偏。改用 Material more_vert。
+                    -->
+                    <ImageButton
                         android:id="@+id/btn_fullscreen_menu"
                         android:layout_width="36dp"
                         android:layout_height="40dp"
-                        android:text="⋮"
-                        android:textAllCaps="false"
-                        android:textColor="#FFFFFF"
-                        android:background="#00000000"
-                        android:textSize="22sp"
-                        android:padding="0dp"
-                        android:gravity="center" />
+                        android:background="@null"
+                        android:padding="8dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_more_vert"
+                        android:tint="#FFFFFF"
+                        android:contentDescription="@string/map_more_title" />
 
                 </LinearLayout>
 
@@ -415,9 +424,11 @@
                         <ImageButton
                             android:id="@+id/btn_tree_mode"
                             android:background="@null"
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
                             android:layout_gravity="center"
+                            android:padding="0dp"
+                            android:scaleType="fitCenter"
                             android:src="@drawable/ic_forest" />
                     </FrameLayout>
 
@@ -437,9 +448,11 @@
                         <ImageButton
                             android:id="@+id/btn_view_options"
                             android:background="@null"
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
                             android:layout_gravity="center"
+                            android:padding="0dp"
+                            android:scaleType="fitCenter"
                             android:src="@drawable/ic_visibility" />
                     </FrameLayout>
                     <!-- === [新增] 搜索按钮 === -->
@@ -458,9 +471,11 @@
                         <ImageButton
                             android:id="@+id/btn_search_nbt"
                             android:background="@null"
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
                             android:layout_gravity="center"
+                            android:padding="0dp"
+                            android:scaleType="fitCenter"
                             android:src="@drawable/ic_search" />
                     </FrameLayout>
                     <!-- 进入全屏 -->

@@ -4,6 +4,8 @@ import yhjmew.nibnya.map.MapSettings
 import yhjmew.nibnya.map.MapCacheInfo
 import yhjmew.nibnya.util.AppFont.tf
 import yhjmew.nibnya.util.FontAlertDialog
+import yhjmew.nibnya.util.CheckBoxStyler
+import yhjmew.nibnya.util.ColorSlots
 import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
@@ -1380,6 +1382,27 @@ fun MainActivity.showAppInfoDialog() {
             }
             rebuild()
 
+            /*
+             * 复选框 / 单选框换成我们自己的图形（2026-12-19）。
+             *
+             * 它们的方框由控件主题画，第三方主题或「强制简洁按钮样式」
+             * 会把形状整个换掉。换成 ic_check_box* / ic_radio_* 之后
+             * 任何主题下都一致。设置页这十几个控件一次扫完。
+             */
+            runCatching {
+                val ctx = this@showAppInfoDialog
+                fun slot(key: String, fallback: Int): Int {
+                    val s = ColorSlots.build(ctx).firstOrNull { it.key == key }
+                        ?: return ContextCompat.getColor(ctx, fallback)
+                    return ColorScheme.value(p, s, ColorScheme.isNight(ctx))
+                }
+                CheckBoxStyler.applyToTree(
+                    dialogView,
+                    accent = slot("c_accent", R.color.c_accent),
+                    dim = slot("c_tab_unselected", R.color.app_text_secondary),
+                )
+            }
+
             // 打开对话框时先按用户配色刷一遍（徽章圆底 / 顶部渐变）
             ColorApplier.applyToDialogView(
                 dialogView, p, ColorScheme.isNight(this),
@@ -2720,7 +2743,31 @@ internal fun MainActivity.bindPresetSpinner(
                 if (position !in data.indices) {
                     return super.getView(0, convertView, parent)
                 }
-                return super.getView(position, convertView, parent)
+                val tv = super.getView(position, convertView, parent) as TextView
+                /*
+                 * 自定义那一行前面加图标（2026-12-19）。
+                 *
+                 * 原来文案里带一个 `✎` 字符。不同中文字体渲染出来的
+                 * 铅笔粗细差别很大，有的还会显示成小方块。换成
+                 * dashboard_customize 图标，和旁边「自定义」按钮上的同一个。
+                 *
+                 * 判断「是不是自定义行」：它的下标落在预设之后。
+                 */
+                val isCustom = position >= presetLabels.size
+                if (isCustom) {
+                    val d = androidx.core.content.ContextCompat.getDrawable(
+                        context, R.drawable.ic_dashboard_customize,
+                    )?.mutate()
+                    val px = (12 * context.resources.displayMetrics.density).toInt()
+                    d?.setBounds(0, 0, px, px)
+                    d?.setTint(tv.currentTextColor)
+                    tv.setCompoundDrawables(d, null, null, null)
+                    tv.compoundDrawablePadding =
+                        (3 * context.resources.displayMetrics.density).toInt()
+                } else {
+                    tv.setCompoundDrawables(null, null, null, null)
+                }
+                return tv
             }
 
             override fun getDropDownView(

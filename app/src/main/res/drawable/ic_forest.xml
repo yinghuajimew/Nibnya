@@ -1,18 +1,13 @@
-<?xml version="1.0" encoding="utf-8"?>
 <!--
-  树形视图。替代之前从 BedrockMap 借的 opened_world_list
-
-  来源：Material Symbols（Google，Apache-2.0），
-  FILL0 / wght400 / GRAD0 / opsz24 标准档。
-  统一填白色：这些图标都垫在彩色底或跟随 android:tint，
-  填色由使用处决定。
+  Material Symbols（Google，Apache-2.0）。
+  官方 Android VectorDrawable 版本，填充改为白色 ——
+  颜色由使用处的 android:tint 决定。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M13.95,22h-3.9V18H3l4-6H5L12,2l7,10H17l4,6H13.95v4Zm-7.2-6h4H8.85H12h3.15h-1.9h4H6.75Zm0,0h10.5l-4-6h1.9L12,5.5L8.85,10h1.9l-4,6Z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M13.95,22h-3.9V18H3l4-6H5L12,2l7,10H17l4,6H13.95v4Z"/>
 </vector>

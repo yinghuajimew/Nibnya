@@ -1,18 +1,13 @@
-<?xml version="1.0" encoding="utf-8"?>
 <!--
-  主页
-
-  来源：Material Symbols（Google，Apache-2.0），
-  FILL0 / wght400 / GRAD0 / opsz24 标准档。
-  统一填白色：这些图标都垫在彩色底或跟随 android:tint，
-  填色由使用处决定。
+  Material Symbols（Google，Apache-2.0）。
+  官方 Android VectorDrawable 版本，填充改为白色 ——
+  颜色由使用处的 android:tint 决定。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M6,19H9V13h6v6h3V10L12,5.5L6,10v9ZM4,21V9l8-6l8,6V21H13V15H11v6H4Zm8-8.75Z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M4,21V9l8-6l8,6V21H14V14H10v7H4Z"/>
 </vector>
