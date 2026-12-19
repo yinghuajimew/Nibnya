@@ -308,7 +308,7 @@ class MapPageController(
             /*
              * 两种情况都要处理（2026-12-18）：
              *   · sharedFromEditor：借的是编辑器的工作副本
-             *   · 编辑器认领了地图的 map_db_*：现在那份目录归编辑器了，
+             *   · 编辑器认领了地图的 working_db_map_*：现在那份目录归编辑器了，
              *     它要被换掉 —— 地图也得先放手，否则句柄悬空
              *
              * oldDir == null 表示「Works 整片要清掉了」（clearAllCache），
@@ -3423,7 +3423,7 @@ class MapPageController(
      * 扫一遍 Works，把**除当前会话以外**的临时文件全删掉。
      *
      * 两类都要清：
-     *   · `map_db_*`          db 副本目录
+     *   · `working_db_map_*`          db 副本目录
      *   · `map_level_*.dat`   Android/data 存档经 Shizuku 中转出来的 level.dat
      *
      * 只认这两个前缀，不碰 `working_db_*`（那是编辑器当前工作副本）。
@@ -3442,7 +3442,7 @@ class MapPageController(
         works.listFiles()?.forEach { f ->
             if (f.isDirectory) {
                 /*
-                 * ⚠️ 不要再无差别删除 `map_db_*`（2026-12-13）。
+                 * ⚠️ 不要再无差别删除 `working_db_map_*`（2026-12-13）。
                  *
                  * 它们现在是**跨会话保留的工作副本**，删掉下次就得
                  * 重新把整个 db 抄一遍（几百 MB）。清理交给设置页的

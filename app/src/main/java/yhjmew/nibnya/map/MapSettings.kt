@@ -53,7 +53,7 @@ object MapSettings {
     }
 
     /**
-     * 是否保留地图工作副本（`Works/map_db_*`）。
+     * 是否保留地图工作副本（`Works/working_db_map_*`）。
      *
      * ## 默认开启
      * 开着才能做增量同步：下次打开同一存档只复制变化的文件。
@@ -61,7 +61,7 @@ object MapSettings {
      *
      * 与「保留工作副本」（编辑器自己的 `working_db_*`）**不是同一个东西**：
      *   · working_db_*  → 编辑器打开存档时的可写副本，可能含未保存的编辑
-     *   · map_db_*      → 地图页的只读快照，随时可重建
+     *   · working_db_map_* → 地图页的只读快照，随时可重建
      */
     fun keepMapCopies(ctx: Context): Boolean =
         prefs(ctx).getBoolean("keep_map_copies", true)

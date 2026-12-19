@@ -1714,7 +1714,7 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
      *
      *   1. `saveAndPushBack` / `createBackup` 全都读 `currentWorkingDbPath`
      *      和 `evm.isEditingPlayer` —— 而地图页的会话工作在
-     *      `Works/map_db_*` 里，从来不设那两个。实测报「数据库路径为空」。
+     *      `Works/working_db_map_*` 里，从来不设那两个。实测报「数据库路径为空」。
      *
      *   2. 那条链路会把用户**正在编辑的东西**换掉。切走再切回虽然
      *      能靠 sessionCacheMap 恢复，但传送和「恢复」是两条异步链，
@@ -1726,7 +1726,7 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
      *
      * ## 现在的做法
      *
-     *   地图库 (map_db_*) → 复制到 working_db_* → 改 Pos
+     *   地图库 (working_db_map_*) → 复制到 working_db_* → 改 Pos
      *     → 备份 → 覆盖回存档（与主页保存走同一套写回函数）
      *
      * 编辑 VM 全程不参与，用户主页上的编辑进度一点不受影响。
@@ -1978,7 +1978,7 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                  * 删掉这次操作的临时副本（2026-12-17）。
                  *
                  * working_db_* 是「复制一份 → 改 → 覆盖回去」的中间产物。
-                 * 它和存档、和地图会话的 map_db 副本是三份重复的数据 ——
+                 * 它和存档、和地图会话的 副本是三份重复的数据 ——
                  * 用户反馈「已经被重复复制了一份给缓存了，就希望减少」。
                  * 之前从来不删，反复操作会堆出一堆几百 MB 的目录。
                  */
@@ -2724,9 +2724,9 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         /*
          * ⚠️ 这里**不再**检查「保留会话」开关（2026-12-18）。
          *
-         * 地图页自己复制出来的 `map_db_*` 现在也登记了元数据
+         * 地图页自己复制出来的 `working_db_map_*` 现在也登记了元数据
          * （[registerSessionCopy]）。如果还看那个开关，
-         * 「关着开关 + 先开地图 + 再点编辑玩家」就会无视现成的 map_db_*，
+         * 「关着开关 + 先开地图 + 再点编辑玩家」就会无视现成的副本，
          * 再整份复制一遍 —— 正是用户报的重复。
          *
          * 复用本来就不会丢掉任何东西：目录是游戏侧的完整快照，
@@ -3069,7 +3069,7 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
      * @param sourceDbPath 从哪个目录读「旧的完整库」来生成新副本。
      *   null = 用 [currentWorkingDbPath]（主页编辑链路的默认）。
      *
-     *   地图页要传这个：它的会话工作在 `Works/map_db_*` 里，
+     *   地图页要传这个：它的会话工作在 `Works/working_db_map_*` 里，
      *   从来不设 currentWorkingDbPath —— 不传就会撞上
      *   「数据库路径为空」（用户 2026-12-08 实测）。
      */
@@ -3618,9 +3618,9 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         val dir = worksDir(context)
         /*
          * 全清之前先通知地图页（2026-12-18）：它可能正借用这里的
-         * working_db_*（或认领了 map_db_*），目录被删后句柄就悬空了。
+         * working_db_*（或认领了地图副本），目录被删后句柄就悬空了。
          *
-         * 光发 currentWorkingDbPath 不够 —— 地图可能借的是 map_db_*，
+         * 光发 currentWorkingDbPath 不够 —— 地图可能借的是自己的副本，
          * 而编辑器还没点过「编辑玩家」（currentWorkingDbPath == null）。
          * 所以传 null 就表示「我这一整片都要清」，地图页自己去判断
          * 会话目录在不在里面。
@@ -4096,10 +4096,10 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
 
         dir.listFiles()?.forEach {
             /*
-             * 地图工作副本（`map_db_<存档哈希>`）。
+             * 地图工作副本（`working_db_map_<存档哈希>`）。
              *
              * ## 历史
-             * 早期地图页每次 open() 都新建一个 `map_db_<时间戳>` 并全量
+             * 早期地图页每次 open() 都新建一个 `<时间戳>` 目录并全量
              * 复制存档 db。那时无条件删除是对的 —— 删了只是重抄一遍。
              *
              * ## 现在（2026-12-16）
@@ -4112,7 +4112,7 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
              *   · 用户可在「设置 → 数据 → 地图缓存」里手动清空
              *   · 这里只清「超龄」的，防止几个月不用的存档一直占地方
              */
-            if (it.isDirectory && it.name.startsWith("map_db_")) {
+            if (it.isDirectory && WorksDirs.isMapCopy(it.name)) {
                 val age = now - it.lastModified()
                 if (age > maxAgeMs) {
                     deleteRecursive(it)
@@ -4123,7 +4123,7 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
             /*
              * 瓦片磁盘缓存（U3，2026-12-07）。
              *
-             * ⚠️ 这里**不删**。和 map_db_ 不同：瓦片缓存的存在意义就是
+             * ⚠️ 这里**不删**。和地图工作副本不同：瓦片缓存的存在意义就是
              *    跨会话保留，清了就等于每次都要重新生成。
              *
              *    它有自己的生命周期：按「存档内容哈希」分目录，
@@ -4133,7 +4133,7 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                 return@forEach
             }
 
-            if (it.isDirectory && it.name.startsWith("working_db_")) {
+            if (it.isDirectory && WorksDirs.isEditorCopy(it.name)) {
                 if (keepSession && it.name in keptNames) {
                     /*
                      * 保留，但要有上限。
@@ -4741,7 +4741,7 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
      * 512mb，已经复制了一遍，就在工作目录里，不用再多复制一遍给
      * 地图用，这样子能省出 512mb」。
      *
-     * 所以地图会话不再自己建 `map_db_*`：只要编辑器此刻打开的是同一个
+     * 所以地图会话不再自己建 `working_db_map_*`：只要编辑器此刻打开的是同一个
      * 存档、工作副本还在，直接把 `working_db_*` 借给地图。
      * 好处有两个：
      *   · 少一份完整副本（512MB 就是 512MB）
@@ -4769,7 +4769,7 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
          * 那么去点击地图，地图依旧正常被缓存出来，但是他不会去点
          * 击编辑玩家让他去加载出 working_db 而是，还是旧的 map_db」。
          *
-         * 地图自己复制的那份（`map_db_*`）现在也会登记元数据
+         * 地图自己复制的那份（`working_db_map_*`）现在也会登记元数据
          * （见 [MapSession] 的 registerSharedCopy），所以这里按元数据
          * 就能找回它 —— 地图重进时不会再复制第二份。
          */
@@ -4781,7 +4781,7 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
      *
      * ## 为什么由地图来登记
      * 顺序反了：地图先打开时 `working_db_*` 还不存在，只有地图自己的
-     * `map_db_*`。让编辑器认得它，之后点「编辑玩家」就不用再复制
+     * 地图副本。让编辑器认得它，之后点「编辑玩家」就不用再复制
      * 第二份完整 db（2026-12-18，用户反馈的正是这个）。
      *
      * 调用方保证目录已经是完整可读的 LevelDB（MapSession.open 刚建好）。

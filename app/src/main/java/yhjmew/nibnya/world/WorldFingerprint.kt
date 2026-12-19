@@ -53,10 +53,10 @@ object WorldFingerprint {
      * ## 与 [compute] 的区别
      * [compute] 接收的是「存档目录」（里面还套一层 db/），
      * 而这个接收的就是 db 目录 —— 地图页的工作副本
-     * （Works/map_db_*）正好是后一种形态。
+     * （Works/working_db_map_*）正好是后一种形态。
      *
      * ## 为什么必须有这个
-     * 地图页把 db 复制到 Works/map_db_<ts> 之后，那个目录**直接就是**
+     * 地图页把 db 复制到 Works/working_db_map_<hash> 之后，那个目录**直接就是**
      * LevelDB 的库根，里面是 CURRENT / MANIFEST-* / *.ldb，没有 db/ 子目录。
      * 早先图省事拿 [compute] 去算，它找的是 workDir/db，那里根本不存在，
      * 于是返回空串 → 瓦片磁盘缓存永远不生效（用户反馈「开了没有占用」）。

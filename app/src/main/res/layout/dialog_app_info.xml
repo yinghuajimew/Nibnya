@@ -1975,9 +1975,10 @@
                 android:layout_marginBottom="8dp"
                 android:background="@color/app_divider" />
 
-            <!-- 显示日志（2026-11-08）
-                 把「全部 / 仅警告 / 仅错误」三个选项收进弹窗里，
-                 页面上只留一个入口，点开先选级别再看内容。 -->
+            <!-- 日志按钮（2026-12-19 改成品字形）
+                 原来三个按钮各占一整行，纵向很占地方。
+                 现在：显示日志单独一行（它是"看"，优先级最高），
+                 保存 / 清理并排一行（都是"处理文件"，且一正一负）。 -->
             <Button
                 android:tag="plain"
                 android:id="@+id/btn_debug_show_logs"
@@ -1992,42 +1993,47 @@
                 android:gravity="start|center_vertical"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
-                android:layout_marginBottom="4dp" />
+                android:layout_marginBottom="2dp" />
 
-            <!-- 保存日志（2026-11-29）
-                 原先「导出日志到文件」和「复制日志到剪贴板」是两行，
-                 用户要求合成一个入口：点开再二选一，少占一行。 -->
-            <Button
-                android:tag="plain"
-                android:id="@+id/btn_debug_save_logs"
-                style="?android:attr/borderlessButtonStyle"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="40dp"
-                android:text="@string/debug_save_logs"
-                android:textAllCaps="false"
-                android:textColor="@color/c_link_lang"
-                android:textSize="14sp"
-                android:gravity="start|center_vertical"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
-                android:layout_marginBottom="4dp" />
+                android:orientation="horizontal"
+                android:baselineAligned="false"
+                android:layout_marginBottom="10dp">
 
-            <Button
-                android:tag="plain"
-                android:id="@+id/btn_debug_clear_logs"
-                style="?android:attr/borderlessButtonStyle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="40dp"
-                android:text="@string/debug_clear_logs"
-                android:textAllCaps="false"
-                android:textColor="@color/c_danger"
-                android:textSize="14sp"
-                android:gravity="start|center_vertical"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
-                android:layout_marginBottom="14dp" />
+                <Button
+                    android:tag="plain"
+                    android:id="@+id/btn_debug_save_logs"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:minHeight="40dp"
+                    android:text="@string/debug_save_logs"
+                    android:textAllCaps="false"
+                    android:textColor="@color/c_link_lang"
+                    android:textSize="14sp"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="8dp" />
+
+                <Button
+                    android:tag="plain"
+                    android:id="@+id/btn_debug_clear_logs"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:minHeight="40dp"
+                    android:text="@string/debug_clear_logs"
+                    android:textAllCaps="false"
+                    android:textColor="@color/c_danger"
+                    android:textSize="14sp"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="16dp" />
+            </LinearLayout>
 
             <!--
               操作记录（U8，2026-12-05）
@@ -2091,6 +2097,8 @@
                 android:textColor="@color/app_text_tertiary"
                 android:layout_marginBottom="6dp" />
 
+            <!-- 操作记录按钮（2026-12-19 改成品字形）
+                 同上：查看单独一行，导出 / 清空并排。 -->
             <Button
                 android:tag="plain"
                 android:id="@+id/btn_audit_view"
@@ -2105,39 +2113,47 @@
                 android:gravity="start|center_vertical"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
-                android:layout_marginBottom="4dp" />
+                android:layout_marginBottom="2dp" />
 
-            <Button
-                android:tag="plain"
-                android:id="@+id/btn_audit_export"
-                style="?android:attr/borderlessButtonStyle"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="40dp"
-                android:text="@string/audit_btn_export"
-                android:textAllCaps="false"
-                android:textColor="@color/c_link_lang"
-                android:textSize="14sp"
-                android:gravity="start|center_vertical"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
-                android:layout_marginBottom="4dp" />
+                android:orientation="horizontal"
+                android:baselineAligned="false"
+                android:layout_marginBottom="10dp">
 
-            <Button
-                android:tag="plain"
-                android:id="@+id/btn_audit_clear"
-                style="?android:attr/borderlessButtonStyle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="40dp"
-                android:text="@string/audit_btn_clear"
-                android:textAllCaps="false"
-                android:textColor="@color/c_danger"
-                android:textSize="14sp"
-                android:gravity="start|center_vertical"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
-                android:layout_marginBottom="14dp" />
+                <Button
+                    android:tag="plain"
+                    android:id="@+id/btn_audit_export"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:minHeight="40dp"
+                    android:text="@string/audit_btn_export"
+                    android:textAllCaps="false"
+                    android:textColor="@color/c_link_lang"
+                    android:textSize="14sp"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="8dp" />
+
+                <Button
+                    android:tag="plain"
+                    android:id="@+id/btn_audit_clear"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:minHeight="40dp"
+                    android:text="@string/audit_btn_clear"
+                    android:textAllCaps="false"
+                    android:textColor="@color/c_danger"
+                    android:textSize="14sp"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="16dp" />
+            </LinearLayout>
 
             <!-- 自动清理范围（2026-11-08）
                  放在「清理日志…」下方：上面是「现在做什么」，

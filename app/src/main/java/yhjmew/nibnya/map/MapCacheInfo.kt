@@ -1,6 +1,7 @@
 package yhjmew.nibnya.map
 
 import android.content.Context
+import yhjmew.nibnya.world.WorksDirs
 import java.io.File
 
 /**
@@ -10,7 +11,7 @@ import java.io.File
  * 地图页会在磁盘上留下三类东西，用户看不到、也不知道能不能删：
  *
  * ```
- * Works/map_db_<hash>/   工作副本（增量同步用，删了下次要全量重抄）
+ * Works/working_db_map_<hash>/  工作副本（增量同步用，删了下次要全量重抄）
  * Works/tiles/           瓦片磁盘缓存（删了只是重算）
  * Works/map_level_*.dat  中转的 level.dat
  * ```
@@ -44,7 +45,8 @@ object MapCacheInfo {
     fun measure(ctx: Context, worksRoot: File): Breakdown {
         val copies = try {
             worksRoot.listFiles()
-                ?.filter { it.isDirectory && it.name.startsWith("map_db_") }
+                ?.filter { it.isDirectory && WorksDirs.isMapCopy(it.name) &&
+                    !WorksDirs.isMapTemporary(it.name) }
                 ?.sumOf { dirSize(it) } ?: 0L
         } catch (_: Throwable) {
             0L
@@ -74,7 +76,8 @@ object MapCacheInfo {
         val tempCopies = try {
             worksRoot.listFiles()
                 ?.filter { it.isDirectory && (
-                    it.name.startsWith("working_db_") ||
+                    WorksDirs.isEditorCopy(it.name) ||
+                        WorksDirs.isMapTemporary(it.name) ||
                         it.name.startsWith("mcworld_")
                     ) }
                 ?.sumOf { dirSize(it) } ?: 0L
@@ -106,15 +109,15 @@ object MapCacheInfo {
      * 如果把 working_db_* 也清掉，那不仅让编辑器丢失未保存的编辑，
      * 还会让地图会话握着一个刚被删掉的目录（句柄悬空）。
      *
-     * 所以这里只清「地图自己复制出来的」map_db_* 与 mcworld_*；
-     * working_db_* 归编辑器管（它有自己的 [cleanDirContent] 与过期策略）。
+     * 所以这里只清「地图自己复制出来的」working_db_map_* 与 mcworld_*；
+     * 编辑器的 working_db_<ts> 归编辑器管（它有自己的过期策略）。
      *
      * @param keep 当前正在使用的目录名；为 null 表示全清
      */
     fun clearWorkCopies(worksRoot: File, keep: String? = null): Boolean = try {
         worksRoot.listFiles()
             ?.filter { it.isDirectory && (
-                it.name.startsWith("map_db_") ||
+                WorksDirs.isMapCopy(it.name) ||
                     it.name.startsWith("mcworld_")
                 ) }
             ?.filter { it.name != keep }

@@ -3,6 +3,7 @@ package yhjmew.nibnya.map
 import android.content.Context
 import yhjmew.nibnya.db.PlayerDbManager
 import yhjmew.nibnya.util.AppLogger
+import yhjmew.nibnya.world.WorksDirs
 import yhjmew.nibnya.world.WorldViewModel
 import java.io.File
 
@@ -67,7 +68,7 @@ class MapSession private constructor(
      * 目录名带 `_tmp_`，会话结束时删除。关掉的意义就是不占磁盘，
      * 留着反而违背了用户的意图。
      */
-    val isTemporary: Boolean get() = workDir.name.startsWith("map_db_tmp_")
+    val isTemporary: Boolean get() = WorksDirs.isMapTemporary(workDir.name)
 
     /** 瓦片磁盘缓存；用户没开时为 null。 */
     var tileDiskCache: TileDiskCache? = null
@@ -193,7 +194,7 @@ class MapSession private constructor(
              * 工作目录按**存档**固定，而不是每次新建（2026-12-13）。
              *
              * ## 为什么改
-             * 原来叫 `map_db_<时间戳>`，每次打开世界都是一份全新的空目录，
+             * 原来叫 `working_db_map_<时间戳>`，每次打开世界都是一份全新的空目录，
              * 于是必须把整个 `db/` 重抄一遍 —— 几百 MB，手机上要好几秒。
              * 而玩家的实际改动往往只有几个 `.ldb` 文件。
              *
@@ -212,7 +213,7 @@ class MapSession private constructor(
              * 不用再多复制一遍给地图用，这样子能省出 512mb」。
              *
              * 编辑器此刻如果打开的是同一个存档，它的 working_db_* 就是
-             * 一份现成、完整的 db。地图直接借来读 —— 不再建 map_db_*。
+             * 一份现成、完整的 db。地图直接借来读 —— 不再建自己的副本。
              *
              * ⚠️ 借来的目录**不能删**（那是编辑器的工作副本，里面可能有
              *    未保存的编辑）。所以这里用 sharedFromEditor 标记，
@@ -244,8 +245,33 @@ class MapSession private constructor(
              * 旧文件，而 syncIncremental 的「删掉源里没有的」虽然能
              * 兜住，但用户既然明确关掉了保留，就不该还占着磁盘。
              */
-            val dirName = if (keepCopy) "map_db_$stableId" else "map_db_tmp_${System.currentTimeMillis()}"
+            /*
+             * 目录名统一到 working_db_map_*（2026-12-19）。
+             * 以前是 map_db_* —— 和编辑器的工作副本其实是同一种东西，
+             * 两个前缀只让清理逻辑各处重复一遍。见 [WorksDirs]。
+             */
+            val dirName = if (keepCopy) {
+                WorksDirs.mapDirName(stableId)
+            } else {
+                WorksDirs.mapTempDirName(System.currentTimeMillis())
+            }
             val workDir = shared ?: File(vm.worksDir(ctx), dirName)
+
+            /*
+             * 旧版目录改名（2026-12-19）。
+             *
+             * `map_db_<hash>` → `working_db_map_<hash>`。只改名字、不动内容，
+             * 所以用户手上已有的几百 MB 副本不用重新复制一遍。
+             * 失败就当作不存在，下面照常建新目录。
+             */
+            if (!sharedFromEditor && !workDir.exists()) {
+                val legacy = File(vm.worksDir(ctx), WorksDirs.LEGACY_MAP_PREFIX + stableId)
+                if (legacy.isDirectory) {
+                    WorksDirs.migrateLegacy(legacy)?.let { moved ->
+                        AppLogger.info("MapSession", "旧工作副本已改名：${legacy.name} → ${moved.name}")
+                    }
+                }
+            }
             if (!sharedFromEditor && !workDir.exists()) workDir.mkdirs()
 
             /*
@@ -304,7 +330,7 @@ class MapSession private constructor(
              * 那么去点击地图，地图依旧正常被缓存出来，但是他不会去点击
              * 编辑玩家让他去加载出 working_db 而是，还是旧的 map_db」。
              *
-             * 不登记的话，地图这份 `map_db_*` 对编辑器完全不透明 ——
+             * 不登记的话，地图这份副本对编辑器完全不透明 ——
              * 之后点「编辑玩家」，编辑器看不到它，会再复制一份
              * `working_db_*`，于是又变成两份完整副本。
              *
@@ -313,10 +339,11 @@ class MapSession private constructor(
              * 不再复制。
              *
              * 只在「保留工作副本」开启、且目录名是稳定的
-             * `map_db_<hash>` 时登记 —— `map_db_tmp_*` 会话结束就删，
-             * 登记了只会留下孤儿元数据。
+             * 稳定命名（`working_db_map_<hash>`）时登记 —— 临时副本
+             * 会话结束就删，登记了只会留下孤儿元数据。
              */
-            if (!sharedFromEditor && keepCopy && workDir.name.startsWith("map_db_")) {
+            if (!sharedFromEditor && keepCopy && WorksDirs.isMapCopy(workDir.name) &&
+                !WorksDirs.isMapTemporary(workDir.name)) {
                 try {
                     vm.registerSessionCopy(
                         ctx = ctx,
@@ -350,7 +377,7 @@ class MapSession private constructor(
                 /*
                  * ⚠️ 用 ofDbDir 而不是 compute（2026-12-07 修）。
                  *
-                 * workDir 是 Works/map_db_<ts>，它**本身就是** LevelDB 的
+                 * workDir 是 Works/working_db_map_<hash>，它**本身就是** LevelDB 的
                  * 库根（CURRENT / MANIFEST-* / *.ldb 直接躺在里面），
                  * 没有 db/ 这一层。compute() 找的是 worldDir/db，
                  * 在这里必然不存在，于是返回空串 ——
@@ -1188,7 +1215,7 @@ class MapSession private constructor(
      * 直接覆盖已知的玩家位置（U5-2，2026-12-08）。
      *
      * ## 为什么需要它，而不是传送完调 refreshPlayerPos()
-     * [refreshPlayerPos] 读的是**本会话自己的库**（`Works/map_db_*`）。
+     * [refreshPlayerPos] 读的是**本会话自己的库**（`Works/working_db_map_*`）。
      * 传送写的是新建的 `working_db_*` 和游戏存档 —— 会话那份副本
      * 从头到尾没变过，所以刷新读回来的还是旧位置。
      * 用户看到的就是「提示说传送成功，但头像没动」。
@@ -1364,7 +1391,7 @@ class MapSession private constructor(
      * 只删**本会话复制出来的** level.dat —— 原存档里的那个
      * 属于 Minecraft，绝不能碰。
      *
-     * 工作目录 `map_db_*` 由调用方删除（里面是 db 副本）。
+     * 工作目录 `working_db_map_*` 由调用方删除（里面是 db 副本）。
      */
     /**
      * 已建好的瓦片图层。**不**触发创建 —— null 表示还没建。
@@ -1440,7 +1467,7 @@ class MapSession private constructor(
     fun pruneWorks(root: File, keep: String?): Long {
         val dirs = try {
             root.listFiles()?.filter {
-                it.isDirectory && it.name.startsWith("map_db_") && it.name != keep
+                it.isDirectory && WorksDirs.isMapCopy(it.name) && it.name != keep
             }
         } catch (_: Exception) {
             null
