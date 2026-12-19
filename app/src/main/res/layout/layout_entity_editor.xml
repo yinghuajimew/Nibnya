@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  地图页的「编辑实体」全屏层（2026-12-20）。
+
+  ## 为什么不是跳回主页
+  用户原话：「我的本意是当你选中了某一个生物而不是直接跳转到主页的修改，
+  直接在当前的第一张图片选择了一个生物就弹出一个全屏编辑，
+  然后翻译就变成了一个保存按钮。这样子的好处是如果你在主页再改别的
+  也不会去影响到你在地图上编辑的生物」。
+
+  也就是说：这是**两份独立的编辑状态**。
+    · 主页那套（editorVM）继续管玩家 / level.dat / 世界数据
+    · 这一层只服务「地图里选中的那一只实体」
+
+  两者共用 NbtAdapter / NbtTreeAdapter 这两个**纯渲染**组件
+  （它们只读数据、不发写回），所以视觉与交互完全一致，
+  但数据、导航栈、保存目标各是各的。
+
+  ## 布局
+  ┌──────────────────────────────────────────┐
+  │ ← enderman   [树形] [保存] [搜索]         │  ← 顶栏
+  ├──────────────────────────────────────────┤
+  │ Air        氧气消耗刻度  300              │
+  │ Armor      护甲          [List: 5]        │
+  │ ...                                       │
+  └──────────────────────────────────────────┘
+
+  顶部栏沿用主页全屏那套视觉（深色底、白色文字、彩色图标块），
+  但按钮是三个：树形 / 保存 / 搜索 —— 没有翻译。
+  实体 NBT 的 key 说明本来就靠 NbtTranslator，
+  改的是键值，不需要在这里切换展示模式。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/layout_entity_editor"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/app_bg"
+    android:visibility="gone">
+
+    <!-- ── 顶栏 ── -->
+    <LinearLayout
+        android:id="@+id/layout_entity_editor_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="4dp"
+        android:paddingEnd="6dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:background="@color/c_bar_top">
+
+        <!-- 返回 -->
+        <ImageButton
+            android:id="@+id/btn_entity_editor_back"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@null"
+            android:padding="9dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_arrow_left"
+            android:tint="#FFFFFF"
+            android:contentDescription="@string/btn_cancel" />
+
+        <!-- 实体名 -->
+        <TextView
+            android:id="@+id/tv_entity_editor_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="4dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/map_menu_edit_entity"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp" />
+
+        <!-- 树形 -->
+        <FrameLayout
+            android:layout_width="38dp"
+            android:layout_height="30dp"
+            android:layout_marginEnd="3dp">
+
+            <View
+                android:id="@+id/view_bg_entity_tree"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_rounded_tint"
+                android:backgroundTint="@color/c_icon_tree" />
+
+            <ImageButton
+                android:id="@+id/btn_entity_editor_tree"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="center"
+                android:background="@null"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_forest"
+                android:contentDescription="@string/toast_view_tree" />
+        </FrameLayout>
+
+        <!-- 保存 -->
+        <FrameLayout
+            android:layout_width="38dp"
+            android:layout_height="30dp"
+            android:layout_marginEnd="3dp">
+
+            <View
+                android:id="@+id/view_bg_entity_save"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_rounded_tint"
+                android:backgroundTint="@color/c_icon_view" />
+
+            <ImageButton
+                android:id="@+id/btn_entity_editor_save"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="center"
+                android:background="@null"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_save"
+                android:contentDescription="@string/btn_save" />
+        </FrameLayout>
+
+        <!-- 搜索 -->
+        <FrameLayout
+            android:layout_width="38dp"
+            android:layout_height="30dp">
+
+            <View
+                android:id="@+id/view_bg_entity_search"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_rounded_tint"
+                android:backgroundTint="@color/c_icon_search" />
+
+            <ImageButton
+                android:id="@+id/btn_entity_editor_search"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="center"
+                android:background="@null"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_search"
+                android:contentDescription="@string/btn_search" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- ── 搜索框（默认隐藏）── -->
+    <EditText
+        android:id="@+id/et_entity_editor_search"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/text_enter_keyword_search"
+        android:padding="10dp"
+        android:singleLine="true"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
+    <!-- ── 列表（与主页同一套 item 布局）── -->
+    <ListView
+        android:id="@+id/lv_entity_editor"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:divider="@color/app_divider"
+        android:dividerHeight="1dp"
+        android:scrollbars="vertical" />
+
+</LinearLayout>

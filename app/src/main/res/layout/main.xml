@@ -432,19 +432,8 @@
                             android:src="@drawable/ic_forest" />
                     </FrameLayout>
 
-                    <!--
-                      视图选项 / 翻译模式（2026-12-19 恢复原样）。
-
-                      这块跟下面那块**同一个位置**，靠 visibility 二选一：
-                        · 普通编辑（玩家 / 世界）→ 显示这一块（原来的行为）
-                        · 编辑实体               → 显示下面那块（保存）
-
-                      用户原话：「只有区块内里编辑生物那里只有一个改动，
-                      然后平时的主页全屏编辑的那三个按钮还是原来那样
-                      [树形] [翻译] [搜索]，没有任何变化」。
-                    -->
+                    <!-- [新增] 显示选项 -->
                     <FrameLayout
-                        android:id="@+id/layout_view_options_slot"
                         android:layout_width="40dp"
                         android:layout_height="30dp"
                         android:layout_marginEnd="5dp">
@@ -467,35 +456,6 @@
                             android:src="@drawable/ic_visibility" />
                     </FrameLayout>
 
-                    <!--
-                      保存（仅编辑实体模式可见，2026-12-19）。
-                      与上面那块同位置，默认 gone，进入实体编辑时才显示。
-                    -->
-                    <FrameLayout
-                        android:id="@+id/layout_save_entity_slot"
-                        android:layout_width="40dp"
-                        android:layout_height="30dp"
-                        android:layout_marginEnd="5dp"
-                        android:visibility="gone">
-
-                        <View
-                            android:id="@+id/view_bg_save_entity"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:background="@drawable/bg_rounded_tint"
-                            android:backgroundTint="@color/c_icon_view" />
-
-                        <ImageButton
-                            android:id="@+id/btn_save_entity"
-                            android:background="@null"
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:layout_gravity="center"
-                            android:padding="0dp"
-                            android:scaleType="fitCenter"
-                            android:src="@drawable/ic_save"
-                            android:contentDescription="@string/btn_save" />
-                    </FrameLayout>
                     <!-- === [新增] 搜索按钮 === -->
                     <FrameLayout
                         android:layout_width="40dp"

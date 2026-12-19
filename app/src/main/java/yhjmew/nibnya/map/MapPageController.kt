@@ -112,6 +112,19 @@ class MapPageController(
         }
     private val emptyOverlay: android.view.View? = activity.findViewById(R.id.layout_map_empty)
 
+    /** 地图页自己的实体编辑器（2026-12-20）。懒加载。 */
+    private val entityEditor: EntityEditorOverlay by lazy {
+        EntityEditorOverlay(activity as yhjmew.nibnya.MainActivity)
+    }
+
+    /** 实体编辑层是否打开（地图页返回键先问它）。 */
+    fun isEntityEditorOpen(): Boolean = entityEditor.isOpen
+
+    /** 把返回键交给实体编辑器。@return true = 已消费 */
+    fun handleEntityEditorBack(): Boolean = entityEditor.handleBack()
+
+    /** 地址栏等地方需要用到的位置（占位，保持与既有 API 一致）。 */
+
     /** 当前维度（0 主世界 / 1 下界 / 2 末地）。 */
     private var currentDim: Int = MapSettings.DIM_OVERWORLD
 
@@ -2215,14 +2228,17 @@ class MapPageController(
     }
 
     /**
-     * 把一条实体记录交给编辑器（2026-12-19）。
+     * 把一条实体记录交给地图页自己的全屏编辑器（2026-12-20）。
      *
-     * 走 `editorVM.enterStandaloneEntity` —— 与主页「编辑玩家」完全独立：
-     * 不改 isEditingPlayer，不复用玩家的会话缓存，也不碰 level.dat。
+     * 用户原话：「我的本意是当你选中了某一个生物而不是直接跳转到主页的修改，
+     * 直接在当前的第一张图片选择了一个生物就弹出一个全屏编辑……
+     * 这样如果你在主页再改别的也不会去影响到你在地图上编辑的生物」。
+     *
+     * 所以**不切页面、不碰 editorVM**：数据在这里读完，直接交给
+     * [EntityEditorOverlay]，那是独立的一份编辑状态。
      */
     private fun openEntityEditor(uid: Long) {
         val s = session ?: return
-        val vm = (activity as? yhjmew.nibnya.MainActivity)?.editorVM ?: return
         activity.lifecycleScope.launch {
             val raw = withContext(Dispatchers.IO) {
                 try {
@@ -2256,31 +2272,22 @@ class MapPageController(
                     el.isJsonObject -> el.asJsonObject.get("v")?.takeIf { it.isJsonPrimitive }?.asString
                     else -> null
                 }
-                EntityPickerDialog.entityName(id ?: "")
-                    .ifBlank { "uid $uid" }
+                EntityPickerDialog.entityName(id ?: "").ifBlank { "uid $uid" }
             } catch (_: Throwable) {
                 "uid $uid"
             }
 
             /*
              * 写回：序列化 → 写 LevelDB。
-             *
-             * 只写工作副本。真存档仍要用户回地图页点「保存」——
-             * 那条路径会先备份、再走 Shizuku/SAF 写回原目录。
+             * 只写工作副本；真存档仍要用户回地图点保存。
              */
-            vm.enterStandaloneEntity(uid, root, name) { u, data ->
+            entityEditor.open(name, root) { data ->
                 val bytes = try {
                     yhjmew.nibnya.nbt.BedrockParser.writeToBytes(data)
                 } catch (_: Throwable) {
                     null
                 }
-                if (bytes == null) false else s.putEntityRaw(u, bytes)
-            }
-
-            // 切到主页（编辑器所在页），用户改完自己返回
-            activity.runOnUiThread {
-                (activity as? yhjmew.nibnya.MainActivity)?.bottomNav
-                    ?.select(yhjmew.nibnya.BottomNavController.Page.HOME)
+                if (bytes == null) false else s.putEntityRaw(uid, bytes)
             }
         }
     }

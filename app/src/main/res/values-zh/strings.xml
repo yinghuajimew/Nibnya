@@ -245,7 +245,6 @@
     <string name="toast_data_covered">数据已覆盖！</string>
     <string name="toast_paste_failed">粘贴失败: %s</string>
     <string name="toast_no_data">没有数据！</string>
-    <string name="toast_save_entity_only_in_entity_mode">只有从地图「编辑实体」进来时才能用这个保存</string>
     <string name="toast_entity_saved">实体已保存到工作副本</string>
     <string name="toast_entity_save_failed">实体保存失败</string>
     <string name="toast_select_world">请先选择存档！</string>

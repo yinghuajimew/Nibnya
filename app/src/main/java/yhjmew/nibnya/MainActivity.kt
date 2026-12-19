@@ -784,23 +784,12 @@ class MainActivity : ComponentActivity() {
             editorVM.pathTitle.collect { tvCurrentPath?.text = it; tvFullscreenPath?.text = it }
         }
         /*
-         * 工具栏中间那个按钮随模式切换（2026-12-19）。
+         * 主页工具栏的 [树形][翻译][搜索] 永远保持原样（2026-12-20）。
          *
-         * 同一个位置放两块，二选一：
-         *   普通编辑 → 视图选项（翻译模式）   [树形] [翻译] [搜索]
-         *   编辑实体 → 保存                   [树形] [保存] [搜索]
-         *
-         * 用户明确要求：只有编辑实体时变，其它情况「没有任何变化」。
+         * 上一版想按模式把「翻译」换成「保存」，但用户澄清：
+         * 编辑实体走的是**地图页自己的全屏层**，根本不跳回主页。
+         * 所以主页这边什么都不需要变。
          */
-        lifecycleScope.launch {
-            editorVM.standaloneEntityUid.collect { uid ->
-                val entityMode = uid != null
-                findViewById<android.view.View?>(R.id.layout_view_options_slot)
-                    ?.isVisible = !entityMode
-                findViewById<android.view.View?>(R.id.layout_save_entity_slot)
-                    ?.isVisible = entityMode
-            }
-        }
         lifecycleScope.launch {
             combine(worldVM.isLoading, mapVM.isGenerating) { w, m -> w || m }
                 .collect {
@@ -992,18 +981,6 @@ class MainActivity : ComponentActivity() {
          *   · 其它模式 → 仍走主页那个大保存按钮，这里给出提示
          * 视图选项挪进溢出菜单，功能没丢。
          */
-        findViewById<View?>(R.id.btn_save_entity)?.setOnClickListener {
-            /*
-             * 这个按钮只在编辑实体时可见（由 standaloneEntityUid 的观察者控制），
-             * 所以不需要再判模式；判一下只是防御：万一可见性还没刷新，
-             * 点它也不会误存到别的地方。
-             */
-            if (editorVM.standaloneEntityUid.value == null) {
-                toast(getString(R.string.toast_save_entity_only_in_entity_mode))
-            } else {
-                saveStandaloneEntity()
-            }
-        }
         findViewById<View?>(R.id.btn_view_options)?.setOnClickListener { showViewOptionsDialog() }
         findViewById<View?>(R.id.btn_fullscreen_view)?.setOnClickListener { showViewOptionsDialog() }
 
@@ -1394,6 +1371,13 @@ class MainActivity : ComponentActivity() {
     override fun onBackPressed() {
         val sc = findViewById<View?>(R.id.custom_sidebar_container)
         if (sc != null && sc.isVisible) { closeSidebarWithAnimation(); return }
+        /*
+         * 地图页的实体编辑器优先（2026-12-20）。
+         *
+         * 它有自己的导航栈，和 editorVM 那份毫无关系 ——
+         * 必须排在 editorVM.goBack() 前面，否则会去退主页的栈。
+         */
+        if (mapPage?.handleEntityEditorBack() == true) return
         if (editorVM.goBack()) {
             refreshAdapter(editorVM.nbtData.value)
             editorVM.goBackScrollPosition()?.let { nbtListView?.post { nbtListView?.setSelection(it) } }
@@ -4065,34 +4049,6 @@ class MainActivity : ComponentActivity() {
      *
      * @return true 表示已发起保存（异步结果另行提示），false 表示前置条件不满足
      */
-    /**
-     * 保存「独立实体」的改动（2026-12-19）。
-     *
-     * 只写工作副本的 LevelDB。真正的存档写回仍由地图页的保存按钮负责 ——
-     * 那条路径会先备份、再走 Shizuku/SAF 写回原目录，这里不重复实现。
-     */
-    private fun saveStandaloneEntity() {
-        val uid = editorVM.standaloneEntityUid.value ?: return
-        val sink = editorVM.standaloneEntitySink
-        val root = editorVM.getRootData()
-        if (sink == null || root == null) {
-            toast(getString(R.string.toast_no_data))
-            return
-        }
-        lifecycleScope.launch {
-            val ok = try {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { sink(uid, root) }
-            } catch (_: Throwable) {
-                false
-            }
-            if (ok) {
-                toast(getString(R.string.toast_entity_saved))
-            } else {
-                toast(getString(R.string.toast_entity_save_failed))
-            }
-        }
-    }
-
     private fun saveAllChanges(): Boolean {
         // 树形视图同样支持保存：树上的编辑直接作用于根数据对象图，
         // getRootData() 返回真正的根，所见即所存。

@@ -245,7 +245,6 @@ Delete them as well?</string>
     <string name="toast_data_covered">Data covered!</string>
     <string name="toast_paste_failed">Paste failed: %s</string>
     <string name="toast_no_data">No data!</string>
-    <string name="toast_save_entity_only_in_entity_mode">Only available when editing an entity from the map</string>
     <string name="toast_entity_saved">Entity saved to the working copy</string>
     <string name="toast_entity_save_failed">Failed to save entity</string>
     <string name="toast_select_world">Please select the archive first!</string>
