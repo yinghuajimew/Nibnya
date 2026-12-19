@@ -14,15 +14,21 @@
         android:layout_height="match_parent"
         android:visibility="visible" />
 
-    <!-- 2. 展开/折叠指示器 (▶ / ▼) -->
-    <TextView
-        android:id="@+id/tv_expand_icon"
+    <!--
+      2. 展开/折叠指示器（2026-12-19 换成图标）
+
+      原来用 ▶ / ▼ 字符。中文字体里这两个字形宽度差异很大，
+      每行缩进看起来忽宽忽窄；换成 Material Symbols 的
+      arrow_right / arrow_drop_down 后宽度固定。
+    -->
+    <ImageView
+        android:id="@+id/iv_expand_icon"
         android:layout_width="24dp"
         android:layout_height="match_parent"
-        android:text="▶"
-        android:textSize="12sp"
-        android:textColor="@color/app_text_tertiary"
-        android:gravity="center"
+        android:padding="6dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_arrow_right"
+        android:tint="@color/app_text_tertiary"
         android:visibility="visible" />
 
     <!-- 3. 类型图标 / Emoji (重点) -->

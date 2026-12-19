@@ -287,7 +287,7 @@ class NbtTreeAdapter(private val context: Context, private val rootData: JsonObj
         val node = visibleNodes[position]
 
         val vIndent = view.findViewById<View>(R.id.view_indentation)
-        val tvExpand = view.findViewById<TextView>(R.id.tv_expand_icon)
+        val tvExpand = view.findViewById<android.widget.ImageView>(R.id.iv_expand_icon)
         val tvIcon = view.findViewById<TextView>(R.id.tv_type_icon)
         val tvKey = view.findViewById<TextView>(R.id.tv_key)
         val tvValue = view.findViewById<TextView>(R.id.tv_value)
@@ -299,7 +299,10 @@ class NbtTreeAdapter(private val context: Context, private val rootData: JsonObj
 
         if (node.type == 9 || node.type == 10) {
             tvExpand.visibility = View.VISIBLE
-            tvExpand.text = if (node.isExpanded) "▼" else "▶"
+            tvExpand.setImageResource(
+                if (node.isExpanded) R.drawable.ic_arrow_drop_down
+                else R.drawable.ic_arrow_right,
+            )
         } else {
             tvExpand.visibility = View.INVISIBLE
         }

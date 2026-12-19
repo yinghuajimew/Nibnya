@@ -246,12 +246,7 @@ object ColorSettingsUi {
             setTypeface(AppFont.styledOf(ctx, Typeface.BOLD))
             setTextColor(primary)
         }
-        val headerArrow = TextView(ctx).apply {
-            text = if (expanded) "▲" else "▼"
-            textSize = 12f
-            setTextColor(dim)
-            setPadding(dp(ctx, 8), 0, 0, 0)
-        }
+        val headerArrow = arrowIcon(ctx, expanded, dim)
         headerRow.addView(headerTitle)
         headerRow.addView(headerArrow)
 
@@ -263,7 +258,7 @@ object ColorSettingsUi {
         headerRow.setOnClickListener {
             expanded = !expanded
             prefs.edit().putBoolean(expandedKey, expanded).apply()
-            headerArrow.text = if (expanded) "▲" else "▼"
+            setArrowIcon(headerArrow, expanded)
             bodyWrap.visibility = if (expanded) View.VISIBLE else View.GONE
             onChange()
         }
@@ -343,12 +338,7 @@ object ColorSettingsUi {
             textSize = 13f
             setTextColor(primary)
         }
-        val toggleArrow = TextView(ctx).apply {
-            text = if (themeExpanded) "▲" else "▼"
-            textSize = 12f
-            setTextColor(dim)
-            setPadding(dp(ctx, 8), 0, 0, 0)
-        }
+        val toggleArrow = arrowIcon(ctx, themeExpanded, dim)
         toggleRow.addView(toggleLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         toggleRow.addView(toggleArrow)
 
@@ -447,8 +437,34 @@ object ColorSettingsUi {
         }
     }
 
-    private fun themeArrow(tv: TextView, expanded: Boolean) {
-        tv.text = if (expanded) "▲" else "▼"
+    private fun themeArrow(v: android.widget.ImageView, expanded: Boolean) =
+        setArrowIcon(v, expanded)
+
+    /**
+     * 折叠箭头（2026-12-19 换）。
+     *
+     * 原来是 `▲` / `▼` 两个字符。字体缺字形时（部分 ROM 的中文字体
+     * 不带这些几何符号）会显示成豆腐块或歪斜的小方块，而且大小
+     * 随字号漂移，和旁边的文字对不齐。换成 Material Symbols 的
+     * arrow_drop_up / arrow_drop_down。
+     */
+    private fun arrowIcon(
+        ctx: Context,
+        expanded: Boolean,
+        tint: Int,
+    ): android.widget.ImageView = android.widget.ImageView(ctx).apply {
+        setImageResource(if (expanded) R.drawable.ic_arrow_drop_up else R.drawable.ic_arrow_drop_down)
+        setColorFilter(tint)
+        layoutParams = LinearLayout.LayoutParams(dp(ctx, 18), dp(ctx, 18)).apply {
+            marginStart = dp(ctx, 4)
+        }
+        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+    }
+
+    private fun setArrowIcon(v: android.widget.ImageView, expanded: Boolean) {
+        v.setImageResource(
+            if (expanded) R.drawable.ic_arrow_drop_up else R.drawable.ic_arrow_drop_down
+        )
     }
 
     /**
@@ -510,11 +526,14 @@ object ColorSettingsUi {
             setTypeface(AppFont.styledOf(ctx, if (isCurrent) Typeface.BOLD else Typeface.NORMAL))
         })
         if (isCurrent) {
-            nameRow.addView(TextView(ctx).apply {
-                text = "✓"
-                textSize = 12f
-                setTextColor(accent)
-                setPadding(dp(ctx, 3), 0, 0, 0)
+            // 选中勾换成图标（2026-12-19）：字符 ✓ 在不同字体里粗细差很多
+            nameRow.addView(android.widget.ImageView(ctx).apply {
+                setImageResource(R.drawable.ic_check)
+                setColorFilter(accent)
+                layoutParams = LinearLayout.LayoutParams(dp(ctx, 14), dp(ctx, 14)).apply {
+                    marginStart = dp(ctx, 4)
+                }
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             })
         }
         cell.addView(nameRow)

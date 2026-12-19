@@ -44,10 +44,10 @@ class MapPageController(
     private val tvStatus: TextView? = activity.findViewById<TextView>(R.id.tv_map_status)
         ?.apply { AppFont.apply(this) }
     private val tvRadius: TextView? = activity.findViewById(R.id.tv_map_radius)
-    private val tvGrid: TextView? = activity.findViewById(R.id.tv_map_grid)
+    private val tvGrid: android.widget.ImageButton? = activity.findViewById(R.id.tv_map_grid)
     private val tvReadout: TextView? = activity.findViewById(R.id.tv_map_readout)
     private val tvDim: TextView? = activity.findViewById(R.id.tv_map_dim)
-    private val btnMore: TextView? = activity.findViewById(R.id.btn_map_more)
+    private val btnMore: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_more)
 
     // ── 抽屉（2026-12-09）──
     private val rowHandle: android.view.View? = activity.findViewById(R.id.row_map_handle)
@@ -55,7 +55,7 @@ class MapPageController(
     private val tvDrawerDim: TextView? = activity.findViewById(R.id.tv_drawer_dim)
     private val tvDrawerChunk: TextView? = activity.findViewById(R.id.tv_drawer_chunk)
     private val tvDrawerBlock: TextView? = activity.findViewById(R.id.tv_drawer_block)
-    private val tvDrawerCaret: TextView? = activity.findViewById(R.id.tv_drawer_caret)
+    private val tvDrawerCaret: android.widget.ImageView? = activity.findViewById(R.id.tv_drawer_caret)
     private val etX: android.widget.EditText? = activity.findViewById(R.id.et_axis_x)
     private val etY: android.widget.EditText? = activity.findViewById(R.id.et_axis_y)
     private val etZ: android.widget.EditText? = activity.findViewById(R.id.et_axis_z)
@@ -72,8 +72,8 @@ class MapPageController(
     private val chipSlime: TextView? = activity.findViewById(R.id.chip_drawer_slime)
     private val chipBoundary: TextView? = activity.findViewById(R.id.chip_drawer_boundary)
 
-    private val btnLocate: TextView? = activity.findViewById(R.id.btn_map_locate)
-    private val btnFit: TextView? = activity.findViewById(R.id.btn_map_fit)
+    private val btnLocate: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_locate)
+    private val btnFit: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_fit)
     private val btnSave: TextView? = activity.findViewById(R.id.btn_map_save)
     private val rowPending: android.view.View? = activity.findViewById(R.id.row_drawer_pending)
     private val tvPending: TextView? = activity.findViewById(R.id.tv_drawer_pending)
@@ -559,8 +559,9 @@ class MapPageController(
          * 光改颜色在浅色主题下不够（以前吃过这个亏），所以开启时
          * 再加一层淡蓝底 —— 两个通道同时变化，扫一眼就能判断。
          */
-        tvGrid?.setTextColor(
-            activity.getColor(if (gridOn) R.color.c_link_lang else R.color.app_text_secondary)
+        // ImageButton 没有文字色，改用 tint（2026-12-19 换图标后）
+        tvGrid?.setColorFilter(
+            activity.getColor(if (gridOn) R.color.c_link_lang else R.color.c_map_text_dim)
         )
         /*
          * 顶栏网格图标打开时也垫一层 chip 底色 —— 但要用**主题算出来的**
@@ -949,8 +950,8 @@ class MapPageController(
         drawerExpanded = expanded
         drawerBody?.visibility =
             if (expanded) android.view.View.VISIBLE else android.view.View.GONE
-        tvDrawerCaret?.text = activity.getString(
-            if (expanded) R.string.map_icon_caret_down else R.string.map_icon_caret_up
+        tvDrawerCaret?.setImageResource(
+            if (expanded) R.drawable.ic_arrow_drop_down else R.drawable.ic_arrow_drop_up
         )
         if (expanded) refreshAxisLabels()
     }
@@ -1496,8 +1497,18 @@ class MapPageController(
 
     private fun updateDimLabel() {
         val name = dimName(currentDim)
-        // 带箭头表示「可以点开换一个」，不然它看起来只是一行文字
-        tvDim?.text = name + " " + activity.getString(R.string.map_dim_caret)
+        /*
+         * 带箭头表示「可以点开换一个」，不然它看起来只是一行文字。
+         *
+         * 原来拼一个 ▾ 字符进文本。中文字体里它偏大、还会把行高顶起来，
+         * 胶囊的垂直居中因此偏移；换成 drawableEnd 图标后，宽高由
+         * ImageView 控制，文字基线不再受影响（2026-12-19）。
+         */
+        tvDim?.text = name
+        tvDim?.setCompoundDrawablesRelativeWithIntrinsicBounds(
+            0, 0, R.drawable.ic_arrow_drop_down, 0,
+        )
+        tvDim?.compoundDrawablePadding = (4 * activity.resources.displayMetrics.density).toInt()
         tvDrawerDim?.text = name
     }
 

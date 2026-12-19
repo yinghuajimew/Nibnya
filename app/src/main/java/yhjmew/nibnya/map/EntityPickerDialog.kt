@@ -209,11 +209,17 @@ object EntityPickerDialog {
 
         val on = id in chosen
 
-        row.addView(TextView(ctx).apply {
-            text = if (on) "☑" else "☐"
-            textSize = 15f
-            setPadding(0, 0, dp(ctx, 6), 0)
-            setTextColor(ctx.getColor(yhjmew.nibnya.R.color.c_link_lang))
+        // 勾选框用图标（2026-12-19）：☑/☐ 在不同字体里大小不一致
+        row.addView(android.widget.ImageView(ctx).apply {
+            setImageResource(
+                if (on) yhjmew.nibnya.R.drawable.ic_check_box
+                else yhjmew.nibnya.R.drawable.ic_check_box_blank
+            )
+            setColorFilter(ctx.getColor(yhjmew.nibnya.R.color.c_link_lang))
+            layoutParams = LinearLayout.LayoutParams(dp(ctx, 18), dp(ctx, 18)).apply {
+                marginEnd = dp(ctx, 5)
+            }
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
         })
 
         /*

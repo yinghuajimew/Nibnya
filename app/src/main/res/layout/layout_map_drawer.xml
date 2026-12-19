@@ -75,13 +75,15 @@
             android:layout_height="1dp"
             android:layout_weight="1" />
 
-        <TextView
+        <!-- 抽屉展开箭头（2026-12-19 换成图标）：字符 ▴/▾ 会把行高撑起 -->
+        <ImageView
             android:id="@+id/tv_drawer_caret"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/map_icon_caret_up"
-            android:textColor="@color/c_map_text_faint"
-            android:textSize="10sp" />
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:padding="3dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_arrow_drop_up"
+            android:tint="@color/c_map_text_faint" />
     </LinearLayout>
 
     <!-- ── 展开态 ── -->

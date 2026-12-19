@@ -92,7 +92,7 @@
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:layout_gravity="center"
-                            android:src="@drawable/ic_tree_white" />
+                            android:src="@drawable/ic_forest" />
                     </FrameLayout>
 
                     <!-- 4. 显示设置 (橙) -->
@@ -114,7 +114,7 @@
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:layout_gravity="center"
-                            android:src="@drawable/ic_eye_white" />
+                            android:src="@drawable/ic_visibility" />
                     </FrameLayout>
 
                     <!-- 5. 搜索 (蓝) -->
@@ -136,7 +136,7 @@
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:layout_gravity="center"
-                            android:src="@drawable/ic_search_white" />
+                            android:src="@drawable/ic_search" />
                     </FrameLayout>
 
                     <!-- 6. 菜单 (透明) -->
@@ -418,7 +418,7 @@
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:layout_gravity="center"
-                            android:src="@drawable/ic_tree_white" />
+                            android:src="@drawable/ic_forest" />
                     </FrameLayout>
 
                     <!-- [新增] 显示选项 -->
@@ -440,7 +440,7 @@
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:layout_gravity="center"
-                            android:src="@drawable/ic_eye_white" />
+                            android:src="@drawable/ic_visibility" />
                     </FrameLayout>
                     <!-- === [新增] 搜索按钮 === -->
                     <FrameLayout
@@ -461,22 +461,32 @@
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:layout_gravity="center"
-                            android:src="@drawable/ic_search_white" />
+                            android:src="@drawable/ic_search" />
                     </FrameLayout>
                     <!-- 进入全屏 -->
+                    <!--
+                      进入全屏（2026-12-19）。
+                      文字前面原来是个 ⛶ 字符（写在 strings 里），
+                      中文字体缺字形时会变豆腐块。改成在文字左侧放
+                      一个 Material Symbols 的 fullscreen 图标，
+                      两种字体环境下都一致。
+                    -->
                     <Button
                         android:id="@+id/btn_go_fullscreen"
                         android:layout_width="wrap_content"
                         android:layout_height="34dp"
+                        android:drawableStart="@drawable/ic_fullscreen"
+                        android:drawablePadding="4dp"
+                        android:drawableTint="#FFFFFF"
                         android:text="@string/btn_fullscreen"
                         android:textAllCaps="false"
                         android:backgroundTint="@color/c_btn_fullscreen"
                         android:textColor="#FFFFFF"
                         android:textSize="10sp"
                         android:paddingStart="8dp"
-        android:paddingEnd="8dp"
-        android:paddingTop="0dp"
-        android:paddingBottom="0dp" />
+                        android:paddingEnd="8dp"
+                        android:paddingTop="0dp"
+                        android:paddingBottom="0dp" />
                 </LinearLayout>
 
                 <!-- 4. 主列表 -->

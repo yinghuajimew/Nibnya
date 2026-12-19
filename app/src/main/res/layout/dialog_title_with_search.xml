@@ -23,41 +23,41 @@
             android:textStyle="bold"
             android:textColor="@color/app_text_primary" />
 
-        <!-- [新增] 批量删除按钮 -->
-        <FrameLayout
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:layout_marginEnd="8dp">
+        <!--
+          批量删除 / 搜索（2026-12-19 重做）
 
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent" />
+          原来外面套一层 FrameLayout + 一个空 View，ImageButton 自己
+          没设 background —— 于是它吃系统默认的
+          selectableItemBackgroundBorderless。在粉色主题或「强制简洁
+          按钮样式」下，那层会被画成一块比图标大一圈的浅色圆角块，
+          看着像图标贴在色块上（用户截图）。
 
-                <ImageButton
-                    android:id="@+id/btn_batch_delete"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_delete_white"
-                    android:tint="#F44336" />
-            </FrameLayout>
+          现在：去掉多余的外层 View，ImageButton 显式 background="@null"、
+          加 selectableItemBackgroundBorderless 的涟漪交给 clickable，
+          图标用 Material Symbols（Apache-2.0）。
+        -->
+        <ImageButton
+            android:id="@+id/btn_batch_delete"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="4dp"
+            android:background="@null"
+            android:padding="10dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_delete"
+            android:tint="#F44336"
+            android:contentDescription="@string/btn_delete_all" />
 
-        <!-- 搜索按钮 -->
-        <FrameLayout
-                android:layout_width="40dp"
-                android:layout_height="40dp">
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent" />
-
-                <ImageButton
-                    android:id="@+id/btn_search_toggle"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_search_dark" />
-            </FrameLayout>
+        <ImageButton
+            android:id="@+id/btn_search_toggle"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@null"
+            android:padding="10dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_search"
+            android:tint="?android:attr/textColorSecondary"
+            android:contentDescription="@string/btn_search" />
 
     </LinearLayout>
 

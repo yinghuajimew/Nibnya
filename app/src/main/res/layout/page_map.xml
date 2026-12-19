@@ -95,34 +95,40 @@
             android:background="@drawable/bg_map_pill" />
 
         <!--
-          网格开关：图标按钮。
-          开关态由 MapPageController.applyGrid() 改颜色 + 底色，
-          语义放进 contentDescription（图标本身读不出来）。
+          网格开关：图标按钮（2026-12-19 换成 Material Symbols）。
+
+          原来用 ▦ 字符。中文字体里它是「全角方框」，比同字号的拉丁字符
+          大一圈，做图标时常偏上偏左；换成 dashboard_customize 后
+          尺寸与对齐都稳定。
+
+          开关态由 MapPageController.applyGrid() 设置 tint + 底色。
         -->
-        <TextView
+        <ImageButton
             android:id="@+id/tv_map_grid"
             android:layout_width="36dp"
             android:layout_height="36dp"
-            android:gravity="center"
-            android:text="@string/map_icon_grid"
-            android:textColor="@color/c_map_text_dim"
-            android:textSize="17sp"
+            android:background="@null"
             android:clickable="true"
             android:focusable="true"
-            android:background="?android:attr/selectableItemBackgroundBorderless" />
+            android:padding="7dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_dashboard_customize"
+            android:tint="@color/c_map_text_dim"
+            android:contentDescription="@string/map_grid_off" />
 
-        <!-- 溢出：预加载半径 / 清理旧副本 -->
-        <TextView
+        <!-- 溢出：预加载半径 / 清理旧副本。⋮ → more_horiz -->
+        <ImageButton
             android:id="@+id/btn_map_more"
             android:layout_width="36dp"
             android:layout_height="36dp"
-            android:gravity="center"
-            android:text="@string/map_icon_more"
-            android:textColor="@color/c_map_text"
-            android:textSize="18sp"
+            android:background="@null"
             android:clickable="true"
             android:focusable="true"
-            android:background="?android:attr/selectableItemBackgroundBorderless" />
+            android:padding="7dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_more_horiz"
+            android:tint="@color/c_map_text"
+            android:contentDescription="@string/map_more_title" />
 
         <!--
           半径选择器保留但不可见（2026-12-09）。
@@ -239,11 +245,18 @@
             android:focusable="false" />
 
         <!--
-          浮动按钮（2026-12-09）。
+          浮动按钮（2026-12-09，2026-12-19 换图标）。
 
           只有两个，而且都是「一键跳转」，不需要开面板：
-            ◎ 回到玩家位置
-            ⛶ 适配已探索范围
+            定位图标  回到玩家位置
+            准星图标  适配已探索范围
+
+          原来用 ◎ / ⛶ 两个字符。它们在中文字体里要么缺字形（豆腐块），
+          要么大小和基线随字号漂移，圆形按钮里经常偏一格。
+          现在用 Material Symbols 的 my_location / location_searching。
+
+          ImageButton + background="@null"：不让系统默认背景叠在
+          圆底上（第三方主题/简洁按钮样式下会露出一块浅色）。
 
           放在右下角：拇指自然落点，同时避开左上的坐标读数与状态气泡。
         -->
@@ -254,7 +267,7 @@
             android:layout_margin="12dp"
             android:orientation="vertical">
 
-            <TextView
+            <ImageButton
                 android:id="@+id/btn_map_locate"
                 android:layout_width="42dp"
                 android:layout_height="42dp"
@@ -262,12 +275,13 @@
                 android:clickable="true"
                 android:elevation="3dp"
                 android:focusable="true"
-                android:gravity="center"
-                android:text="@string/map_icon_locate"
-                android:textColor="@color/c_map_text"
-                android:textSize="18sp" />
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_my_location"
+                android:tint="@color/c_map_text"
+                android:contentDescription="@string/map_fab_locate" />
 
-            <TextView
+            <ImageButton
                 android:id="@+id/btn_map_fit"
                 android:layout_width="42dp"
                 android:layout_height="42dp"
@@ -276,10 +290,11 @@
                 android:clickable="true"
                 android:elevation="3dp"
                 android:focusable="true"
-                android:gravity="center"
-                android:text="@string/map_icon_fit"
-                android:textColor="@color/c_map_text"
-                android:textSize="17sp" />
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_location_searching"
+                android:tint="@color/c_map_text"
+                android:contentDescription="@string/map_fab_fit" />
         </LinearLayout>
 
     </FrameLayout>

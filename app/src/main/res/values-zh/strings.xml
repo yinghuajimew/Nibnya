@@ -386,7 +386,7 @@
     <!-- ============================================ -->
     <!-- Editor Module -->
     <!-- ============================================ -->
-    <string name="btn_fullscreen">⛶ 全屏编辑</string>
+    <string name="btn_fullscreen">全屏编辑</string>
     <string name="btn_reparse">⟳ 重新解析</string>
     <string name="btn_clear_all">一键清空</string>
     <string name="btn_confirm_clear">确定清空</string>
@@ -1201,6 +1201,7 @@ ID：%3$s
     <string name="map_tp_bad_source">找不到地图会话的数据库目录</string>
     <string name="map_tp_backup_failed">备份失败，已中止（存档未被修改）：%1$s</string>
     <string name="map_tp_write_failed">写入存档失败，已回滚</string>
+    <string name="map_more_title">更多</string>
     <string name="map_more_radius_fmt">预加载半径：%1$s</string>
     <string name="map_more_sweep">清理旧的地图副本</string>
     <string name="map_more_swept">已清理 %1$d 个旧副本</string>
@@ -1260,15 +1261,10 @@ ID：%3$s
     <string name="btn_switch_there">切换过去</string>
     <string name="msg_switch_to_path">切换到「%1$s」吗？那里有 %2$d 个存档。</string>
     <string name="msg_switch_to_all_paths">扫描全部已知路径并切换到合并列表吗？</string>
-    <string name="map_icon_grid">▦</string>
-    <string name="map_icon_more">⋮</string>
-    <string name="map_dim_caret">▾</string>
-    <string name="map_icon_caret_up">▴</string>
-    <string name="map_icon_caret_down">▾</string>
     <string name="map_icon_minus">−</string>
     <string name="map_icon_plus">+</string>
-    <string name="map_icon_locate">◎</string>
-    <string name="map_icon_fit">⛶</string>
+    <string name="map_fab_locate">定位到玩家</string>
+    <string name="map_fab_fit">适配已探索范围</string>
     <string name="db_native_not_loaded">（原生库未加载，设备架构可能不受支持）</string>
     <string name="map_more_nothing_here">这里还没有可设置的内容</string>
     <string name="map_menu_copy_block_id">复制方块 ID</string>

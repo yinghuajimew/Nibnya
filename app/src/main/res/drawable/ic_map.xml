@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  地图
+
+  来源：Material Symbols（Google，Apache-2.0），
+  FILL0 / wght400 / GRAD0 / opsz24 标准档。
+  统一填白色：这些图标都垫在彩色底或跟随 android:tint，
+  填色由使用处决定。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M15,21L9,18.9L4.35,20.7q-0.5,0.2-0.93-0.11T3,19.75v-14Q3,5.43 3.19,5.18T3.7,4.8L9,3l6,2.1l4.65-1.8q0.5-0.2 0.93,0.11T21,4.25v14q0,0.32-0.19,0.57T20.3,19.2L15,21Zm-1-2.45V6.85l-4-1.4v11.7l4,1.4Zm2,0l3-1V5.7L16,6.85v11.7ZM5,18.3l3-1.15V5.45l-3,1V18.3ZM16,6.85v11.7V6.85ZM8,5.45v11.7V5.45Z" />
+</vector>

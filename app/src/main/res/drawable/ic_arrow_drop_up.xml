@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  上拉箭头（展开态）。替代原来的 ▴ 字符
+
+  来源：Material Symbols（Google，Apache-2.0），
+  FILL0 / wght400 / GRAD0 / opsz24 标准档。
+  统一填白色：这些图标都垫在彩色底或跟随 android:tint，
+  填色由使用处决定。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M7,14l5-5l5,5H7Z" />
+</vector>

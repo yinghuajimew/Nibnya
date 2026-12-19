@@ -244,11 +244,24 @@ object BiomePickerDialog {
 
         val on = id in chosen
 
-        val check = TextView(ctx).apply {
-            text = if (on) "☑" else "☐"
-            textSize = 15f
-            setPadding(0, 0, dp(ctx, 6), 0)
-            setTextColor(ctx.getColor(yhjmew.nibnya.R.color.c_link_lang))
+        /*
+         * 勾选框换成图标（2026-12-19）。
+         *
+         * 原来用 ☑ / ☐ 两个字符：它们在中文字体里是「全角方框」，
+         * 和英文环境下的大小完全不一样，两列布局里经常一列宽松、
+         * 一列挤在一起。Material Symbols 的 check_box / check_box_blank
+         * 是固定 24×24 的图形，两种语言下完全一致。
+         */
+        val check = android.widget.ImageView(ctx).apply {
+            setImageResource(
+                if (on) yhjmew.nibnya.R.drawable.ic_check_box
+                else yhjmew.nibnya.R.drawable.ic_check_box_blank
+            )
+            setColorFilter(ctx.getColor(yhjmew.nibnya.R.color.c_link_lang))
+            layoutParams = LinearLayout.LayoutParams(dp(ctx, 18), dp(ctx, 18)).apply {
+                marginEnd = dp(ctx, 5)
+            }
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
         }
         row.addView(check)
 

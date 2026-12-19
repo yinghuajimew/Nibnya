@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  删除。替代原来手写的 ic_delete_white
+
+  来源：Material Symbols（Google，Apache-2.0）。
+  填白色，颜色由使用处的 android:tint / app:tint 决定。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M7,21q-0.83,0 -1.41,-0.59Q5,19.83 5,19V6H4V4h5V3h6v1h5v2h-1v13q0,0.83 -0.59,1.41Q17.83,21 17,21H7ZM17,6H7v13h10V6ZM9,17h2V8H9v9ZM13,17h2V8h-2v9Z" />
+</vector>
