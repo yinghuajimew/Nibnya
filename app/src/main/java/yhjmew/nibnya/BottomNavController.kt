@@ -20,10 +20,10 @@ import androidx.core.view.isVisible
  */
 internal class BottomNavController(private val activity: MainActivity) {
 
-    enum class Page(val tabId: Int, val textId: Int) {
-        HOME(R.id.nav_tab_home, R.id.nav_text_home),
-        MAP(R.id.nav_tab_map, R.id.nav_text_map),
-        MORE(R.id.nav_tab_more, R.id.nav_text_more),
+    enum class Page(val tabId: Int, val textId: Int, val iconId: Int) {
+        HOME(R.id.nav_tab_home, R.id.nav_text_home, R.id.nav_icon_home),
+        MAP(R.id.nav_tab_map, R.id.nav_text_map, R.id.nav_icon_map),
+        MORE(R.id.nav_tab_more, R.id.nav_text_more, R.id.nav_icon_more),
     }
 
     private val pages = mapOf(
@@ -75,15 +75,25 @@ internal class BottomNavController(private val activity: MainActivity) {
         val accent = slotColor("c_nav_selected", R.color.nav_selected)
         val dim = slotColor("c_tab_unselected", R.color.app_text_secondary)
         Page.entries.forEach { p ->
-            val tv = activity.findViewById<TextView>(p.textId) ?: return@forEach
             val on = p == page
-            tv.setTextColor(if (on) accent else dim)
-            tv.setTypeface(
-                AppFont.styled(
-                    tv.context,
-                    if (on) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL
+            activity.findViewById<TextView>(p.textId)?.let { tv ->
+                tv.setTextColor(if (on) accent else dim)
+                tv.setTypeface(
+                    AppFont.styled(
+                        tv.context,
+                        if (on) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL
+                    )
                 )
-            )
+            }
+            /*
+             * 图标跟着一起上色（2026-12-19）。
+             *
+             * 图标用白色源图 + tint：选中时和文字同为强调色，
+             * 未选中同为次级灰。不能用两套彩色图标 —— 那样跟随主题
+             * 就得准备 N 份，而 tint 一份就够。
+             */
+            activity.findViewById<android.widget.ImageView>(p.iconId)
+                ?.setColorFilter(if (on) accent else dim)
         }
     }
 

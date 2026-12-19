@@ -172,7 +172,9 @@ internal fun MainActivity.showPuzzlePreview(
     // 行列步进 / 标签切换都要记历史，所以先声明 refresh 再赋值
     var refresh: () -> Unit = {}
 
-    btnUndo = makeTextButton(getString(R.string.btn_undo), density) {
+    btnUndo = makeTextButton(
+        getString(R.string.btn_undo), density, R.drawable.ic_undo,
+    ) {
         // 拖动中不可点（按钮已置灰）；万一触发，先把手上的拖动落地
         if (previewView.isDragging) return@makeTextButton
         if (undoStack.isEmpty()) return@makeTextButton
@@ -180,14 +182,18 @@ internal fun MainActivity.showPuzzlePreview(
         applySnap(undoStack.removeLast())
         refresh()
     }
-    btnRedo = makeTextButton(getString(R.string.btn_redo), density) {
+    btnRedo = makeTextButton(
+        getString(R.string.btn_redo), density, R.drawable.ic_redo,
+    ) {
         if (previewView.isDragging) return@makeTextButton
         if (redoStack.isEmpty()) return@makeTextButton
         undoStack.addLast(snapshot())
         applySnap(redoStack.removeLast())
         refresh()
     }
-    val btnReset = makeTextButton(getString(R.string.btn_reset), density) {
+    val btnReset = makeTextButton(
+        getString(R.string.btn_reset), density, R.drawable.ic_replay,
+    ) {
         if (previewView.isDragging) return@makeTextButton
         pushHistory(snapshot())
         mode = TAB_GRID
@@ -705,17 +711,36 @@ private fun MainActivity.makeSmallButton(text: String, density: Float, onClick: 
         setOnClickListener { onClick() }
     }
 
-private fun MainActivity.makeTextButton(text: String, density: Float, onClick: () -> Unit): Button =
-    Button(this, null, android.R.attr.borderlessButtonStyle).apply {
-        this.text = text
-        isAllCaps = false
-        textSize = 13f
-        minWidth = 0
-        minimumWidth = 0
-        setPadding((10 * density).toInt(), 0, (10 * density).toInt(), 0)
-        setTextColor(getColor(R.color.select_text))
-        setOnClickListener { onClick() }
+/**
+ * 无边框文字按钮（2026-12-19 支持左侧图标）。
+ *
+ * @param iconRes 可选的文字前图标。传 0 就是纯文字 —— 与原来完全一致。
+ *                图标按 16dp 缩放，不参与按钮尺寸计算（按钮宽高仍由文字决定），
+ *                这样加图标前后按钮不会变大。
+ */
+private fun MainActivity.makeTextButton(
+    text: String,
+    density: Float,
+    iconRes: Int = 0,
+    onClick: () -> Unit,
+): Button = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+    this.text = text
+    isAllCaps = false
+    textSize = 13f
+    minWidth = 0
+    minimumWidth = 0
+    setPadding((10 * density).toInt(), 0, (10 * density).toInt(), 0)
+    setTextColor(getColor(R.color.select_text))
+    if (iconRes != 0) {
+        val icon = androidx.core.content.ContextCompat.getDrawable(context, iconRes)
+        icon?.setBounds(0, 0, (16 * density).toInt(), (16 * density).toInt())
+        // 先设 tint 再包一层，保证图标颜色和文字一致（选中态是蓝色）
+        icon?.setTint(getColor(R.color.select_text))
+        setCompoundDrawables(icon, null, null, null)
+        compoundDrawablePadding = (4 * density).toInt()
     }
+    setOnClickListener { onClick() }
+}
 
 /**
  * 预览视图：网格线（标签页 A）/ 可拖动的裁剪框（标签页 B）。

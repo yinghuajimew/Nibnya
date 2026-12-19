@@ -98,10 +98,10 @@
           网格开关：图标按钮（2026-12-19 换成 Material Symbols）。
 
           原来用 ▦ 字符。中文字体里它是「全角方框」，比同字号的拉丁字符
-          大一圈，做图标时常偏上偏左；换成 dashboard_customize 后
-          尺寸与对齐都稳定。
+          大一圈，做图标时常偏上偏左。
 
-          开关态由 MapPageController.applyGrid() 设置 tint + 底色。
+          图标随开关切换（2026-12-19）：关闭 ic_grid_off（带斜线）、
+          开启 ic_grid_on。由 MapPageController.applyGrid() 设置。
         -->
         <ImageButton
             android:id="@+id/tv_map_grid"
@@ -112,7 +112,7 @@
             android:focusable="true"
             android:padding="7dp"
             android:scaleType="fitCenter"
-            android:src="@drawable/ic_dashboard_customize"
+            android:src="@drawable/ic_grid_off"
             android:tint="@color/c_map_text_dim"
             android:contentDescription="@string/map_grid_off" />
 
@@ -277,7 +277,7 @@
                 android:focusable="true"
                 android:padding="10dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_my_location"
+                android:src="@drawable/ic_location_searching"
                 android:tint="@color/c_map_text"
                 android:contentDescription="@string/map_fab_locate" />
 
@@ -292,7 +292,7 @@
                 android:focusable="true"
                 android:padding="10dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_location_searching"
+                android:src="@drawable/ic_fullscreen"
                 android:tint="@color/c_map_text"
                 android:contentDescription="@string/map_fab_fit" />
         </LinearLayout>

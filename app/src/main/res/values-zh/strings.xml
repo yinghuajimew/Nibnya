@@ -508,7 +508,7 @@
     <string name="unit_minutes">分</string>
     <string name="unit_hours">时</string>
     <string name="title_custom_interval">自定义间隔 (1-999)</string>
-    <string name="draft_interval_custom">✎</string>
+    <string name="draft_interval_custom"></string>
     <string name="msg_draft_interval_invalid">请输入 1 到 10000 之间的数字</string>
     <string name="title_custom_draft_max">自定义草稿上限 (1-99)</string>
     <string name="toast_shizuku_init">shizuku 初始化: %s</string>
@@ -759,9 +759,9 @@ ID：%3$s
     <string name="msg_puzzle_low_res">每块不足 128×128，上墙后会模糊</string>
     <string name="btn_next_pick_slot">选槽位</string>
     <!-- 拼图预览：自由裁剪 -->
-    <string name="btn_undo">↶ 撤销</string>
-    <string name="btn_redo">↷ 重做</string>
-    <string name="btn_reset">⟲ 重置</string>
+    <string name="btn_undo">撤销</string>
+    <string name="btn_redo">重做</string>
+    <string name="btn_reset">重置</string>
     <string name="msg_puzzle_lock_ratio">锁定比例（正方形）</string>
     <string name="msg_puzzle_crop_info">裁出 %1$d×%2$d → %3$d×%4$d 共 %5$d 张（每张 128×128）</string>
     <string name="msg_puzzle_crop_not_square">当前裁剪比例接近正方形，上墙才不会变形</string>
@@ -979,7 +979,7 @@ ID：%3$s
     <string name="toast_debug_egg">Ciallo～(∠・ω&lt; )⌒★</string>
 
     <string name="debug_crash_test">崩溃测试（模拟应用崩溃）</string>
-    <string name="log_keep_custom_fmt">✎ %1$d 天</string>
+    <string name="log_keep_custom_fmt">%1$d 天</string>
     <string name="debug_layout_probe">布局对比（诊断）</string>
     <string name="path_all">显示所有存档（全部路径）</string>
     <string name="path_standard_short">标准</string>
@@ -1264,6 +1264,7 @@ ID：%3$s
     <string name="map_icon_minus">−</string>
     <string name="map_icon_plus">+</string>
     <string name="map_fab_locate">定位到玩家</string>
+    <string name="map_locate_unavailable">这个维度还没有玩家位置</string>
     <string name="map_fab_fit">适配已探索范围</string>
     <string name="db_native_not_loaded">（原生库未加载，设备架构可能不受支持）</string>
     <string name="map_more_nothing_here">这里还没有可设置的内容</string>

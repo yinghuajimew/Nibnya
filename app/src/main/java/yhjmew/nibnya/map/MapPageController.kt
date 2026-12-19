@@ -563,6 +563,10 @@ class MapPageController(
         tvGrid?.setColorFilter(
             activity.getColor(if (gridOn) R.color.c_link_lang else R.color.c_map_text_dim)
         )
+        // 开/关换图形：关闭是带斜线的网格，开启是实心网格
+        tvGrid?.setImageResource(
+            if (gridOn) R.drawable.ic_grid_on else R.drawable.ic_grid_off
+        )
         /*
          * 顶栏网格图标打开时也垫一层 chip 底色 —— 但要用**主题算出来的**
          * 那份（2026-12-19），否则换成粉主题时这里还是固定的蓝。
@@ -1279,17 +1283,46 @@ class MapPageController(
     // ── 浮动按钮（2026-12-09）──
 
     private fun setupFabs() {
+        /*
+         * 定位按钮（2026-12-19 按用户要求改）。
+         *
+         * 用户原话：「当点击 location_searching，那么就会变成 my_location」。
+         *
+         * 语义是：还没找到玩家时显示「正在搜寻」的准星（location_searching），
+         * 已经定位到玩家后变成实心圆点的「已跟随」（my_location）。
+         * 切世界 / 切维度 / 玩家数据失效时回到搜寻态 —— 那时又不知道他在哪了。
+         */
         btnLocate?.setOnClickListener {
             // 用 playerBase()：有未保存改动时要跳到改动后的位置，
             // 而不是存档里的旧位置
             val pos = playerBase()
             if (pos != null && pos.dimension == currentDim) {
                 mapView?.centerOn(pos.x.toInt(), pos.z.toInt())
+                setLocateFound(true)
+            } else {
+                setLocateFound(false)
+                setStatus(activity.getString(R.string.map_locate_unavailable))
             }
         }
         btnFit?.setOnClickListener { fitToData() }
         btnSave?.setOnClickListener { savePending() }
         btnUndo?.setOnClickListener { clearPending() }
+    }
+
+    /** 定位按钮是否已指向玩家（决定显示 location_searching 还是 my_location）。 */
+    private var locateFound = false
+
+    /**
+     * 切换定位按钮的图形。
+     *
+     * @param found true = 已定位到玩家（my_location），false = 未定位（location_searching）
+     */
+    private fun setLocateFound(found: Boolean) {
+        if (locateFound == found) return
+        locateFound = found
+        btnLocate?.setImageResource(
+            if (found) R.drawable.ic_my_location else R.drawable.ic_location_searching
+        )
     }
 
     /**
@@ -3260,6 +3293,8 @@ class MapPageController(
                     mapView?.clearSlimeCache()
                     mapView?.showSlime = slimeOn && currentDim == 0
                     syncPlayerMarker()
+                    // 换了世界 → 之前那份「已定位」的状态不再成立
+                    setLocateFound(false)
                     loadChunkKeys(s, currentDim)
                     loadEntities(s, currentDim)
                     loadedFolder = f

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  网格关闭（带斜线）。地图顶栏的网格开关
+
+  来源：Material Symbols（Google，Apache-2.0）。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M8.33,19V15.68H5V19H8.33Zm5.35,0V16.5l-0.82,-0.83H10.33V19h3.35Zm5.23,-3.33Zm-10.25,-2V11.15L7.5,10.33H5v3.35H8.33Zm8.67,0V10.33H15.68V12.8l0.88,0.88H19Zm-5.77,-3.35ZM5,8.32Zm8.68,0V5H10.33V7.45L11.2,8.32h2.47Zm5.32,0V5H15.68V8.32H19ZM21,18.13L5.88,3H19q0.83,0 1.41,0.59T21,5V18.13ZM5,21q-0.83,0 -1.41,-0.59T3,19V3L21,21H5Zm15.48,2.3L0.7,3.5L2.1,2.1L21.9,21.9l-1.43,1.4Z" />
+</vector>

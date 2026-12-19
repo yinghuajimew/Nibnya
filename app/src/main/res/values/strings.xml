@@ -507,7 +507,7 @@ Delete them as well?</string>
     <string name="unit_minutes">Minutes</string>
     <string name="unit_hours">Hours</string>
     <string name="title_custom_interval">Custom interval (1-999)</string>
-    <string name="draft_interval_custom">✎</string>
+    <string name="draft_interval_custom"></string>
     <string name="msg_draft_interval_invalid">Please enter a number between 1 and 10000</string>
     <string name="title_custom_draft_max">Custom max drafts (1-99)</string>
     <string name="toast_shizuku_init">Shizuku init: %s</string>
@@ -758,9 +758,9 @@ Source %5$d×%6$d → %7$d×%8$d each</string>
     <string name="msg_puzzle_low_res">Each tile is under 128×128; it will look blurry</string>
     <string name="btn_next_pick_slot">Pick slot</string>
     <!-- Puzzle preview: free crop -->
-    <string name="btn_undo">↶ Undo</string>
-    <string name="btn_redo">↷ Redo</string>
-    <string name="btn_reset">⟲ Reset</string>
+    <string name="btn_undo">Undo</string>
+    <string name="btn_redo">Redo</string>
+    <string name="btn_reset">Reset</string>
     <string name="msg_puzzle_lock_ratio">Lock ratio (square)</string>
     <string name="msg_puzzle_crop_info">Crop %1$d×%2$d → %3$d×%4$d, %5$d maps (128×128 each)</string>
     <string name="msg_puzzle_crop_not_square">Keep the crop square so it will not stretch</string>
@@ -976,7 +976,7 @@ Make sure the path belongs to an installed app.</string>
     <string name="toast_debug_egg">Ciallo～(∠・ω&lt; )⌒★</string>
 
     <string name="debug_crash_test">Crash test (simulate app crash)</string>
-    <string name="log_keep_custom_fmt">✎ %1$d days</string>
+    <string name="log_keep_custom_fmt">%1$d days</string>
     <string name="debug_layout_probe">Layout comparison (diagnostic)</string>
     <string name="path_all">Show all saves (all paths)</string>
     <string name="path_standard_short">Standard</string>
@@ -1211,6 +1211,7 @@ The file will be removed permanently.</string>
     <string name="map_drawer_chip_player">Player</string>
     <string name="map_drawer_chip_boundary">Bounds</string>
     <string name="map_fab_locate">Go to player</string>
+    <string name="map_locate_unavailable">No player position in this dimension</string>
     <string name="map_fab_fit">Fit explored area</string>
     <string name="map_fit_no_data">No chunk data in this dimension</string>
     <string name="map_save">Save</string>

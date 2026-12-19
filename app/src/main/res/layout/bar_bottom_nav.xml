@@ -2,11 +2,10 @@
 <!--
   底部导航栏（仿 Android 三键导航）。
 
-  三格等宽，文字居中，无图标 —— 先以纯文本验证交互，
-  后续若决定加图标，把 TextView 换成「ImageView + TextView」的竖排即可，
-  选中态由代码调 setTextColor / 背景色表现。
+  三格等宽，图标在上、文字在下。选中态由代码同时改文字色与图标 tint。
 
-  ⚠️ 高度固定 56dp，用 fitsSystemWindows + 底部 padding 避让手势条。
+  ⚠️ 每格 52dp（原 48dp + 图标行所需），用 fitsSystemWindows +
+     底部 padding 避让手势条。图标固定 20dp，不参与撑高。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/layout_bottom_nav"
@@ -21,14 +20,30 @@
     <LinearLayout
         android:id="@+id/nav_tab_home"
         android:layout_width="0dp"
-        android:layout_height="match_parent"
+        android:layout_height="52dp"
         android:layout_weight="1"
         android:orientation="vertical"
         android:gravity="center"
         android:clickable="true"
         android:focusable="true"
-        android:minHeight="48dp"
         android:background="?android:attr/selectableItemBackground">
+
+        <!--
+          图标放在文字上方（2026-12-19）。
+
+          尺寸固定 20dp：**不能**用 wrap_content —— 图标源图是 24dp，
+          会给整格多撑 24dp 高度，三个 tab 一起变高，底部栏跟着长。
+          用户要的是「保持现有按钮的长宽，不能被图标挤大」。
+        -->
+        <ImageView
+            android:id="@+id/nav_icon_home"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginBottom="1dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_home"
+            android:tint="@color/app_text_secondary"
+            android:importantForAccessibility="no" />
 
         <TextView
             android:id="@+id/nav_text_home"
@@ -44,14 +59,30 @@
     <LinearLayout
         android:id="@+id/nav_tab_map"
         android:layout_width="0dp"
-        android:layout_height="match_parent"
+        android:layout_height="52dp"
         android:layout_weight="1"
         android:orientation="vertical"
         android:gravity="center"
         android:clickable="true"
         android:focusable="true"
-        android:minHeight="48dp"
         android:background="?android:attr/selectableItemBackground">
+
+        <!--
+          图标放在文字上方（2026-12-19）。
+
+          尺寸固定 20dp：**不能**用 wrap_content —— 图标源图是 24dp，
+          会给整格多撑 24dp 高度，三个 tab 一起变高，底部栏跟着长。
+          用户要的是「保持现有按钮的长宽，不能被图标挤大」。
+        -->
+        <ImageView
+            android:id="@+id/nav_icon_map"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginBottom="1dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_map"
+            android:tint="@color/app_text_secondary"
+            android:importantForAccessibility="no" />
 
         <TextView
             android:id="@+id/nav_text_map"
@@ -66,14 +97,30 @@
     <LinearLayout
         android:id="@+id/nav_tab_more"
         android:layout_width="0dp"
-        android:layout_height="match_parent"
+        android:layout_height="52dp"
         android:layout_weight="1"
         android:orientation="vertical"
         android:gravity="center"
         android:clickable="true"
         android:focusable="true"
-        android:minHeight="48dp"
         android:background="?android:attr/selectableItemBackground">
+
+        <!--
+          图标放在文字上方（2026-12-19）。
+
+          尺寸固定 20dp：**不能**用 wrap_content —— 图标源图是 24dp，
+          会给整格多撑 24dp 高度，三个 tab 一起变高，底部栏跟着长。
+          用户要的是「保持现有按钮的长宽，不能被图标挤大」。
+        -->
+        <ImageView
+            android:id="@+id/nav_icon_more"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginBottom="1dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_more_horiz"
+            android:tint="@color/app_text_secondary"
+            android:importantForAccessibility="no" />
 
         <TextView
             android:id="@+id/nav_text_more"
