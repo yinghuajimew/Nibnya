@@ -279,87 +279,74 @@ object ColorThemes {
      */
     fun buildSolid(theme: Theme, dark: Boolean = false): Map<String, Int> {
         /*
-         * 纯色 = **只有一种颜色**，其余全是中性（白纸黑字那种）。
+         * 纯色：**只把按钮刷成同一个颜色**，其余一概不动。
          *
-         * 用户原话：「只有单一的颜色，没有说从单一的颜色去繁衍出其他的
-         * 颜色出来，就像白底黑字一样，没有其他颜色的字混进来，
-         * 白纸上就只有黑字，没有其他颜色的，也不会有相近的颜色」。
+         * 用户原话：「只有按钮全部是同一个色，以及按钮上的文字为黑，
+         * 然后背景依旧跟之前一样，没有任何变化，该白的白，有的地方
+         * 该灰的灰，也包括设置里的那些文字上的颜色」。
          *
-         * 所以这一版和上一版的差别是根本性的：
-         *   之前 → 每个槽都用主色派生深浅（一片深绿浅绿墨绿）
-         *   现在 → 主色只出现在**该有颜色的地方**（按钮、图标、强调），
-         *          其余一律中性灰；同一时刻画面上只有这一个色相。
+         * 所以这里返回的 map **刻意很短** —— 只有按钮类色槽。
+         * [ColorScheme.applyTheme] 只写 map 里有的键，没出现的键继续
+         * 走 `R.color.<key>` 的默认值，也就是「其余保持原样」。
          *
-         * 具体规则：
-         *   · 按钮 / 图标 / 侧边栏 / 顶栏 / 徽章 → 主色（或中性灰）
-         *   · 保存、危险这类「语义必须区分」的 → 中性最深，不走主色
-         *   · 页面底色、文字、输入框 → 纯中性（跟日/夜，不带色）
-         *   · 链接、强调、选中态 → 主色
+         * ## 为什么不再派生深浅
+         * 之前一版把主色按明度派生成浅绿/深绿/墨绿，用户看到的是
+         * 「整屏都是绿的各种深浅」——和「纯色」这个词恰好相反。
+         * 现在所有按钮是**同一个色值**，层次交给中性色（边框、阴影、
+         * 未选中态）去表达。
          *
-         * 这样「纯绿」= 绿按钮 + 黑/深灰文字 + 白/浅灰底，
-         * 不会又冒出一个黄绿或墨绿。
+         * ## 和 BedrockMap 的关系
+         * BedrockMap 的 Theme.qml 也是这个结构：中性调色板 + 一个 accent，
+         * `accentSoft` 只是 accent 和背景的混合，不派生色阶。
+         * 我们这里更极端一点：连 accentSoft 都不要，就是同一个色值。
          */
         val p = theme.primary
-        val neutralDark = if (dark) "#EDEDED" else "#222222"
-        val neutralMid = if (dark) "#B8B8B8" else "#7A7A7A"
-        val neutralLight = if (dark) "#8E8E8E" else "#9A9A9A"
-        val surface = if (dark) "#1C1C1C" else "#FFFFFF"
-        val surfaceAlt = if (dark) "#242424" else "#F5F5F5"
-        val surfaceDeep = if (dark) "#141414" else "#EFEFEF"
-
-        val hexMap = mapOf<String, String>(
-            // ── 主页功能按钮：一律主色，不再分深浅 ──
+        /*
+         * 按钮文字色不在这里算：ColorApplier 会用 ColorScheme.onColor()
+         * 按按钮底色亮度自动选黑或白（2026-12-19）。
+         * 用户说的「按钮上的文字为黑」是白底黑字的举例 ——
+         * 真按字面全用黑字，深蓝按钮上的黑字会糊成一片。
+         */
+        return mapOf(
+            // 主页 · 功能按钮
             "c_btn_player" to p,
             "c_btn_map" to p,
             "c_btn_village" to p,
             "c_btn_any_key" to p,
             "c_btn_global" to p,
 
-            // ── 工具栏 ──
+            // 主页 · 工具栏
             "c_btn_copy" to p,
-            // 保存是危险语义：纯色主题下用中性最深，避免和普通按钮混成一片
-            "c_btn_save" to neutralDark,
+            "c_btn_save" to p,
             "c_btn_edit_player" to p,
             "c_btn_backup" to p,
-            "c_btn_parse" to neutralMid,
             "c_btn_fullscreen" to p,
 
-            "c_bar_sidebar" to p,
-            "c_btn_clear_cache" to neutralMid,
-            "c_btn_switch_path" to neutralMid,
+            // 侧边栏工具按钮
+            "c_btn_clear_cache" to p,
+            "c_btn_switch_path" to p,
 
-            "c_icon_tree" to p,
-            "c_icon_view" to p,
-            "c_icon_search" to p,
-
-            "c_bar_top" to p,
-            "c_icon_tree_fs" to p,
-            "c_icon_view_fs" to p,
-            "c_icon_search_fs" to p,
-
-            "c_header_green" to p,
-            "c_header_green_dark" to p,
-            "c_badge_settings" to p,
-            "c_badge_about" to p,
-
-            "c_link_night" to neutralDark,
-            "c_link_lang" to p,
-
-            // ── 通用 ──
-            "c_accent" to p,
-            "c_tab_selected" to surfaceAlt,
-            "c_tab_unselected" to neutralMid,
+            /*
+             * 底部导航选中态跟按钮同色 —— 它本质是「当前在哪一页」的
+             * 指示，用同一个色读者才能把它和按钮看成一套。
+             *
+             * ⚠️ c_accent / c_link_lang 故意不刷：它们管的是**文字**
+             * （分类标签、勾选框、设置页的文字按钮）。用户明确要求
+             * 「设置里的那些文字上的颜色」保持原样。
+             */
             "c_nav_selected" to p,
-            "c_danger" to neutralDark,
 
-            // ── 地图页：中性底，只有强调元素带主色 ──
-            "c_map_surface" to surface,
-            "c_map_text" to neutralDark,
-            "c_map_text_dim" to neutralMid,
-            "c_map_text_faint" to neutralLight,
-            "c_map_input" to surfaceAlt,
-        )
-        return hexMap.mapValues { (_, hex) -> Color.parseColor(hex) }
+            /*
+             * 下面这些**故意不返回**，保持 colors.xml 原值：
+             *   c_btn_parse        —— 解析按钮本来就是中性灰，不该染色
+             *   c_bar_sidebar/top  —— 大面积色块，染了整页会变味
+             *   c_icon_*           —— 小图标，跟中性走更稳
+             *   c_header_green*    —— 弹窗头部渐变
+             *   c_tab_selected / c_tab_unselected / c_danger
+             *   c_map_*            —— 地图页背景与文字（用户要求原样）
+             *   c_link_night       —— 夜间切换链接
+             */
+        ).mapValues { (_, hex) -> Color.parseColor(hex) }
     }
 
     /**

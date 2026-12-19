@@ -193,6 +193,17 @@ object ColorScheme {
         val useNight = night && isNightSeparate(prefs)
         val prefix = if (useNight) PREFIX_NIGHT else PREFIX_DAY
         val ed = prefs.edit()
+        /*
+         * 先清掉这一套的旧值（2026-12-19）。
+         *
+         * 「纯色主题」只返回按钮那几个键（见 [ColorThemes.buildSolid]），
+         * 其余应当回落到 colors.xml 默认值。但如果之前套过别的主题，
+         * prefs 里还留着那套的 24 个键 —— 不清理的话，切到纯色后
+         * 背景文字仍是上一个主题的颜色，纯色就不「纯」了。
+         *
+         * 清掉再写，语义正好是「这套主题完整定义了当前配色」。
+         */
+        slots.forEach { slot -> ed.remove(prefix + slot.key) }
         slots.forEach { slot ->
             val c = themeColors[slot.key] ?: return@forEach
             ed.putInt(prefix + slot.key, c)
