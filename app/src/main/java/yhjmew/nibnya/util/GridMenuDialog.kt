@@ -1,0 +1,170 @@
+package yhjmew.nibnya.util
+
+import android.app.Activity
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.GridLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+
+/**
+ * 两列网格菜单（2026-12-19）。
+ *
+ * ## 为什么不用 AlertDialog.setItems
+ * `setItems` 只能排成**单列**，而且行高固定。区块长按菜单已经有 8 项，
+ * 再加就是十几行 —— 一屏放不下、要滚，而每行只有一个短词，
+ * 横向空间全浪费。
+ *
+ * 两列之后同样的项数只占一半高度，一屏就能看全。
+ *
+ * ## 布局
+ * ```
+ * ┌─────────┬─────────┐
+ * │ 设为传送 │ 设为重生 │
+ * ├─────────┼─────────┤
+ * │ 复制坐标 │ 复制方块 │
+ * └─────────┴─────────┘
+ * ```
+ * 单元格等宽（`GridLayout.spec(..., 1f)` 权重），文字过长自动换行，
+ * 不会把相邻那格挤窄。
+ *
+ * ## 项数为奇数
+ * 最后一格左对齐、右边留空。比强行拉满一行好读 ——
+ * 拉满会让最后一项看起来「更重要」。
+ */
+object GridMenuDialog {
+
+    /**
+     * @param activity 用于取主题色和构造控件
+     * @param title    标题（通常是「坐标 + 区块」这类上下文信息）
+     * @param actions  菜单项；`first` 是显示文字，`second` 是点击回调
+     * @param onDismiss 关闭时回调（含取消）
+     */
+    fun show(
+        activity: Activity,
+        title: CharSequence,
+        actions: List<Pair<String, () -> Unit>>,
+        onDismiss: (() -> Unit)? = null,
+    ): android.app.AlertDialog? {
+        val ctx: Context = activity
+        val prefs: SharedPreferences = (activity as? yhjmew.nibnya.MainActivity)?.prefs
+            ?: return null
+        val slots = ColorSlots.build(ctx)
+        val night = ColorScheme.isNight(ctx)
+        fun slotColor(key: String, fallback: Int): Int {
+            val slot = slots.firstOrNull { it.key == key } ?: return fallback
+            return ColorScheme.value(prefs, slot, night)
+        }
+
+        val density = ctx.resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+
+        val textColor = slotColor("c_map_text", 0xFF222222.toInt())
+        val cellFill = slotColor("c_link_lang", 0xFF2196F3.toInt())
+
+        val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+
+        /*
+         * 标题放在滚动区外 —— 滚动时它不跟着走，
+         * 用户随时知道自己在看哪一格。
+         */
+        root.addView(TextView(ctx).apply {
+            text = title
+            textSize = 15f
+            setTextColor(textColor)
+            setPadding(dp(4), dp(4), dp(4), dp(10))
+        })
+
+        val grid = GridLayout(ctx).apply {
+            columnCount = 2
+            useDefaultMargins = false
+        }
+        val gap = dp(6)
+        actions.forEachIndexed { index, (label, onClick) ->
+            val cell = menuCell(ctx, label, cellFill, textColor, dp(12)) { onClick() }
+            grid.addView(cell, GridLayout.LayoutParams().apply {
+                width = 0
+                height = GridLayout.LayoutParams.WRAP_CONTENT
+                columnSpec = GridLayout.spec(index % 2, 1f)
+                rowSpec = GridLayout.spec(index / 2)
+                setMargins(gap / 2, gap / 2, gap / 2, gap / 2)
+            })
+        }
+
+        /*
+         * 滚动区：项数多时不超过屏幕 45%，否则整块跟着对话框顶出屏幕。
+         * 用自定义 ScrollView 在 onMeasure 里夹住高度 ——
+         * Android 的 ScrollView 没有 maxHeight 属性。
+         */
+        val maxScroll = (ctx.resources.displayMetrics.heightPixels * 0.45f).toInt()
+        val scroller = object : ScrollView(ctx) {
+            override fun onMeasure(w: Int, h: Int) {
+                super.onMeasure(
+                    w,
+                    MeasureSpec.makeMeasureSpec(maxScroll, MeasureSpec.AT_MOST),
+                )
+            }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+            isFillViewport = false
+        }
+        scroller.addView(grid, ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ))
+        root.addView(scroller)
+
+        val dlg = FontAlertDialog.DlgBuilder(ctx)
+            .setView(root)
+            .setNegativeButton(ctx.getString(yhjmew.nibnya.R.string.btn_cancel), null)
+            .show()
+
+        onDismiss?.let { dlg.setOnDismissListener { it() } }
+        return dlg
+    }
+
+    /**
+     * 一个菜单格。
+     *
+     * 用 Button 而不是 TextView：Button 自带最小触控区和按下反馈，
+     * 手写这两样容易在窄屏上点不中。
+     *
+     * 背景用圆角实心 —— 不依赖系统按钮背景，
+     * 第三方主题 / 「强制简洁按钮样式」下不会变样。
+     */
+    private fun menuCell(
+        ctx: Context,
+        label: String,
+        fill: Int,
+        textColor: Int,
+        padding: Int,
+        onClick: () -> Unit,
+    ): Button = Button(ctx, null, android.R.attr.borderlessButtonStyle).apply {
+        text = label
+        isAllCaps = false
+        textSize = 13f
+        gravity = Gravity.CENTER
+        minWidth = 0
+        minimumWidth = 0
+        minHeight = 0
+        minimumHeight = 0
+        setPadding(padding, padding, padding, padding)
+        setTextColor(textColor)
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 8 * ctx.resources.displayMetrics.density
+            setColor(withAlpha(fill, 0x1F))
+        }
+        setOnClickListener { onClick() }
+    }
+
+    /** 给颜色加透明度（0x00..0xFF）。 */
+    private fun withAlpha(color: Int, alpha: Int): Int =
+        (color and 0x00FFFFFF) or (alpha shl 24)
+}

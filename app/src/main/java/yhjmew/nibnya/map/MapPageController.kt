@@ -2,6 +2,7 @@ package yhjmew.nibnya.map
 
 import yhjmew.nibnya.util.AppFont
 import yhjmew.nibnya.util.FontAlertDialog
+import yhjmew.nibnya.util.GridMenuDialog
 import android.widget.TextView
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
@@ -2003,13 +2004,19 @@ class MapPageController(
             setStatus(act.getString(R.string.map_menu_cmd_copied, cmd))
         }
 
-        val dlg = FontAlertDialog.DlgBuilder(act)
-            .setTitle(title)
-            .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
-                actions.getOrNull(which)?.second?.invoke()
-            }
-            .setNegativeButton(act.getString(R.string.btn_cancel), null)
-            .show()
+        /*
+         * 两列网格菜单（2026-12-19）。
+         *
+         * 原来用 setItems 排成单列，8 项已经占满一屏还要滚，
+         * 而每项只有四个字，横向空间全空着。改成一列放两个：
+         *
+         *   设为传送目标 | 设为重生点
+         *   复制坐标     | 复制方块 ID
+         *   ...
+         *
+         * 同样的项数只占一半高度。
+         */
+        val dlg = GridMenuDialog.show(act, title, actions)
 
         /*
          * 补详情到标题（2026-12-12 / 2026-12-13）。
@@ -2050,7 +2057,7 @@ class MapPageController(
                     }
                     if (info.biomeName != null) append("  ").append(info.biomeName)
                 }
-                if (extra.isNotEmpty()) dlg.setTitle(title + extra)
+                if (extra.isNotEmpty()) dlg?.setTitle(title + extra)
             }
         }
     }

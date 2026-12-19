@@ -75,10 +75,32 @@ object ColorThemes {
      * 先做两套试水（绿、粉）；觉得方向对再补齐其他色相。
      */
     val SOLID_THEMES = listOf(
-        Theme("solid_green", "纯绿", "Solid Green",
-            "#2E7D32", "#388E3C", "#1B5E20", "#2E7D32", "#2E7D32"),
-        Theme("solid_pink",  "纯粉", "Solid Pink",
-            "#C2185B", "#D81B60", "#880E4F", "#C2185B", "#C2185B"),
+        // 原有的两套（试水留下的）
+        Theme("solid_green",  "纯绿",  "Solid Green",  "#2E7D32", "#2E7D32", "#2E7D32", "#2E7D32", "#2E7D32"),
+        Theme("solid_pink",   "纯粉",  "Solid Pink",   "#C2185B", "#C2185B", "#C2185B", "#C2185B", "#C2185B"),
+
+        /*
+         * 2026-12-19 扩充。
+         *
+         * 挑色原则：都在 Material 调色板的 600~800 档 —— 够深，白字/黑字
+         * 都还有对比度；再亮一档（A400/A700 那些）在深色背景下会发光。
+         *
+         * 顺序按色相排：红 → 橙 → 黄 → 绿 → 青 → 蓝 → 紫 → 粉 → 灰 → 黑。
+         * 灰和黑也放进来：它们是「无彩色」，同样满足「只有一个颜色」——
+         * 而且很多用户要的就是纯黑白。
+         */
+        Theme("solid_red",    "纯红",  "Solid Red",    "#C62828", "#C62828", "#C62828", "#C62828", "#C62828"),
+        Theme("solid_orange", "纯橙",  "Solid Orange", "#EF6C00", "#EF6C00", "#EF6C00", "#EF6C00", "#EF6C00"),
+        Theme("solid_amber",  "纯琥珀", "Solid Amber", "#FF8F00", "#FF8F00", "#FF8F00", "#FF8F00", "#FF8F00"),
+        Theme("solid_lime",   "纯青柠", "Solid Lime",  "#558B2F", "#558B2F", "#558B2F", "#558B2F", "#558B2F"),
+        Theme("solid_teal",   "纯青",  "Solid Teal",   "#00695C", "#00695C", "#00695C", "#00695C", "#00695C"),
+        Theme("solid_cyan",   "纯青蓝", "Solid Cyan",  "#00838F", "#00838F", "#00838F", "#00838F", "#00838F"),
+        Theme("solid_blue",   "纯蓝",  "Solid Blue",   "#1565C0", "#1565C0", "#1565C0", "#1565C0", "#1565C0"),
+        Theme("solid_indigo", "纯靛",  "Solid Indigo", "#283593", "#283593", "#283593", "#283593", "#283593"),
+        Theme("solid_purple", "纯紫",  "Solid Purple", "#6A1B9A", "#6A1B9A", "#6A1B9A", "#6A1B9A", "#6A1B9A"),
+        Theme("solid_brown",  "纯棕",  "Solid Brown",  "#4E342E", "#4E342E", "#4E342E", "#4E342E", "#4E342E"),
+        Theme("solid_grey",   "纯灰",  "Solid Grey",   "#546E7A", "#546E7A", "#546E7A", "#546E7A", "#546E7A"),
+        Theme("solid_black",  "纯黑",  "Solid Black",  "#212121", "#212121", "#212121", "#212121", "#212121"),
     )
 
     // ── 主题清单 ────────────────────────────────────────────
