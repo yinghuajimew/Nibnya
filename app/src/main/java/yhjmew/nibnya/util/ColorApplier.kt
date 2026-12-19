@@ -86,6 +86,24 @@ object ColorApplier {
         }
 
         // ── 2) 纯色块 View ──
+        /*
+         * 保存按钮的底色（2026-12-19）。
+         *
+         * 它和「视图选项」用同一个色槽 c_icon_view，但两者**不会同时可见**
+         * （按模式二选一），所以直接复用同一份颜色，不新增设置项。
+         */
+        run {
+            val slot = byKey["c_icon_view"]
+            val v = activity.findViewById<View?>(R.id.view_bg_save_entity)
+            if (slot != null && v != null) {
+                v.background = roundedDrawable(
+                    v.context,
+                    ColorScheme.value(prefs, slot, night),
+                    cornerDp = 4f,
+                )
+            }
+        }
+
         ColorSlots.viewIds.forEach { (key, viewId) ->
             val slot = byKey[key] ?: return@forEach
             val v = activity.findViewById<View?>(viewId) ?: return@forEach

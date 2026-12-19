@@ -23,7 +23,7 @@ object ColorSlots {
         "c_icon_view_fs" to R.id.view_bg_fullscreen_view,
         "c_icon_search_fs" to R.id.view_bg_fullscreen_search,
         "c_icon_tree" to R.id.view_bg_tree_mode,
-        "c_icon_view" to R.id.view_bg_save_entity,
+        "c_icon_view" to R.id.view_bg_view_options,
         "c_icon_search" to R.id.view_bg_search_nbt,
     )
 

@@ -783,6 +783,24 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             editorVM.pathTitle.collect { tvCurrentPath?.text = it; tvFullscreenPath?.text = it }
         }
+        /*
+         * 工具栏中间那个按钮随模式切换（2026-12-19）。
+         *
+         * 同一个位置放两块，二选一：
+         *   普通编辑 → 视图选项（翻译模式）   [树形] [翻译] [搜索]
+         *   编辑实体 → 保存                   [树形] [保存] [搜索]
+         *
+         * 用户明确要求：只有编辑实体时变，其它情况「没有任何变化」。
+         */
+        lifecycleScope.launch {
+            editorVM.standaloneEntityUid.collect { uid ->
+                val entityMode = uid != null
+                findViewById<android.view.View?>(R.id.layout_view_options_slot)
+                    ?.isVisible = !entityMode
+                findViewById<android.view.View?>(R.id.layout_save_entity_slot)
+                    ?.isVisible = entityMode
+            }
+        }
         lifecycleScope.launch {
             combine(worldVM.isLoading, mapVM.isGenerating) { w, m -> w || m }
                 .collect {
@@ -975,12 +993,18 @@ class MainActivity : ComponentActivity() {
          * 视图选项挪进溢出菜单，功能没丢。
          */
         findViewById<View?>(R.id.btn_save_entity)?.setOnClickListener {
+            /*
+             * 这个按钮只在编辑实体时可见（由 standaloneEntityUid 的观察者控制），
+             * 所以不需要再判模式；判一下只是防御：万一可见性还没刷新，
+             * 点它也不会误存到别的地方。
+             */
             if (editorVM.standaloneEntityUid.value == null) {
                 toast(getString(R.string.toast_save_entity_only_in_entity_mode))
             } else {
                 saveStandaloneEntity()
             }
         }
+        findViewById<View?>(R.id.btn_view_options)?.setOnClickListener { showViewOptionsDialog() }
         findViewById<View?>(R.id.btn_fullscreen_view)?.setOnClickListener { showViewOptionsDialog() }
 
         findViewById<View?>(R.id.btn_open_drawer)?.setOnClickListener {

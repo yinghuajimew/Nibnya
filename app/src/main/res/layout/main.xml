@@ -433,19 +433,50 @@
                     </FrameLayout>
 
                     <!--
-                      保存（2026-12-19 换）。
-                      用户原话：「可以把那个切换翻译丢掉，然后再切换树前面
-                      增加一个保存」。
-                      原来这里放的是「视图选项」（翻译模式），现在换成保存；
-                      视图选项移进溢出菜单，位置不变但不再占一个常驻按钮。
+                      视图选项 / 翻译模式（2026-12-19 恢复原样）。
 
-                      只在「编辑实体」模式下启用 —— 普通玩家/世界编辑的保存
-                      仍走主页那个大按钮，两套互不干扰。
+                      这块跟下面那块**同一个位置**，靠 visibility 二选一：
+                        · 普通编辑（玩家 / 世界）→ 显示这一块（原来的行为）
+                        · 编辑实体               → 显示下面那块（保存）
+
+                      用户原话：「只有区块内里编辑生物那里只有一个改动，
+                      然后平时的主页全屏编辑的那三个按钮还是原来那样
+                      [树形] [翻译] [搜索]，没有任何变化」。
                     -->
                     <FrameLayout
+                        android:id="@+id/layout_view_options_slot"
                         android:layout_width="40dp"
                         android:layout_height="30dp"
                         android:layout_marginEnd="5dp">
+
+                        <View
+                            android:id="@+id/view_bg_view_options"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:background="@drawable/bg_rounded_tint"
+                            android:backgroundTint="@color/c_icon_view" />
+
+                        <ImageButton
+                            android:id="@+id/btn_view_options"
+                            android:background="@null"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:layout_gravity="center"
+                            android:padding="0dp"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/ic_visibility" />
+                    </FrameLayout>
+
+                    <!--
+                      保存（仅编辑实体模式可见，2026-12-19）。
+                      与上面那块同位置，默认 gone，进入实体编辑时才显示。
+                    -->
+                    <FrameLayout
+                        android:id="@+id/layout_save_entity_slot"
+                        android:layout_width="40dp"
+                        android:layout_height="30dp"
+                        android:layout_marginEnd="5dp"
+                        android:visibility="gone">
 
                         <View
                             android:id="@+id/view_bg_save_entity"
