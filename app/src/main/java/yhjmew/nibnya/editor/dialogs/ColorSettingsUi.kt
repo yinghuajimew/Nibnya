@@ -419,10 +419,22 @@ object ColorSettingsUi {
                 return startIndex + themeList.size
             }
 
+            /*
+             * 分组（2026-12-19 调整）：
+             *   纯色          —— 只有一种颜色 + 中性
+             *   内置主题      —— 「应用当前配色」排在这一组的最前面
+             *
+             * 「应用当前配色」原本单开一行，用户指出那不妥：
+             * 它本质就是一套配色，和内置主题是一类东西，
+             * 单独分组反而让它看起来像别的东西。
+             */
             var next = 0
-            next = addGroup(R.string.color_theme_group_default, listOf(ColorThemes.DEFAULT), next)
             next = addGroup(R.string.color_theme_group_solid, ColorThemes.SOLID_THEMES, next)
-            addGroup(R.string.color_theme_group_builtin, ColorThemes.THEMES, next)
+            addGroup(
+                R.string.color_theme_group_builtin,
+                listOf(ColorThemes.DEFAULT) + ColorThemes.THEMES,
+                next,
+            )
         }
         rebuildThemes()
 
@@ -544,6 +556,15 @@ object ColorSettingsUi {
                 R.color.c_btn_copy, R.color.c_btn_map, R.color.c_btn_village,
                 R.color.c_btn_global, R.color.c_btn_save,
             ).map { ContextCompat.getColor(ctx, it) }
+        } else if (theme.id.startsWith("solid_")) {
+            /*
+             * 纯色主题只画**一个**色块（2026-12-19）。
+             *
+             * 以前画四个，是因为普通主题有四色；纯色主题显示四个
+             * 深浅不同的绿会让人以为它还带派生色 —— 正好和它的定义相反。
+             * 画一个反而更准确地表达「只有这一种颜色」。
+             */
+            listOf(theme.primaryInt)
         } else {
             listOf(theme.primaryInt, theme.secondaryInt, theme.accentInt, theme.successInt)
         }

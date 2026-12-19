@@ -905,7 +905,6 @@ Make sure the path belongs to an installed app.</string>
     <string name="color_swap_same_hint">Day and night palettes are identical — nothing to swap</string>
     <string name="color_theme_label">Color themes</string>
     <string name="color_theme_current">Current: %1$s</string>
-    <string name="color_theme_group_default">Current</string>
     <string name="color_theme_group_solid">Solid</string>
     <string name="color_theme_group_builtin">Built-in</string>
     <string name="color_theme_none">No theme applied</string>

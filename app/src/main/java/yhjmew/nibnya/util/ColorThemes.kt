@@ -278,54 +278,88 @@ object ColorThemes {
      * 这才是用户说的「只有这一种颜色什么都没有那种」。
      */
     fun buildSolid(theme: Theme, dark: Boolean = false): Map<String, Int> {
+        /*
+         * 纯色 = **只有一种颜色**，其余全是中性（白纸黑字那种）。
+         *
+         * 用户原话：「只有单一的颜色，没有说从单一的颜色去繁衍出其他的
+         * 颜色出来，就像白底黑字一样，没有其他颜色的字混进来，
+         * 白纸上就只有黑字，没有其他颜色的，也不会有相近的颜色」。
+         *
+         * 所以这一版和上一版的差别是根本性的：
+         *   之前 → 每个槽都用主色派生深浅（一片深绿浅绿墨绿）
+         *   现在 → 主色只出现在**该有颜色的地方**（按钮、图标、强调），
+         *          其余一律中性灰；同一时刻画面上只有这一个色相。
+         *
+         * 具体规则：
+         *   · 按钮 / 图标 / 侧边栏 / 顶栏 / 徽章 → 主色（或中性灰）
+         *   · 保存、危险这类「语义必须区分」的 → 中性最深，不走主色
+         *   · 页面底色、文字、输入框 → 纯中性（跟日/夜，不带色）
+         *   · 链接、强调、选中态 → 主色
+         *
+         * 这样「纯绿」= 绿按钮 + 黑/深灰文字 + 白/浅灰底，
+         * 不会又冒出一个黄绿或墨绿。
+         */
         val p = theme.primary
-        val hexMap = mapOf<String, String>(
-            // 主页功能按钮：主色 / 略暗 / 更暗 / 更淡
-            "c_btn_player" to p,
-            "c_btn_map" to darken(p, 0.06f),
-            "c_btn_village" to darken(p, 0.12f),
-            "c_btn_any_key" to darken(p, 0.18f),
-            "c_btn_global" to darken(p, 0.10f),
+        val neutralDark = if (dark) "#EDEDED" else "#222222"
+        val neutralMid = if (dark) "#B8B8B8" else "#7A7A7A"
+        val neutralLight = if (dark) "#8E8E8E" else "#9A9A9A"
+        val surface = if (dark) "#1C1C1C" else "#FFFFFF"
+        val surfaceAlt = if (dark) "#242424" else "#F5F5F5"
+        val surfaceDeep = if (dark) "#141414" else "#EFEFEF"
 
+        val hexMap = mapOf<String, String>(
+            // ── 主页功能按钮：一律主色，不再分深浅 ──
+            "c_btn_player" to p,
+            "c_btn_map" to p,
+            "c_btn_village" to p,
+            "c_btn_any_key" to p,
+            "c_btn_global" to p,
+
+            // ── 工具栏 ──
             "c_btn_copy" to p,
-            "c_btn_save" to darken(p, 0.16f),
-            "c_btn_edit_player" to darken(p, 0.10f),
+            // 保存是危险语义：纯色主题下用中性最深，避免和普通按钮混成一片
+            "c_btn_save" to neutralDark,
+            "c_btn_edit_player" to p,
             "c_btn_backup" to p,
-            "c_btn_parse" to desaturate(p, 0.5f, -0.10f),
-            "c_btn_fullscreen" to darken(p, 0.08f),
+            "c_btn_parse" to neutralMid,
+            "c_btn_fullscreen" to p,
 
             "c_bar_sidebar" to p,
-            "c_btn_clear_cache" to desaturate(p, 0.55f, -0.12f),
-            "c_btn_switch_path" to desaturate(p, 0.55f, -0.12f),
+            "c_btn_clear_cache" to neutralMid,
+            "c_btn_switch_path" to neutralMid,
 
             "c_icon_tree" to p,
-            "c_icon_view" to darken(p, 0.06f),
+            "c_icon_view" to p,
             "c_icon_search" to p,
 
             "c_bar_top" to p,
             "c_icon_tree_fs" to p,
-            "c_icon_view_fs" to darken(p, 0.06f),
-            "c_icon_search_fs" to darken(p, 0.10f),
+            "c_icon_view_fs" to p,
+            "c_icon_search_fs" to p,
 
             "c_header_green" to p,
-            "c_header_green_dark" to darken(p, 0.20f),
+            "c_header_green_dark" to p,
             "c_badge_settings" to p,
-            "c_badge_about" to darken(p, 0.08f),
+            "c_badge_about" to p,
 
-            "c_link_night" to darken(p, 0.06f),
+            "c_link_night" to neutralDark,
             "c_link_lang" to p,
 
+            // ── 通用 ──
             "c_accent" to p,
-            "c_tab_selected" to lighten(p, 0.78f),
-            "c_tab_unselected" to "#666666",
+            "c_tab_selected" to surfaceAlt,
+            "c_tab_unselected" to neutralMid,
             "c_nav_selected" to p,
-            "c_danger" to darken(p, 0.26f),
+            "c_danger" to neutralDark,
 
+            // ── 地图页：中性底，只有强调元素带主色 ──
+            "c_map_surface" to surface,
+            "c_map_text" to neutralDark,
+            "c_map_text_dim" to neutralMid,
+            "c_map_text_faint" to neutralLight,
+            "c_map_input" to surfaceAlt,
         )
-        // 地图页：同一色相，底色极淡、文字压暗（见 [mapSurface]）
-        val all: Map<String, String> = hexMap + mapSurface(p, dark)
-        // 与 [build] 一致：统一转成 ARGB int
-        return all.mapValues { (_, hex) -> Color.parseColor(hex) }
+        return hexMap.mapValues { (_, hex) -> Color.parseColor(hex) }
     }
 
     /**

@@ -907,7 +907,6 @@ ID：%3$s
     <string name="color_swap_same_hint">日间与夜间配色完全相同，互换后没有变化</string>
     <string name="color_theme_label">主题配色</string>
     <string name="color_theme_current">当前：%1$s</string>
-    <string name="color_theme_group_default">当前配色</string>
     <string name="color_theme_group_solid">纯色</string>
     <string name="color_theme_group_builtin">内置主题</string>
     <string name="color_theme_none">未使用主题</string>
