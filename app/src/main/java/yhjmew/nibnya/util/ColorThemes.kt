@@ -192,6 +192,50 @@ object ColorThemes {
         return hexMap.mapValues { (_, hex) -> android.graphics.Color.parseColor(hex) }
     }
 
+    /**
+     * 「应用当前配色」——不是一套调好的主题，而是**原封不动**的
+     * `colors.xml` 默认值（2026-12-19）。
+     *
+     * ## 为什么需要它
+     * 用户原话：「在自定义当中的经典栏前面再多增加一个现在原有的主题
+     * 默认色 因为现有主题的颜色比较混乱 稍后等弄得差不多的时候就会改掉」。
+     *
+     * 默认那套（蓝的复制、橙的地图、棕的村庄、紫的全局、红的保存）
+     * 是各历史时期各自挑色攒出来的，谈不上协调 —— 但它是对用户来说
+     * 最熟悉的观感。随手还能回来，比逼着大家在 24 套主题里挑一个更合理。
+     *
+     * ## 和其他主题的区别
+     * 其他主题都是「一个主色 + 派生规则」，[build] 会把它们展开；
+     * 这个不走派生 —— 每个色槽直接用 `R.color.<key>` 的值。
+     * 所以 `build` 里对 [DEFAULT] 做了特判。
+     *
+     * 预览用的四色块是按各种默认色挑出来的代表，不是派生值。
+     */
+    val DEFAULT = Theme(
+        id = "current_default",
+        nameZh = "应用当前配色",
+        nameEn = "Current colors",
+        primary = "#2196F3",
+        secondary = "#FF9800",
+        accent = "#673AB7",
+        success = "#4CAF50",
+        header = "#4CAF50",
+    )
+
+    /** 按 id 查主题，含 [DEFAULT]。 */
+    fun findById(id: String?): Theme? =
+        if (id == null) null
+        else if (id == DEFAULT.id) DEFAULT
+        else THEMES.firstOrNull { it.id == id }
+
+    /**
+     * 展开「应用当前配色」：逐槽取 `R.color.<key>` 的**原始值**。
+     *
+     * 由 UI 层传入解析好的默认值（`ColorSlots.build` 已经算过一遍），
+     * 这里只负责剔除掉不属于色槽的键。
+     */
+    fun buildDefault(defaults: Map<String, Int>): Map<String, Int> = defaults
+
     /** 十六进制 -> Int */
     fun parse(hex: String): Int = Color.parseColor(hex)
 

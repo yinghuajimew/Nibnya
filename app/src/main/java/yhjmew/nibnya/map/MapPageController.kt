@@ -210,6 +210,19 @@ class MapPageController(
         mapView?.showBiomes = biomesOn
         mapView?.showSlime = slimeOn && currentDim == 0
 
+        /*
+         * 地图页控件跟随主题配色（2026-12-19）。
+         *
+         * 用户原话：「关于第二张图也可以随着被自定义主题控制着颜色」。
+         * 之前 chip / 维度胶囊 / 坐标输入框 / 浮动按钮的颜色全是写死的，
+         * 换成粉色主题就变成「粉界面 + 蓝白控件」。见 [MapPalette]。
+         *
+         * ⚠️ 必须在 applyGrid/applyChips **之前**调用：那两个会用到
+         *    chip 的前景/背景色，背景对象要先准备好。
+         */
+        runCatching { yhjmew.nibnya.map.MapPalette.apply(activity, this) }
+            .onFailure { yhjmew.nibnya.util.AppLogger.warn("MapPalette", "配色应用失败：${it.message}") }
+
         applyGrid()
         applyChips()
 
@@ -544,9 +557,16 @@ class MapPageController(
         tvGrid?.setTextColor(
             activity.getColor(if (gridOn) R.color.c_link_lang else R.color.app_text_secondary)
         )
-        tvGrid?.setBackgroundResource(
-            if (gridOn) R.drawable.bg_map_chip_on else 0
-        )
+        /*
+         * 顶栏网格图标打开时也垫一层 chip 底色 —— 但要用**主题算出来的**
+         * 那份（2026-12-19），否则换成粉主题时这里还是固定的蓝。
+         */
+        val gridBg = if (gridOn) chipOnBg else null
+        if (gridBg != null) {
+            tvGrid?.background = gridBg.constantState?.newDrawable()?.mutate()
+        } else {
+            tvGrid?.setBackgroundResource(0)
+        }
         tvGrid?.contentDescription = activity.getString(
             if (gridOn) R.string.map_grid_on else R.string.map_grid_off
         )
@@ -597,13 +617,81 @@ class MapPageController(
         )
     }
 
+    /*
+     * chip 的两个背景（2026-12-19 起可跟随主题）。
+     *
+     * 原来直接 `setBackgroundResource(R.drawable.bg_map_chip_on/off)`，
+     * 那两个 drawable 里的颜色是写死的（固定蓝 / 固定浅灰），
+     * 换主题时 chip 不变色。现在由 [MapPalette] 按当前强调色算好塞进来；
+     * 没算过时退回原来的 drawable，保证任何调用顺序下都能显示。
+     */
+    private var chipOnBg: android.graphics.drawable.Drawable? = null
+    private var chipOffBg: android.graphics.drawable.Drawable? = null
+
+    internal fun setChipColors(
+        onBg: android.graphics.drawable.Drawable,
+        offBg: android.graphics.drawable.Drawable,
+    ) {
+        chipOnBg = onBg
+        chipOffBg = offBg
+        applyChips()
+    }
+
     private fun applyChip(v: TextView?, on: Boolean) {
         v?.setTextColor(
             activity.getColor(if (on) R.color.c_link_lang else R.color.app_text_secondary)
         )
-        v?.setBackgroundResource(
-            if (on) R.drawable.bg_map_chip_on else R.drawable.bg_map_chip_off
-        )
+        val bg = if (on) chipOnBg else chipOffBg
+        if (bg != null) {
+            /*
+             * ⚠️ 每个 chip 必须拿一份**新的** drawable。
+             * 同一个 Drawable 实例挂到多个控件上时，只有最后一个能显示
+             * （它记着唯一的 callback）。constantState.newDrawable() 每次
+             * 返回独立副本，正好解决 —— 也别直接 mutate 原对象，
+             * 那会污染后面所有 chip。
+             */
+            v?.background = bg.constantState?.newDrawable()?.mutate()
+        } else {
+            v?.setBackgroundResource(
+                if (on) R.drawable.bg_map_chip_on else R.drawable.bg_map_chip_off
+            )
+        }
+    }
+
+    /*
+     * 下面几个是给 [MapPalette] 用的：把主题算出来的 drawable 贴到控件上。
+     *
+     * 都做成 internal + null 容错 —— 控件找不到（布局改过）时不该崩，
+     * 只是那一处不跟随主题而已。
+     */
+
+    internal fun setPillBackground(d: android.graphics.drawable.Drawable) {
+        tvDim?.background = d
+    }
+
+    internal fun setSaveBadgeBackground(d: android.graphics.drawable.Drawable, textColor: Int) {
+        btnSave?.background = d
+        /*
+         * 文字色也要跟着算（2026-12-19）。
+         *
+         * 布局里写死 #FFFFFF —— 强调色是浅色主题（赛博霓虹的
+         * #00E5FF、琥珀的 #FFB300）时白字几乎看不见。
+         * 由 ColorScheme.onColor 按背景亮度决定黑/白。
+         */
+        btnSave?.setTextColor(textColor)
+    }
+
+    internal fun setInputBackgrounds(d: android.graphics.drawable.Drawable) {
+        listOf(etX, etY, etZ).forEach { et ->
+            et?.background = d.constantState?.newDrawable()?.mutate()
+        }
+    }
+
+    internal fun setFabBackground(d: android.graphics.drawable.Drawable) {
+        // 两个浮动按钮共用同一个形状，各拿一份副本
+        listOf(btnLocate, btnFit).forEach { b ->
+            b?.background = d.constantState?.newDrawable()?.mutate()
+        }
     }
 
     private fun setupDrawer() {

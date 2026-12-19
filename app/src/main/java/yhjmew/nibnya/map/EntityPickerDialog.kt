@@ -235,19 +235,32 @@ object EntityPickerDialog {
             }
         }, LinearLayout.LayoutParams(dp(ctx, 14), dp(ctx, 14)).apply { marginEnd = dp(ctx, 6) })
 
+        /*
+         * 名字和数量放进**同一个 TextView**（2026-12-19 修）。
+         *
+         * 原来是两个 View：名字 weight=1 占满剩余宽度，数量被推到行尾。
+         * 两列布局下名字一长，数量就被挤出列外、压到右列左边 ——
+         * 用户看到的「生物 ID 贴得太靠后」就是这个。
+         *
+         * 合成一个后数量紧跟在名字后面，ellipsize 也还能正常截断。
+         * 数量用淡色，和名字区分开。
+         */
+        val name = entityName(id)
+        val countText = "  $count"
+        val label = android.text.SpannableString(name + countText)
+        label.setSpan(
+            android.text.style.ForegroundColorSpan(
+                ctx.getColor(yhjmew.nibnya.R.color.app_text_secondary)
+            ),
+            name.length, label.length,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
         row.addView(TextView(ctx).apply {
-            text = entityName(id)
+            text = label
             textSize = 12.5f
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-
-        row.addView(TextView(ctx).apply {
-            text = count.toString()
-            textSize = 11f
-            setTextColor(ctx.getColor(yhjmew.nibnya.R.color.app_text_secondary))
-            setPadding(dp(ctx, 4), 0, 0, 0)
-        })
 
         return row
     }

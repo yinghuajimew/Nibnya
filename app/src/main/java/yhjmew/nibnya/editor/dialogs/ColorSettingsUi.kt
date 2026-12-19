@@ -335,7 +335,7 @@ object ColorSettingsUi {
             isClickable = true
         }
         val currentId = ColorScheme.currentTheme(prefs)
-        val currentName = ColorThemes.THEMES.firstOrNull { it.id == currentId }
+        val currentName = ColorThemes.findById(currentId)
             ?.name(ctx.resources.configuration.locales[0].language)
             ?: ctx.getString(R.string.color_theme_none)
         val toggleLabel = TextView(ctx).apply {
@@ -353,7 +353,7 @@ object ColorSettingsUi {
         toggleRow.addView(toggleArrow)
 
         // 当前主题的色条预览
-        ColorThemes.THEMES.firstOrNull { it.id == currentId }?.let { th ->
+        ColorThemes.findById(currentId)?.let { th ->
             toggleRow.addView(themeDots(ctx, th, sizeDp = 10))
         }
 
@@ -375,8 +375,26 @@ object ColorSettingsUi {
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                 )
             }
+            /*
+             * 「应用当前配色」放在最前面（2026-12-19）。
+             *
+             * 用户原话：「在自定义当中的经典栏前面再多增加一个现在原有的
+             * 主题默认色 因为现有主题的颜色比较混乱 稍后等弄得差不多的时候
+             * 就会改掉」。
+             *
+             * 意思很明确：现在 colors.xml 里那套（蓝/橙/棕/紫/红混在一起）
+             * 虽然不协调，但它是用户已经习惯的默认观感。加一个入口能一键
+             * 回到它，两边都不耽误 —— 等以后把默认色调顺手了，这一格
+             * 自动跟着变（它读的就是 colors.xml）。
+             */
+            themeBody.addView(themeCell(ctx, prefs, slots, ColorThemes.DEFAULT, isNight, accent, dim, 0) {
+                onChange()
+            })
+            themeBody.addView(subLabel(ctx, ctx.getString(R.string.color_theme_builtin), dim, top = dp(ctx, 6)))
+
             ColorThemes.THEMES.forEachIndexed { idx, theme ->
-                grid.addView(themeCell(ctx, prefs, slots, theme, isNight, accent, dim, idx) {
+                // +1：默认配色已单独占一格，网格位置要顺延
+                grid.addView(themeCell(ctx, prefs, slots, theme, isNight, accent, dim, idx + 1) {
                     onChange()
                 })
             }
@@ -466,7 +484,19 @@ object ColorSettingsUi {
         cell.addView(nameRow)
 
         cell.setOnClickListener {
-            val colors = ColorThemes.build(theme)
+            val colors = if (theme.id == ColorThemes.DEFAULT.id) {
+                /*
+                 * 「应用当前配色」= 逐槽写回 colors.xml 里的默认值。
+                 *
+                 * 直接调 resetAll 不行：那是「回到默认颜色模式」
+                 * （清空所有自定义项），和「套一套叫默认的主题」
+                 * 是两回事 —— 后者仍然算自定义配色，用户还能在下面
+                 * 逐项微调，也还能切夜间单独配色。
+                 */
+                slots.associate { it.key to it.defaultResId }
+            } else {
+                ColorThemes.build(theme)
+            }
             ColorScheme.applyTheme(prefs, slots, colors, night = isNight)
             ColorScheme.setCurrentTheme(prefs, theme.id)
             onApplied()
@@ -480,8 +510,20 @@ object ColorSettingsUi {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        listOf(theme.primaryInt, theme.secondaryInt, theme.accentInt, theme.successInt
-        ).forEach { c ->
+        /*
+         * 「应用当前配色」的预览不能用派生色 —— 它本来就不是派生出来的。
+         * 直接取几个最有代表性的默认色槽（复制/地图/村庄/全局/保存），
+         * 用户看一眼就能认出那是自己平常见到的那排颜色。
+         */
+        val preview = if (theme.id == ColorThemes.DEFAULT.id) {
+            listOf(
+                R.color.c_btn_copy, R.color.c_btn_map, R.color.c_btn_village,
+                R.color.c_btn_global, R.color.c_btn_save,
+            ).map { ContextCompat.getColor(ctx, it) }
+        } else {
+            listOf(theme.primaryInt, theme.secondaryInt, theme.accentInt, theme.successInt)
+        }
+        preview.forEach { c ->
             wrap.addView(View(ctx).apply {
                 background = GradientDrawable().apply {
                     cornerRadius = sizeDp / 3f * ctx.resources.displayMetrics.density
