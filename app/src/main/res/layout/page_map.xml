@@ -42,7 +42,7 @@
         android:paddingEnd="4dp"
         android:paddingTop="8dp"
         android:paddingBottom="8dp"
-        android:background="@color/app_surface">
+        android:background="@color/c_map_surface">
 
         <TextView
             android:id="@+id/tv_map_world"
@@ -50,7 +50,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="@string/map_no_world"
-            android:textColor="@color/app_text_primary"
+            android:textColor="@color/c_map_text"
             android:textSize="14sp"
             android:maxLines="1"
             android:ellipsize="middle" />
@@ -105,7 +105,7 @@
             android:layout_height="36dp"
             android:gravity="center"
             android:text="@string/map_icon_grid"
-            android:textColor="@color/app_text_secondary"
+            android:textColor="@color/c_map_text_dim"
             android:textSize="17sp"
             android:clickable="true"
             android:focusable="true"
@@ -118,7 +118,7 @@
             android:layout_height="36dp"
             android:gravity="center"
             android:text="@string/map_icon_more"
-            android:textColor="@color/app_text_primary"
+            android:textColor="@color/c_map_text"
             android:textSize="18sp"
             android:clickable="true"
             android:focusable="true"
@@ -264,7 +264,7 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:text="@string/map_icon_locate"
-                android:textColor="@color/app_text_primary"
+                android:textColor="@color/c_map_text"
                 android:textSize="18sp" />
 
             <TextView
@@ -278,7 +278,7 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:text="@string/map_icon_fit"
-                android:textColor="@color/app_text_primary"
+                android:textColor="@color/c_map_text"
                 android:textSize="17sp" />
         </LinearLayout>
 

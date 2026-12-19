@@ -101,6 +101,23 @@ object ColorSlots {
         slot(ctx, "c_tab_unselected", R.string.color_group_common, R.string.color_name_tab_unselected),
         slot(ctx, "c_nav_selected",   R.string.color_group_common, R.string.color_name_nav_selected),
         slot(ctx, "c_danger",         R.string.color_group_common, R.string.color_name_danger),
+
+        // ── 地图页（2026-12-19）──
+        // 地图页原来完全跟着 app_bg/app_surface/app_text_* 走 ——
+        // 那三个是**日间/夜间**主题的资源，用户改不了。
+        // 所以「自定义配色」一共 24 个槽，地图页一个都不沾边，
+        // 换成粉色主题后，抽屉还是白的、字还是黑的。
+        // 用户原话：「在查看地图的时候，那些文本以及那些背景的颜色」。
+        //
+        // 新增这几个：抽屉/顶栏底色、三级文字、坐标输入框底。
+        // 其余（chip 底色、维度胶囊、浮动按钮）由 MapPalette 从
+        // c_accent / c_link_lang 派生，不单独占槽 —— 少几个设置项，
+        // 多一份一致性。
+        slot(ctx, "c_map_surface",      R.string.color_group_map, R.string.color_name_map_surface),
+        slot(ctx, "c_map_text",         R.string.color_group_map, R.string.color_name_map_text),
+        slot(ctx, "c_map_text_dim",     R.string.color_group_map, R.string.color_name_map_text_dim),
+        slot(ctx, "c_map_text_faint",   R.string.color_group_map, R.string.color_name_map_text_faint),
+        slot(ctx, "c_map_input",        R.string.color_group_map, R.string.color_name_map_input),
     )
 
     private fun slot(ctx: Context, key: String, groupRes: Int, labelRes: Int): ColorScheme.Slot {

@@ -220,7 +220,12 @@ class MapPageController(
          * ⚠️ 必须在 applyGrid/applyChips **之前**调用：那两个会用到
          *    chip 的前景/背景色，背景对象要先准备好。
          */
-        runCatching { yhjmew.nibnya.map.MapPalette.apply(activity, this) }
+        runCatching {
+            val p = activity.prefs ?: activity.getSharedPreferences(
+                "nbt_config", android.content.Context.MODE_PRIVATE,
+            )
+            yhjmew.nibnya.map.MapPalette.apply(activity, p, this)
+        }
             .onFailure { yhjmew.nibnya.util.AppLogger.warn("MapPalette", "配色应用失败：${it.message}") }
 
         applyGrid()
@@ -639,7 +644,7 @@ class MapPageController(
 
     private fun applyChip(v: TextView?, on: Boolean) {
         v?.setTextColor(
-            activity.getColor(if (on) R.color.c_link_lang else R.color.app_text_secondary)
+            activity.getColor(if (on) R.color.c_link_lang else R.color.c_map_text_dim)
         )
         val bg = if (on) chipOnBg else chipOffBg
         if (bg != null) {
@@ -664,6 +669,69 @@ class MapPageController(
      * 都做成 internal + null 容错 —— 控件找不到（布局改过）时不该崩，
      * 只是那一处不跟随主题而已。
      */
+
+    /**
+     * 刷地图页的底色与三级文字（2026-12-19）。
+     *
+     * 布局里已经引用 `@color/c_map_*`，所以**默认值本来就是对**的；
+     * 这里只在用户逐项微调过时把它盖上去。
+     *
+     * 为什么不用 ColorApplier：它按「控件 id 映射」工作，而地图抽屉里
+     * 的文本有几十个没有 id（说明文字、分组标题…），一个个补 id
+     * 既啰嗦又容易漏。这里按**颜色角色**递归扫一遍更直接：
+     * 「现在是 secondary 色的文字」改成新的 secondary —— 语义完全对应。
+     */
+    internal fun applyMapSurface(
+        surface: Int, text: Int, dim: Int, faint: Int, input: Int,
+    ) {
+        val act = activity
+
+        // 底色：顶栏、抽屉、抽屉外壳
+        listOf(
+            R.id.layout_map_drawer,
+            R.id.page_map,
+        ).forEach { id ->
+            act.findViewById<android.view.View?>(id)?.setBackgroundColor(surface)
+        }
+
+        val defaultText = act.getColor(R.color.c_map_text)
+        val defaultDim = act.getColor(R.color.c_map_text_dim)
+        val defaultFaint = act.getColor(R.color.c_map_text_faint)
+
+        val roots = listOfNotNull(
+            act.findViewById<android.view.View?>(R.id.page_map),
+            act.findViewById<android.view.View?>(R.id.layout_map_drawer),
+        )
+        /*
+         * 按「当前颜色 → 新颜色」映射一遍。
+         *
+         * 判断依据是**布局里引用的那个资源值**（default*），
+         * 它们来自 @color/c_map_*；用户改过之后 currentTextColor
+         * 可能已经是上一轮刷进去的值，所以还要再比对一次上一轮
+         * 的结果（lastMapText），两层都覆盖到才不会越刷越花。
+         */
+        fun walk(v: android.view.View) {
+            if (v is TextView) {
+                val c = v.currentTextColor
+                val prev = lastMapText
+                when (c) {
+                    defaultText, prev?.text -> v.setTextColor(text)
+                    defaultDim, prev?.dim -> v.setTextColor(dim)
+                    defaultFaint, prev?.faint -> v.setTextColor(faint)
+                    else -> {}
+                }
+            }
+            if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+        }
+        roots.forEach { walk(it) }
+        lastMapText = MapTextColors(text, dim, faint)
+    }
+
+    private class MapTextColors(val text: Int, val dim: Int, val faint: Int)
+
+    private var lastMapText: MapTextColors? = null
 
     internal fun setPillBackground(d: android.graphics.drawable.Drawable) {
         tvDim?.background = d

@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable
 import androidx.core.content.ContextCompat
 import yhjmew.nibnya.R
 import yhjmew.nibnya.util.ColorScheme
+import yhjmew.nibnya.util.ColorSlots
 
 /**
  * 地图页控件的配色（2026-12-19）。
@@ -32,13 +33,31 @@ import yhjmew.nibnya.util.ColorScheme
  */
 object MapPalette {
 
-    /** 主强调色（跟随主题）。 */
-    private fun accent(ctx: Context): Int =
-        ContextCompat.getColor(ctx, R.color.c_accent)
+    /**
+     * 取某个色槽**当前生效**的颜色。
+     *
+     * ⚠️ 这里必须走 [ColorScheme.value]，不能 `ContextCompat.getColor`
+     * （2026-12-19 修）。
+     *
+     * `R.color.c_link_lang` 是 colors.xml 里的**默认值**，永远等于
+     * 那个固定的蓝 —— 用户换成樱花粉、赛博霓虹，地图页照样一片蓝白。
+     * 第一版就是这么写的，用户截图反馈「第二张图」没跟着主题走。
+     *
+     * 用户的逐项微调也在这个函数后面 —— 改哪一项，这里读到的就是哪一项。
+     */
+    private fun slotColor(ctx: Context, prefs: android.content.SharedPreferences, key: String): Int {
+        val slot = ColorSlots.build(ctx).firstOrNull { it.key == key }
+            ?: return ContextCompat.getColor(ctx, R.color.c_accent)
+        return ColorScheme.value(prefs, slot, ColorScheme.isNight(ctx))
+    }
 
-    /** 链接/次强调色（跟随主题）。 */
-    private fun link(ctx: Context): Int =
-        ContextCompat.getColor(ctx, R.color.c_link_lang)
+    /** 主强调色（跟随主题与逐项微调）。 */
+    private fun accent(ctx: Context, prefs: android.content.SharedPreferences): Int =
+        slotColor(ctx, prefs, "c_accent")
+
+    /** 链接/次强调色（跟随主题与逐项微调）。 */
+    private fun link(ctx: Context, prefs: android.content.SharedPreferences): Int =
+        slotColor(ctx, prefs, "c_link_lang")
 
     /** 把颜色改成指定透明度（0..255）。 */
     private fun withAlpha(color: Int, alpha: Int): Int =
@@ -50,27 +69,58 @@ object MapPalette {
      * 由 [MapPageController] 在初始化时调用一次（Activity 重建时会再来一次，
      * 所以改主题后 `recreate()` 就能生效，不需要额外的监听）。
      */
-    fun apply(ctx: Context, controller: MapPageController) {
-        val accent = accent(ctx)
-        val link = link(ctx)
+    fun apply(ctx: Context, prefs: android.content.SharedPreferences, controller: MapPageController) {
+        val accent = accent(ctx, prefs)
+        val link = link(ctx, prefs)
+
+        /*
+         * ── 0) 底色与文字（2026-12-19 新增）──
+         *
+         * 这几个是「地图页自己的」色槽，用户可以在逐项微调里单独改。
+         * 布局里已经把 app_surface / app_text_* 换成 c_map_*，
+         * 所以只要按当前值再刷一遍控件，逐项微调就能立刻生效。
+         */
+        applyMapColors(ctx, prefs, controller)
 
         // ── 1) 抽屉 chip：开关态靠 applyChip 设背景，这里只准备两个 drawable ──
         controller.setChipColors(
             onBg = chipOn(ctx, accent),
-            offBg = chipOff(ctx),
+            offBg = chipOff(ctx, slotColor(ctx, prefs, "c_map_surface")),
         )
 
         // ── 2) 维度胶囊：淡底 + 边 ──
         controller.setPillBackground(pill(ctx, link))
 
-        // ── 3) 坐标输入框：淡底 + 边 ──
-        controller.setInputBackgrounds(input(ctx))
+        // ── 3) 坐标输入框：用 c_map_input 色槽（用户可单独改）──
+        controller.setInputBackgrounds(
+            inputBox(ctx, slotColor(ctx, prefs, "c_map_input"),
+                slotColor(ctx, prefs, "c_map_text_faint")),
+        )
 
         // ── 4) 浮动按钮：底色跟随表面色 ──
         controller.setFabBackground(fab(ctx))
 
         // ── 5) 顶栏保存按钮：实心强调色（文字色按亮度取黑/白）──
         controller.setSaveBadgeBackground(saveBadge(ctx, link), ColorScheme.onColor(link))
+    }
+
+    /**
+     * 刷地图页的底色与三级文字。
+     *
+     * 布局已经引用 `@color/c_map_*`，没改过时它们就是资源默认值，
+     * 这里再刷一遍不会有副作用；改过之后则以用户值为准。
+     */
+    private fun applyMapColors(
+        ctx: Context,
+        prefs: android.content.SharedPreferences,
+        controller: MapPageController,
+    ) {
+        val surface = slotColor(ctx, prefs, "c_map_surface")
+        val text = slotColor(ctx, prefs, "c_map_text")
+        val dim = slotColor(ctx, prefs, "c_map_text_dim")
+        val faint = slotColor(ctx, prefs, "c_map_text_faint")
+        val input = slotColor(ctx, prefs, "c_map_input")
+        controller.applyMapSurface(surface, text, dim, faint, input)
     }
 
     /** chip 开启态：强调色 18% 透明度填充。 */
@@ -81,16 +131,12 @@ object MapPalette {
             setColor(withAlpha(accent, 0x2E))
         }
 
-    /** chip 关闭态：表面色压暗一点点（浅色主题下是浅灰，深色下是深灰）。 */
-    private fun chipOff(ctx: Context): GradientDrawable =
+    /** chip 关闭态：地图底色压暗一点点（浅色主题下是浅灰，深色下是深灰）。 */
+    private fun chipOff(ctx: Context, surface: Int): GradientDrawable =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(ctx, 14)
-            setColor(blend(
-                ContextCompat.getColor(ctx, R.color.app_surface),
-                ContextCompat.getColor(ctx, R.color.app_text_primary),
-                0.07f,
-            ))
+            setColor(blend(surface, if (isDark(surface)) 0xFFFFFFFF.toInt() else 0xFF000000.toInt(), 0.06f))
         }
 
     /** 维度胶囊：链接色 12% 透明度填充 + 25% 的边。 */
@@ -102,16 +148,21 @@ object MapPalette {
             setStroke(dpPx(ctx, 1), withAlpha(link, 0x40))
         }
 
-    /** 输入框：表面色略压暗 + 细边。 */
-    private fun input(ctx: Context): GradientDrawable {
-        val surface = ContextCompat.getColor(ctx, R.color.app_surface)
-        val text = ContextCompat.getColor(ctx, R.color.app_text_primary)
-        return GradientDrawable().apply {
+    /** 输入框：用色槽给的底色 + 一点边。 */
+    private fun inputBox(ctx: Context, fill: Int, border: Int): GradientDrawable =
+        GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(ctx, 7)
-            setColor(blend(surface, text, 0.04f))
-            setStroke(dpPx(ctx, 1), blend(surface, text, 0.13f))
+            setColor(fill)
+            setStroke(dpPx(ctx, 1), withAlpha(border, 0x55))
         }
+
+    /** 颜色偏暗吗（用来决定「压暗」应该往黑还是往白偏）。 */
+    private fun isDark(color: Int): Boolean {
+        val r = (color shr 16) and 0xFF
+        val g = (color shr 8) and 0xFF
+        val b = color and 0xFF
+        return (r * 299 + g * 587 + b * 114) / 1000 < 128
     }
 
     /** 浮动按钮：表面色 95% 不透明（要压得住底下的地形）。 */

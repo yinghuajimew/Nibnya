@@ -102,4 +102,16 @@
     <color name="c_link_night">#FF9800</color>
     <color name="c_link_lang">#2196F3</color>
 
+
+    <!-- ══ 地图页（2026-12-19）══ -->
+    <!-- 顶栏与抽屉底色 · 地图页 · 背景 -->
+    <color name="c_map_surface">#FFFFFF</color>
+    <!-- 主要文字（世界名/坐标数字） · 地图页 · 文本 -->
+    <color name="c_map_text">#222222</color>
+    <!-- 次要文字（说明、chip 关闭态） · 地图页 · 文本 -->
+    <color name="c_map_text_dim">#888888</color>
+    <!-- 最淡的文字（分组标题、小标签） · 地图页 · 文本 -->
+    <color name="c_map_text_faint">#999999</color>
+    <!-- 坐标输入框底色 · 地图页 · 控件 -->
+    <color name="c_map_input">#FAFAFA</color>
 </resources>

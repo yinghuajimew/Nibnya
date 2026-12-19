@@ -56,6 +56,31 @@ object ColorThemes {
         val successInt: Int get() = android.graphics.Color.parseColor(success)
     }
 
+    // ── 纯色主题（2026-12-19）─────────────────────────────
+
+    /**
+     * 纯色主题：**只有一个颜色**。
+     *
+     * 用户原话：「在主题再划分出一种颜色，就是纯色，只有单种颜色的那种
+     * 就比如说每个主题都只有对应的颜色，比如说绿色或者对应的粉色，
+     * 或者对应的蓝色就固定，只有这一种颜色什么都没有那种」。
+     *
+     * 和普通主题的区别：
+     *   · 普通主题有主色 + 辅色 + 强调色 + 成功色，一眼看过去是「一套」
+     *   · 纯色的所有色槽都由**同一个色相**派生，只靠明度/饱和度拉开层次
+     *
+     * 所以它不是调出来的配色，而是「把界面变成某一种颜色」。
+     * 正在使用的状态下，整个应用会呈现单色 —— 这点要能一眼看出来。
+     *
+     * 先做两套试水（绿、粉）；觉得方向对再补齐其他色相。
+     */
+    val SOLID_THEMES = listOf(
+        Theme("solid_green", "纯绿", "Solid Green",
+            "#2E7D32", "#388E3C", "#1B5E20", "#2E7D32", "#2E7D32"),
+        Theme("solid_pink",  "纯粉", "Solid Pink",
+            "#C2185B", "#D81B60", "#880E4F", "#C2185B", "#C2185B"),
+    )
+
     // ── 主题清单 ────────────────────────────────────────────
 
     val THEMES = listOf(
@@ -125,14 +150,22 @@ object ColorThemes {
      *
      * 24 个色槽一个不漏，套用后观感完整统一，不会出现「改了一半还是旧色」。
      */
-    fun build(theme: Theme): Map<String, Int> {
+    fun build(theme: Theme, dark: Boolean = false): Map<String, Int> {
+        /*
+         * 纯色主题走另一套规则（2026-12-19）：
+         * 所有色槽都从**同一个色相**派生，只有明度/饱和度在变。
+         * 例如「纯粉」下按钮、图标、侧边栏、危险色都是粉的不同深浅，
+         * 不会突然冒出一个绿色或蓝色。
+         */
+        if (theme.id.startsWith("solid_")) return buildSolid(theme, dark)
+
         val p = theme.primary
         val s = theme.secondary
         val a = theme.accent
         val ok = theme.success
         val h = theme.header
 
-        val hexMap = mapOf(
+        val hexMap = mapOf<String, String>(
             // ── 主页功能按钮 ──
             "c_btn_player" to p,
             "c_btn_map" to s,
@@ -188,8 +221,10 @@ object ColorThemes {
             // 危险色（删除/清空回收站）：同样跟随主题，压得更深以保留警示感
             "c_danger" to darken(p, 0.22f),
         )
+        // 地图页五槽按日/夜分别取色，见 [mapSurface]
+        val all: Map<String, String> = hexMap + mapSurface(p, dark)
         // 统一转成 ARGB int，UI 直接用
-        return hexMap.mapValues { (_, hex) -> android.graphics.Color.parseColor(hex) }
+        return all.mapValues { (_, hex) -> android.graphics.Color.parseColor(hex) }
     }
 
     /**
@@ -226,7 +261,7 @@ object ColorThemes {
     fun findById(id: String?): Theme? =
         if (id == null) null
         else if (id == DEFAULT.id) DEFAULT
-        else THEMES.firstOrNull { it.id == id }
+        else ALL.firstOrNull { it.id == id }
 
     /**
      * 展开「应用当前配色」：逐槽取 `R.color.<key>` 的**原始值**。
@@ -235,6 +270,94 @@ object ColorThemes {
      * 这里只负责剔除掉不属于色槽的键。
      */
     fun buildDefault(defaults: Map<String, Int>): Map<String, Int> = defaults
+
+    /**
+     * 纯色主题展开：全部由主色的**同一色相**派生。
+     *
+     * 层次靠三档明度 + 两档饱和度，不引入第二个色相 ——
+     * 这才是用户说的「只有这一种颜色什么都没有那种」。
+     */
+    fun buildSolid(theme: Theme, dark: Boolean = false): Map<String, Int> {
+        val p = theme.primary
+        val hexMap = mapOf<String, String>(
+            // 主页功能按钮：主色 / 略暗 / 更暗 / 更淡
+            "c_btn_player" to p,
+            "c_btn_map" to darken(p, 0.06f),
+            "c_btn_village" to darken(p, 0.12f),
+            "c_btn_any_key" to darken(p, 0.18f),
+            "c_btn_global" to darken(p, 0.10f),
+
+            "c_btn_copy" to p,
+            "c_btn_save" to darken(p, 0.16f),
+            "c_btn_edit_player" to darken(p, 0.10f),
+            "c_btn_backup" to p,
+            "c_btn_parse" to desaturate(p, 0.5f, -0.10f),
+            "c_btn_fullscreen" to darken(p, 0.08f),
+
+            "c_bar_sidebar" to p,
+            "c_btn_clear_cache" to desaturate(p, 0.55f, -0.12f),
+            "c_btn_switch_path" to desaturate(p, 0.55f, -0.12f),
+
+            "c_icon_tree" to p,
+            "c_icon_view" to darken(p, 0.06f),
+            "c_icon_search" to p,
+
+            "c_bar_top" to p,
+            "c_icon_tree_fs" to p,
+            "c_icon_view_fs" to darken(p, 0.06f),
+            "c_icon_search_fs" to darken(p, 0.10f),
+
+            "c_header_green" to p,
+            "c_header_green_dark" to darken(p, 0.20f),
+            "c_badge_settings" to p,
+            "c_badge_about" to darken(p, 0.08f),
+
+            "c_link_night" to darken(p, 0.06f),
+            "c_link_lang" to p,
+
+            "c_accent" to p,
+            "c_tab_selected" to lighten(p, 0.78f),
+            "c_tab_unselected" to "#666666",
+            "c_nav_selected" to p,
+            "c_danger" to darken(p, 0.26f),
+
+        )
+        // 地图页：同一色相，底色极淡、文字压暗（见 [mapSurface]）
+        val all: Map<String, String> = hexMap + mapSurface(p, dark)
+        // 与 [build] 一致：统一转成 ARGB int
+        return all.mapValues { (_, hex) -> Color.parseColor(hex) }
+    }
+
+    /**
+     * 地图页的五个色槽（2026-12-19）。
+     *
+     * 底色与文字必须分开处理：
+     *   · 日间：底色取主色**极淡**的一档、文字取压暗的主色
+     *   · 夜间：反过来 —— 底色取极暗的一档，文字取提亮的主色
+     *
+     * 直接套主色会刺眼（整页都是饱和色），直接套纯白/纯黑又会脱离主题。
+     */
+    private fun mapSurface(p: String, dark: Boolean): Map<String, String> {
+        val hex: Map<String, String> = if (dark) mapOf(
+            "c_map_surface" to darken(p, 0.24f),
+            "c_map_text" to lighten(p, 0.55f),
+            "c_map_text_dim" to lighten(p, 0.34f),
+            "c_map_text_faint" to lighten(p, 0.22f),
+            "c_map_input" to darken(p, 0.18f),
+        ) else mapOf(
+            "c_map_surface" to lighten(p, 0.86f),
+            "c_map_text" to darken(p, 0.34f),
+            "c_map_text_dim" to darken(p, 0.18f),
+            "c_map_text_faint" to darken(p, 0.10f),
+            "c_map_input" to lighten(p, 0.90f),
+        )
+        return hex
+    }
+
+    /**
+     * 纯色主题可能出现在主题列表的**第一组**里，所以查找时也要覆盖它们。
+     */
+    val ALL: List<Theme> get() = SOLID_THEMES + THEMES
 
     /** 十六进制 -> Int */
     fun parse(hex: String): Int = Color.parseColor(hex)

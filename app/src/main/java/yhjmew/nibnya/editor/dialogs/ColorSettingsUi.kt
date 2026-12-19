@@ -391,13 +391,38 @@ object ColorSettingsUi {
              *    （width = 0 + columnSpec），塞进 LinearLayout 会宽度为 0、
              *    整格看不见，只剩一条空白（2026-12-19 修）。
              */
-            val allThemes = listOf(ColorThemes.DEFAULT) + ColorThemes.THEMES
-            allThemes.forEachIndexed { idx, theme ->
-                grid.addView(themeCell(ctx, prefs, slots, theme, isNight, accent, dim, idx) {
-                    onChange()
-                })
+            /*
+             * 分组顺序（2026-12-19）：
+             *   1. 应用当前配色（读 colors.xml 原值）
+             *   2. 纯色（只有一个色相，先放两套试水）
+             *   3. 内置主题（有主色/辅色的成对配色）
+             *
+             * 用户要求纯色放在现有主题**前面**，方便一眼看到。
+             * 每组前加一个小标题 —— 这次是因为真的分了三类，
+             * 不标出来用户不知道「纯绿」和「森林绿」差在哪。
+             */
+            fun addGroup(titleRes: Int, themeList: List<ColorThemes.Theme>, startIndex: Int): Int {
+                themeBody.addView(subLabel(ctx, ctx.getString(titleRes), dim, top = dp(ctx, 8)))
+                val g = android.widget.GridLayout(ctx).apply {
+                    columnCount = 2
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    )
+                }
+                themeList.forEachIndexed { i, theme ->
+                    g.addView(themeCell(ctx, prefs, slots, theme, isNight, accent, dim, startIndex + i) {
+                        onChange()
+                    })
+                }
+                themeBody.addView(g)
+                return startIndex + themeList.size
             }
-            themeBody.addView(grid)
+
+            var next = 0
+            next = addGroup(R.string.color_theme_group_default, listOf(ColorThemes.DEFAULT), next)
+            next = addGroup(R.string.color_theme_group_solid, ColorThemes.SOLID_THEMES, next)
+            addGroup(R.string.color_theme_group_builtin, ColorThemes.THEMES, next)
         }
         rebuildThemes()
 
@@ -494,7 +519,7 @@ object ColorSettingsUi {
                  */
                 slots.associate { it.key to it.defaultResId }
             } else {
-                ColorThemes.build(theme)
+                ColorThemes.build(theme, dark = ColorScheme.isNight(ctx))
             }
             ColorScheme.applyTheme(prefs, slots, colors, night = isNight)
             ColorScheme.setCurrentTheme(prefs, theme.id)
