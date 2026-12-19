@@ -22,6 +22,16 @@ android {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
         }
 
+        /*
+         * 只打包中英两种语言（2026-12-19）。
+         *
+         * androidx 的依赖（core / appcompat / lifecycle）自带 80 多种
+         * 语言的翻译，默认全部进 APK —— resources.arsc 里那一长串
+         * string-xx 就是它们。本应用只有中英两套 strings.xml，
+         * 其余用不上，留着只是白占体积。
+         */
+        resourceConfigurations += ['zh', 'en']
+
         externalNativeBuild {
             cmake {
                 // 不开 cppFlags 里的异常/RTTI：cubiomes 是纯 C，
