@@ -88,6 +88,7 @@
 
                         <ImageButton
                             android:id="@+id/btn_fullscreen_tree"
+                            android:background="@null"
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:layout_gravity="center"
@@ -109,6 +110,7 @@
 
                         <ImageButton
                             android:id="@+id/btn_fullscreen_view"
+                            android:background="@null"
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:layout_gravity="center"
@@ -130,6 +132,7 @@
 
                         <ImageButton
                             android:id="@+id/btn_fullscreen_search"
+                            android:background="@null"
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:layout_gravity="center"
@@ -411,6 +414,7 @@
 
                         <ImageButton
                             android:id="@+id/btn_tree_mode"
+                            android:background="@null"
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:layout_gravity="center"
@@ -432,6 +436,7 @@
 
                         <ImageButton
                             android:id="@+id/btn_view_options"
+                            android:background="@null"
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:layout_gravity="center"
@@ -452,6 +457,7 @@
 
                         <ImageButton
                             android:id="@+id/btn_search_nbt"
+                            android:background="@null"
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:layout_gravity="center"

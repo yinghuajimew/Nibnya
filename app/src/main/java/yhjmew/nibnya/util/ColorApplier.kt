@@ -61,7 +61,20 @@ object ColorApplier {
                 if (usesBackgroundTint(v)) {
                     v.backgroundTintList = android.content.res.ColorStateList.valueOf(color)
                 } else {
-                    v.setBackgroundColor(color)
+                    /*
+                     * 纯色背景按钮（布局写 `background="@color/x"`）。
+                     *
+                     * ⚠️ 不能 `setBackgroundColor`（2026-12-19 修）：
+                     * 它装的是 ColorDrawable，**没有圆角**。在默认主题下
+                     * 看不出问题（系统 Button 的 shape 还在），但用户装了
+                     * 第三方主题、或系统开了「强制简洁按钮样式」时，
+                     * 那层 shape 被替换掉，按钮就变成硬直角 ——
+                     * 用户截图里「有一部分会缺失」就是这个。
+                     *
+                     * 改用 roundedDrawable：颜色和圆角都由我们自己给，
+                     * 不依赖控件主题，任何设备上结果一致。
+                     */
+                    v.background = roundedDrawable(v.context, color, cornerDp = 8f)
                 }
                 v.setTextColor(ColorScheme.onColor(color))
             } else {
@@ -80,16 +93,23 @@ object ColorApplier {
                 restoreOriginal(v, slot)
                 return@forEach
             }
-            // 图标块用的是 shape + backgroundTint，不是纯色 background，
-            // 直接 setBackgroundColor 会把 drawable 换掉、圆角丢失。
-            // 有 tint 的就改 tint，没有的才改 background。
-            if (v.backgroundTintList != null || v.background is android.graphics.drawable.GradientDrawable) {
-                v.backgroundTintList = android.content.res.ColorStateList.valueOf(
-                    ColorScheme.value(prefs, slot, night)
-                )
-            } else {
-                v.setBackgroundColor(ColorScheme.value(prefs, slot, night))
-            }
+            /*
+             * 图标块：直接画一个圆角实心 drawable（2026-12-19 修）。
+             *
+             * 布局里原来是 `@drawable/bg_rounded_tint`（纯白 shape）
+             * + `backgroundTint` 上色。在用户装了第三方主题、或系统
+             * 强制「简洁按钮样式」的设备上，tint 可能不生效 ——
+             * 白底就露出来，图标像贴在一块白纸上（用户截图反馈）。
+             *
+             * 改成运行时构造 GradientDrawable：底色就是目标色本身，
+             * 不依赖 tint，也不依赖任何控件主题，圆角自己带。
+             * 这样任何设备、任何主题下结果都一样。
+             */
+            v.background = roundedDrawable(
+                v.context,
+                ColorScheme.value(prefs, slot, night),
+                cornerDp = 4f,
+            )
         }
 
         // ── 3) 圆形徽章：保留 oval，只换 solid ──
@@ -257,8 +277,22 @@ object ColorApplier {
      * slot 里已经带着 `defaultResId`（已解析的 ARGB），见 ColorScheme.Slot。
      */
     private fun restoreOriginal(v: View, slot: ColorScheme.Slot) {
+        /*
+         * 图标块（ColorSlots.viewIds 里的那几个）统一改回「圆角实心 shape」。
+         *
+         * 不能走 tint 分支 —— 那正是上一版在第三方主题下漏白的原因。
+         * 按控件类型判断太脆（同样是 View，有的是图标块有的是别的东西），
+         * 所以这里按「这个 slot 是否在 viewIds 里」来分。
+         */
+        if (slot.key in ColorSlots.viewIds) {
+            v.background = roundedDrawable(v.context, slot.defaultResId, cornerDp = 4f)
+            return
+        }
         if (usesBackgroundTint(v)) {
             v.backgroundTintList = android.content.res.ColorStateList.valueOf(slot.defaultResId)
+        } else if (v is Button) {
+            // 和上色分支保持一致：同样补圆角，否则切回默认会变直角
+            v.background = roundedDrawable(v.context, slot.defaultResId, cornerDp = 8f)
         } else {
             v.setBackgroundColor(slot.defaultResId)
         }
