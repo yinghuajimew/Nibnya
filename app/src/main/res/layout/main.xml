@@ -432,28 +432,38 @@
                             android:src="@drawable/ic_forest" />
                     </FrameLayout>
 
-                    <!-- [新增] 显示选项 -->
+                    <!--
+                      保存（2026-12-19 换）。
+                      用户原话：「可以把那个切换翻译丢掉，然后再切换树前面
+                      增加一个保存」。
+                      原来这里放的是「视图选项」（翻译模式），现在换成保存；
+                      视图选项移进溢出菜单，位置不变但不再占一个常驻按钮。
+
+                      只在「编辑实体」模式下启用 —— 普通玩家/世界编辑的保存
+                      仍走主页那个大按钮，两套互不干扰。
+                    -->
                     <FrameLayout
                         android:layout_width="40dp"
                         android:layout_height="30dp"
                         android:layout_marginEnd="5dp">
 
                         <View
-                            android:id="@+id/view_bg_view_options"
+                            android:id="@+id/view_bg_save_entity"
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
                             android:background="@drawable/bg_rounded_tint"
                             android:backgroundTint="@color/c_icon_view" />
 
                         <ImageButton
-                            android:id="@+id/btn_view_options"
+                            android:id="@+id/btn_save_entity"
                             android:background="@null"
                             android:layout_width="18dp"
                             android:layout_height="18dp"
                             android:layout_gravity="center"
                             android:padding="0dp"
                             android:scaleType="fitCenter"
-                            android:src="@drawable/ic_visibility" />
+                            android:src="@drawable/ic_save"
+                            android:contentDescription="@string/btn_save" />
                     </FrameLayout>
                     <!-- === [新增] 搜索按钮 === -->
                     <FrameLayout

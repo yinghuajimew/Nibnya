@@ -1168,6 +1168,48 @@ class MapSession private constructor(
         null
     }
 
+    /* ── 单个实体（2026-12-19）────────────────────────────
+     *
+     * 「编辑实体」需要把一个实体的 NBT 完整取出来、改完再写回去。
+     * 键格式见 [EntityIndex]：`"actorprefix"`（11 字节）+ 8 字节 uid。
+     */
+
+    /**
+     * 读一个实体的原始 NBT（小端 Bedrock NBT 字节）。
+     *
+     * @return null = 数据库里没有这条记录
+     */
+    fun entityRaw(uid: Long): ByteArray? = try {
+        database().rawDb().get(actorKey(uid))
+    } catch (_: Throwable) {
+        null
+    }
+
+    /**
+     * 写回一个实体的原始 NBT。
+     *
+     * ⚠️ 只改**工作副本**。真正的存档写回仍走地图页的「保存」——
+     * 那条路径会先备份、再走 Shizuku/SAF，不能在这里绕过。
+     *
+     * @return true = 写成功
+     */
+    fun putEntityRaw(uid: Long, raw: ByteArray): Boolean {
+        // 实体的维度 / 区块归属由 digp 记录，本方法不碰它 ——
+        // 改坐标不需要同步摘要，游戏自己会重建。
+        return database().putRaw(actorKey(uid), raw)
+    }
+
+    /** `"actorprefix"` + 8 字节小端 uid。 */
+    private fun actorKey(uid: Long): ByteArray {
+        val key = ByteArray(19)
+        val prefix = "actorprefix".toByteArray(Charsets.UTF_8)
+        System.arraycopy(prefix, 0, key, 0, prefix.size)
+        for (i in 0 until 8) {
+            key[11 + i] = ((uid ushr (8 * i)) and 0xFF).toByte()
+        }
+        return key
+    }
+
     /** 该维度有没有任何区块数据（用于「这个维度是空的」提示）。 */
     fun hasChunkData(dim: Int): Boolean {
         val dbRef = database().rawDb()

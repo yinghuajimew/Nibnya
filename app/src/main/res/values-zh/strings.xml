@@ -245,6 +245,9 @@
     <string name="toast_data_covered">数据已覆盖！</string>
     <string name="toast_paste_failed">粘贴失败: %s</string>
     <string name="toast_no_data">没有数据！</string>
+    <string name="toast_save_entity_only_in_entity_mode">只有从地图「编辑实体」进来时才能用这个保存</string>
+    <string name="toast_entity_saved">实体已保存到工作副本</string>
+    <string name="toast_entity_save_failed">实体保存失败</string>
     <string name="toast_select_world">请先选择存档！</string>
     <string name="toast_cache_empty">缓存目录为空</string>
     <string name="toast_no_backups">暂无备份</string>
@@ -1345,6 +1348,9 @@ ID：%3$s
     <string name="audit_chunk_rebuild">区块修复（重建）</string>
     <string name="audit_chunk_delete">删除区块</string>
     <string name="map_menu_chunk_editor">区块详情</string>
+    <string name="map_entity_edit_title">编辑实体</string>
+    <string name="map_entity_edit_none">这个区块里没有保存的实体</string>
+    <string name="map_menu_edit_entity">编辑实体</string>
     <string name="map_chunk_editor_title">区块 (%1$d, %2$d)</string>
     <string name="map_chunk_editor_empty">这个区块没有数据</string>
     <string name="map_chunk_editor_blocks">方块：</string>

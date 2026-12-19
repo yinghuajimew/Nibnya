@@ -34,9 +34,40 @@ class EntityIndex(private val db: LevelDb) {
         const val SANE_LIMIT = 1_000_000
     }
 
+    /**
+     * uid -> (维度, 区块坐标)。
+     *
+     * 原来只记维度。编辑实体需要知道「这个实体属于哪个区块」——
+     * 长按某个区块时才列得出它下面的实体。
+     */
+    private data class Digest(val dim: Int, val cx: Int, val cz: Int)
+
+    /**
+     * 一条实体记录（2026-12-19 加）。
+     *
+     * [MapEntity] 只有画图要的三个字段；编辑实体需要 uid（定位数据库里的
+     * 那条记录）和区块坐标（决定「这个区块里有哪些实体」），
+     * 所以单独包一层，而不是往 [MapEntity] 里塞。
+     */
+    data class Record(
+        val uid: Long,
+        val entity: MapEntity,
+        val chunkX: Int,
+        val chunkZ: Int,
+        val dim: Int,
+    )
+
     /** @return 指定维度里保存的实体；读不动就返回空列表。 */
-    fun scan(dim: Int): List<MapEntity> {
-        val dimByUid = HashMap<Long, Int>(1024)
+    fun scan(dim: Int): List<MapEntity> = scanRecords(dim).map { it.entity }
+
+    /**
+     * 带 uid / 区块信息的扫描（2026-12-19）。
+     *
+     * 与 [scan] 同一趟遍历，只是多留下几样东西。
+     * 「编辑实体」要靠 uid 找到数据库里那条 actorprefix 记录。
+     */
+    fun scanRecords(dim: Int): List<Record> {
+        val dimByUid = HashMap<Long, Digest>(1024)
         val all = ArrayList<Pair<Long, MapEntity>>(256)
         var digestKeys = 0
         var actorKeys = 0
@@ -76,9 +107,25 @@ class EntityIndex(private val db: LevelDb) {
             yhjmew.nibnya.util.AppLogger.warn("EntityIndex", "扫描中断：${e.message}")
         }
 
-        val out = ArrayList<MapEntity>(all.size)
+        /*
+         * 输出带 uid / 区块的记录（2026-12-19）。
+         *
+         * 区块坐标从摘要表拿；摘要表没命中时退回「用世界坐标算区块」——
+         * 那本来就是实体的真实位置，比不填好。
+         */
+        val out = ArrayList<Record>(all.size)
         for ((uid, e) in all) {
-            if (dimByUid.isEmpty() || dimByUid[uid] == dim) out.add(e)
+            val d = dimByUid[uid]
+            if (d != null && d.dim != dim) continue
+            out.add(
+                Record(
+                    uid = uid,
+                    entity = e,
+                    chunkX = d?.cx ?: Math.floorDiv(e.x.toInt(), 16),
+                    chunkZ = d?.cz ?: Math.floorDiv(e.z.toInt(), 16),
+                    dim = d?.dim ?: dim,
+                )
+            )
         }
 
         /*
@@ -87,7 +134,18 @@ class EntityIndex(private val db: LevelDb) {
          * 说明 uid 的编码方式和预期不同（不同版本写过不同的摘要键），
          * 这时**宁可不过滤**也不能让整层图空着。
          */
-        val result = if (out.isEmpty() && all.isNotEmpty()) all.map { it.second } else out
+        val result = if (out.isEmpty() && all.isNotEmpty()) {
+            all.map { (uid, e) ->
+                Record(
+                    uid = uid, entity = e,
+                    chunkX = Math.floorDiv(e.x.toInt(), 16),
+                    chunkZ = Math.floorDiv(e.z.toInt(), 16),
+                    dim = dim,
+                )
+            }
+        } else {
+            out
+        }
 
         yhjmew.nibnya.util.AppLogger.info(
             "EntityIndex",
@@ -97,11 +155,20 @@ class EntityIndex(private val db: LevelDb) {
         return result
     }
 
-    /** 把一条 digp 的键/值并进 uid→维度 表。 */
+    /**
+     * 某区块里的实体（2026-12-19）。
+     *
+     * 长按区块 →「编辑实体」用它。全量扫一遍再按区块过滤 ——
+     * 摘要表本来就是全库扫的产物，没有更省的路。
+     */
+    fun entitiesInChunk(cx: Int, cz: Int, dim: Int): List<Record> =
+        scanRecords(dim).filter { it.chunkX == cx && it.chunkZ == cz }
+
+    /** 把一条 digp 的键/值并进 uid→(维度,区块) 表。 */
     private fun readDigestEntry(
         key: ByteArray,
         value: ByteArray,
-        into: MutableMap<Long, Int>,
+        into: MutableMap<Long, Digest>,
     ) {
         val buf = ByteBuffer.wrap(key).order(ByteOrder.LITTLE_ENDIAN)
         val cx = buf.getInt(DIGEST_PREFIX.size)
@@ -114,7 +181,7 @@ class EntityIndex(private val db: LevelDb) {
 
         var off = 0
         while (off + UID_LEN <= value.size) {
-            into[bytesToLong(value, off, UID_LEN)] = d
+            into[bytesToLong(value, off, UID_LEN)] = Digest(d, cx, cz)
             off += UID_LEN
         }
     }

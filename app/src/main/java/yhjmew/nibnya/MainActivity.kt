@@ -963,7 +963,24 @@ class MainActivity : ComponentActivity() {
         btnTree?.setOnClickListener { toggleTreeMode() }
         findViewById<View?>(R.id.btn_fullscreen_tree)?.setOnClickListener { btnTree?.performClick() }
 
-        findViewById<View?>(R.id.btn_view_options)?.setOnClickListener { showViewOptionsDialog() }
+        /*
+         * 保存（编辑实体模式专用，2026-12-19）。
+         *
+         * 用户原话：「可以把那个切换翻译丢掉，然后再切换树前面
+         * 增加一个保存」。
+         *
+         * 原来这里是「视图选项」（翻译模式）。现在换成保存：
+         *   · 独立实体模式 → 写回 LevelDB
+         *   · 其它模式 → 仍走主页那个大保存按钮，这里给出提示
+         * 视图选项挪进溢出菜单，功能没丢。
+         */
+        findViewById<View?>(R.id.btn_save_entity)?.setOnClickListener {
+            if (editorVM.standaloneEntityUid.value == null) {
+                toast(getString(R.string.toast_save_entity_only_in_entity_mode))
+            } else {
+                saveStandaloneEntity()
+            }
+        }
         findViewById<View?>(R.id.btn_fullscreen_view)?.setOnClickListener { showViewOptionsDialog() }
 
         findViewById<View?>(R.id.btn_open_drawer)?.setOnClickListener {
@@ -4024,6 +4041,34 @@ class MainActivity : ComponentActivity() {
      *
      * @return true 表示已发起保存（异步结果另行提示），false 表示前置条件不满足
      */
+    /**
+     * 保存「独立实体」的改动（2026-12-19）。
+     *
+     * 只写工作副本的 LevelDB。真正的存档写回仍由地图页的保存按钮负责 ——
+     * 那条路径会先备份、再走 Shizuku/SAF 写回原目录，这里不重复实现。
+     */
+    private fun saveStandaloneEntity() {
+        val uid = editorVM.standaloneEntityUid.value ?: return
+        val sink = editorVM.standaloneEntitySink
+        val root = editorVM.getRootData()
+        if (sink == null || root == null) {
+            toast(getString(R.string.toast_no_data))
+            return
+        }
+        lifecycleScope.launch {
+            val ok = try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { sink(uid, root) }
+            } catch (_: Throwable) {
+                false
+            }
+            if (ok) {
+                toast(getString(R.string.toast_entity_saved))
+            } else {
+                toast(getString(R.string.toast_entity_save_failed))
+            }
+        }
+    }
+
     private fun saveAllChanges(): Boolean {
         // 树形视图同样支持保存：树上的编辑直接作用于根数据对象图，
         // getRootData() 返回真正的根，所见即所存。

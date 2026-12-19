@@ -1120,8 +1120,35 @@ class MapView @JvmOverloads constructor(
              */
             override fun onLongPress(e: MotionEvent) {
                 if (!gesturesEnabled) return
-                val bx = (centerX + (e.x - width / 2f) * bpp).toInt()
-                val bz = (centerZ + (e.y - height / 2f) * bpp).toInt()
+                /*
+                 * 准星模式（2026-12-19）：
+                 * 长按落在准星中心附近时，改指向**准星中心那一格**，
+                 * 而不是手指实际压到的位置。
+                 *
+                 * 用户原话：「当进行长按十字中间那个被指着的实体就可以
+                 * 精准的编辑被十字指着的实体」。
+                 *
+                 * 判据用 32dp 半径：比准星本身大一圈，方便手指按不准 ——
+                 * 目标本来就是「屏幕正中」，差几个像素没区别。
+                 */
+                val hit = if (showCrosshair) {
+                    val d = resources.displayMetrics.density
+                    val r = 32f * d
+                    val dx = e.x - width / 2f
+                    val dy = e.y - height / 2f
+                    dx * dx + dy * dy <= r * r
+                } else {
+                    false
+                }
+                val bx: Int
+                val bz: Int
+                if (hit) {
+                    bx = centerBlockX
+                    bz = centerBlockZ
+                } else {
+                    bx = (centerX + (e.x - width / 2f) * bpp).toInt()
+                    bz = (centerZ + (e.y - height / 2f) * bpp).toInt()
+                }
                 onLongPress?.invoke(bx, bz)
             }
 
@@ -1286,6 +1313,67 @@ class MapView @JvmOverloads constructor(
      * 传 null 表示「不显示」（没有数据 / 不在当前维度）。
      */
     /** 屏幕坐标 → 方块坐标。给长按菜单、将来的选区工具共用。 */
+    /**
+     * 屏幕中心准星（2026-12-19）。
+     *
+     * 用户原话：「屏幕中心十字是可以用于将滑动地图，然后指向地图中的
+     * 某一个实体。当进行长按十字中间那个被指着的实体就可以精准的编辑
+     * 被十字指着的实体」。
+     *
+     * 所以它不只是装饰：
+     *   · 划动地图 = 移动准星指向的位置
+     *   · 长按准星中心 = 对「被指着的那一格」弹菜单
+     */
+    var showCrosshair: Boolean = true
+        set(v) {
+            if (field == v) return
+            field = v
+            invalidate()
+        }
+
+    /** 准星当前指向的方块坐标（屏幕中心 = 视口中心）。 */
+    fun crosshairBlock(): Pair<Int, Int> = centerBlockX to centerBlockZ
+
+    /**
+     * 画中心准星。
+     *
+     * 形状：四段短线的十字，中间留空。留空是为了不挡住正下方的地形 ——
+     * 用户要看清十字中心是什么方块。
+     *
+     * 描边用「深色外圈 + 白色内芯」：纯白在雪地/云层上看不见，
+     * 纯黑在深色地形（基岩、深板岩）上又看不见。两圈叠一起，
+     * 任何底色上都能分辨。
+     */
+    private fun drawCrosshair(canvas: Canvas, cx: Float, cy: Float) {
+        val d = resources.displayMetrics.density
+        val gap = 6f * d      // 中心留空半径
+        val len = 10f * d     // 每条线的长度
+        val stroke = 1.6f * d
+
+        val outer = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = stroke + 1.6f * d
+            color = 0xB0000000.toInt()
+            strokeCap = Paint.Cap.ROUND
+        }
+        val inner = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = stroke
+            color = 0xFFFFFFFF.toInt()
+            strokeCap = Paint.Cap.ROUND
+        }
+
+        fun segments(p: Paint) {
+            canvas.drawLine(cx - gap - len, cy, cx - gap, cy, p)
+            canvas.drawLine(cx + gap, cy, cx + gap + len, cy, p)
+            canvas.drawLine(cx, cy - gap - len, cx, cy - gap, p)
+            canvas.drawLine(cx, cy + gap, cx, cy + gap + len, p)
+        }
+
+        segments(outer)
+        segments(inner)
+    }
+
     fun screenToBlock(sx: Float, sy: Float): Pair<Int, Int> {
         val bx = (centerX + (sx - width / 2f) * bpp).toInt()
         val bz = (centerZ + (sy - height / 2f) * bpp).toInt()
@@ -1623,6 +1711,9 @@ class MapView @JvmOverloads constructor(
 
         // 玩家标记画在最上层：它是最需要一眼看到的东西
         drawPlayerMarker(canvas, px, py)
+
+        // 准星在最顶：用户要靠它瞄准实体
+        if (showCrosshair) drawCrosshair(canvas, px, py)
 
         if (missingTiles > 0) drawLoading(canvas, w, h)
     }

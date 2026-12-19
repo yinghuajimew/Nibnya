@@ -48,6 +48,27 @@ class EditorViewModel : ViewModel() {
     private val _viewMode = MutableStateFlow(0)
     val viewMode: StateFlow<Int> = _viewMode.asStateFlow()
 
+    /**
+     * 当前是不是在编辑「地图里的某一只实体」（2026-12-19）。
+     *
+     * 和 [isEditingPlayer] 是两套东西：
+     *   · 编辑玩家：根数据是 level.dat 的 Player，保存写回 level.dat
+     *   · 编辑实体：根数据是数据库里那一条 actorprefix 记录，
+     *     保存写回 LevelDB
+     *
+     * 分开是因为两者的保存目标、返回行为、标题文案都不同。
+     * 用户明确要求「编辑就不去和主页的那个编辑一起用」。
+     */
+    private val _standaloneEntityUid = MutableStateFlow<Long?>(null)
+    val standaloneEntityUid: StateFlow<Long?> = _standaloneEntityUid.asStateFlow()
+
+    /** 实体所属会话（用来写回数据库）。 */
+    var standaloneEntitySink: ((Long, JsonObject) -> Boolean)? = null
+
+    /** 独立实体模式下用于标题显示的名字。 */
+    private val _standaloneEntityTitle = MutableStateFlow("")
+    val standaloneEntityTitle: StateFlow<String> = _standaloneEntityTitle.asStateFlow()
+
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
@@ -133,6 +154,17 @@ class EditorViewModel : ViewModel() {
             _pathTitle.value = getString(R.string.label_editor).trimEnd(':', '：')
             return
         }
+        // 独立实体优先：它和「玩家/世界」是互斥的第三种模式
+        val entityUid = _standaloneEntityUid.value
+        if (entityUid != null) {
+            val nm = _standaloneEntityTitle.value.ifBlank { getString(R.string.map_menu_edit_entity) }
+            _pathTitle.value = if (_isTreeMode.value) {
+                getString(R.string.emoji_tree) + nm
+            } else {
+                nm
+            }
+            return
+        }
         if (_isTreeMode.value) {
             titleText = if (_isEditingPlayer.value) {
                 if (_currentTargetKey.value != null && _currentTargetKey.value != "~local_player") {
@@ -210,6 +242,9 @@ class EditorViewModel : ViewModel() {
     }
 
     fun reset() {
+        _standaloneEntityUid.value = null
+        _standaloneEntityTitle.value = ""
+        standaloneEntitySink = null
         _nbtData.value = null
         _isEditingPlayer.value = false
         _currentTargetKey.value = "~local_player"
@@ -227,6 +262,41 @@ class EditorViewModel : ViewModel() {
     // ============================================
     // 视图模式
     // ============================================
+    /**
+     * 以「独立实体」模式打开一份 NBT（2026-12-19）。
+     *
+     * 不复用 openPlayerData：那条路会复制整个存档、重开数据库，
+     * 而地图页已经有一个打开的工作副本了。这里只是换一份根数据。
+     *
+     * @param uid    数据库里的实体 uid（保存时要用它定位记录）
+     * @param root   实体的 NBT 根对象
+     * @param title  标题（通常是 `minecraft:zombie` 整理后的名字）
+     * @param sink   写回回调：(uid, 根对象) -> 是否成功
+     */
+    fun enterStandaloneEntity(
+        uid: Long,
+        root: JsonObject,
+        title: String,
+        sink: (Long, JsonObject) -> Boolean,
+    ) {
+        reset()
+        _standaloneEntityUid.value = uid
+        _standaloneEntityTitle.value = title
+        standaloneEntitySink = sink
+        _nbtData.value = root
+        // 实体没有「玩家/世界」的区分，标题走独立分支
+        updatePathTitle()
+    }
+
+    /** 退出独立实体模式，清掉所有相关状态。 */
+    fun exitStandaloneEntity() {
+        if (_standaloneEntityUid.value == null) return
+        _standaloneEntityUid.value = null
+        _standaloneEntityTitle.value = ""
+        standaloneEntitySink = null
+        reset()
+    }
+
     fun setViewMode(mode: Int) { _viewMode.value = mode }
     fun toggleTreeMode() { _isTreeMode.value = !_isTreeMode.value }
     fun setEditingPlayer(editing: Boolean) { _isEditingPlayer.value = editing }

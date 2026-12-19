@@ -1,0 +1,156 @@
+package yhjmew.nibnya.map
+
+import android.content.Context
+import android.view.Gravity
+import android.view.View
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import yhjmew.nibnya.util.AppFont
+import yhjmew.nibnya.util.ColorScheme
+import yhjmew.nibnya.util.ColorSlots
+import yhjmew.nibnya.util.FontAlertDialog
+
+/**
+ * 选一个实体去编辑 NBT（2026-12-19）。
+ *
+ * ## 为什么不是「直接进编辑」
+ * 一个区块里可能躺着十几只东西（猪、僵尸、掉落物、经验球…）。
+ * 直接进去只能看到第一个，用户没法选。
+ *
+ * 所以先列出来：图标 + 名字 + 坐标，点哪个编哪个。
+ * 只有一个实体时调用方直接跳过本对话框 —— 少一次点击。
+ *
+ * ## 为什么用 ListView 而不是 RecyclerView
+ * 区块内实体数量是个位数到几十，没有复用价值。
+ * 手写 LinearLayout 即可，也不用引入 Adapter 样板。
+ */
+object EntityNbtPickerDialog {
+
+    /**
+     * @param records 该区块里的实体（来自 [EntityIndex.entitiesInChunk]）
+     * @param onPick  选中后的回调，参数是数据库里的 uid
+     */
+    fun show(
+        ctx: Context,
+        records: List<EntityIndex.Record>,
+        onPick: (Long) -> Unit,
+    ) {
+        if (records.isEmpty()) {
+            FontAlertDialog.DlgBuilder(ctx)
+                .setTitle(ctx.getString(yhjmew.nibnya.R.string.map_entity_edit_title))
+                .setMessage(ctx.getString(yhjmew.nibnya.R.string.map_entity_edit_none))
+                .setPositiveButton(ctx.getString(yhjmew.nibnya.R.string.btn_ok), null)
+                .show()
+            return
+        }
+
+        val prefs = (ctx as? yhjmew.nibnya.MainActivity)?.prefs
+        val night = ColorScheme.isNight(ctx)
+        val slots = ColorSlots.build(ctx)
+        fun slotColor(key: String, fallback: Int): Int {
+            if (prefs == null) return fallback
+            val slot = slots.firstOrNull { it.key == key } ?: return fallback
+            return ColorScheme.value(prefs, slot, night)
+        }
+        val textColor = slotColor("c_map_text", 0xFF222222.toInt())
+        val dimColor = slotColor("c_map_text_dim", 0xFF666666.toInt())
+        val accent = slotColor("c_link_lang", 0xFF2196F3.toInt())
+
+        val density = ctx.resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+        }
+
+        /*
+         * 实体多的时候要能滚。上限给到屏幕 55% ——
+         * 再多就把对话框顶出屏幕，底部的取消就够不着了。
+         */
+        val maxH = (ctx.resources.displayMetrics.heightPixels * 0.55f).toInt()
+        val scroll = object : ScrollView(ctx) {
+            override fun onMeasure(w: Int, h: Int) {
+                super.onMeasure(w, MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST))
+            }
+        }
+        val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(list)
+        root.addView(scroll)
+
+        var dlg: android.app.AlertDialog? = null
+
+        records.sortedBy { it.uid }.forEach { rec ->
+            val row = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(4), dp(10), dp(4), dp(10))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    dlg?.dismiss()
+                    onPick(rec.uid)
+                }
+            }
+
+            // 实体图标：查不到就画一个中性小圆角块，别留空
+            val iconRes = MinecraftIcons.entity(rec.entity.typeId)
+            if (iconRes != null) {
+                row.addView(ImageView(ctx).apply {
+                    setImageResource(iconRes)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(8) })
+            } else {
+                row.addView(View(ctx).apply {
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(0x33000000)
+                        cornerRadius = dp(3).toFloat()
+                    }
+                }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(8) })
+            }
+
+            // 名字 + 坐标
+            val col = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            col.addView(TextView(ctx).apply {
+                text = EntityPickerDialog.entityName(rec.entity.typeId)
+                textSize = 14f
+                setTextColor(textColor)
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                AppFont.apply(this)
+            })
+            col.addView(TextView(ctx).apply {
+                text = "%d, %d, %d".format(
+                    rec.entity.x.toInt(), rec.entity.y.toInt(), rec.entity.z.toInt(),
+                )
+                textSize = 11f
+                setTextColor(dimColor)
+                AppFont.apply(this)
+            })
+            row.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+            // 右箭头：暗示「点进去」
+            row.addView(ImageView(ctx).apply {
+                setImageResource(yhjmew.nibnya.R.drawable.ic_arrow_right)
+                setColorFilter(accent)
+                alpha = 0.6f
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }, LinearLayout.LayoutParams(dp(16), dp(16)))
+
+            list.addView(row, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ))
+        }
+
+        dlg = FontAlertDialog.DlgBuilder(ctx)
+            .setTitle(ctx.getString(yhjmew.nibnya.R.string.map_entity_edit_title))
+            .setView(root)
+            .setNegativeButton(ctx.getString(yhjmew.nibnya.R.string.btn_cancel), null)
+            .show()
+    }
+}

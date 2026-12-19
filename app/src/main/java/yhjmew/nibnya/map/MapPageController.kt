@@ -2090,6 +2090,19 @@ class MapPageController(
          * 放在长按菜单：它是「针对这一个区块」的操作，和旁边的
          * 「传送到这里」「复制方块 ID」同属一类。
          */
+        /*
+         * 编辑实体（2026-12-19）。
+         *
+         * 用户原话：「能不能在菜单里多一个编辑实体 然后编辑就不去和
+         * 主页的那个编辑一起用 直接使用全屏编辑的逻辑」。
+         *
+         * 一个区块里通常有多只实体，先列出来让用户选；
+         * 只有一只时跳过选择直接进。
+         */
+        actions += GridMenuDialog.Item(act.getString(R.string.map_menu_edit_entity)) {
+            editEntityInChunk(cx, cz)
+        }
+
         actions += GridMenuDialog.Item(act.getString(R.string.map_menu_chunk_repair)) {
             showChunkRepair(cx, cz)
         }
@@ -2161,6 +2174,113 @@ class MapPageController(
                     if (info.biomeName != null) append("  ").append(info.biomeName)
                 }
                 if (extra.isNotEmpty()) dlg?.setTitle(title + extra)
+            }
+        }
+    }
+
+    /**
+     * 区块菜单 → 编辑实体（2026-12-19）。
+     *
+     * 流程：
+     *   1. IO 线程扫出这个区块里的实体（复用 EntityIndex 的摘要表）
+     *   2. 一只 → 直接进；多只 → 弹选择框
+     *   3. 把该实体的 NBT 交给编辑器，以「独立实体」模式打开
+     *   4. 编辑器里点保存 → 写回工作副本的 LevelDB
+     */
+    private fun editEntityInChunk(cx: Int, cz: Int) {
+        val s = session ?: run {
+            setStatus(activity.getString(R.string.map_entity_edit_none))
+            return
+        }
+        activity.lifecycleScope.launch {
+            val records = withContext(Dispatchers.IO) {
+                try {
+                    EntityIndex(s.database().rawDb()).entitiesInChunk(cx, cz, currentDim)
+                } catch (_: Throwable) {
+                    emptyList()
+                }
+            }
+            if (records.isEmpty()) {
+                setStatus(activity.getString(R.string.map_entity_edit_none))
+                return@launch
+            }
+            if (records.size == 1) {
+                openEntityEditor(records[0].uid)
+            } else {
+                EntityNbtPickerDialog.show(activity, records) { uid ->
+                    openEntityEditor(uid)
+                }
+            }
+        }
+    }
+
+    /**
+     * 把一条实体记录交给编辑器（2026-12-19）。
+     *
+     * 走 `editorVM.enterStandaloneEntity` —— 与主页「编辑玩家」完全独立：
+     * 不改 isEditingPlayer，不复用玩家的会话缓存，也不碰 level.dat。
+     */
+    private fun openEntityEditor(uid: Long) {
+        val s = session ?: return
+        val vm = (activity as? yhjmew.nibnya.MainActivity)?.editorVM ?: return
+        activity.lifecycleScope.launch {
+            val raw = withContext(Dispatchers.IO) {
+                try {
+                    s.entityRaw(uid)
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            if (raw == null) {
+                setStatus(activity.getString(R.string.map_entity_edit_none))
+                return@launch
+            }
+            val root = withContext(Dispatchers.IO) {
+                try {
+                    yhjmew.nibnya.nbt.BedrockParser.parseBytes(raw)
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            if (root == null) {
+                setStatus(activity.getString(R.string.map_entity_edit_none))
+                return@launch
+            }
+
+            // 名字取 identifier，取不到就用 uid 兜底
+            val name = try {
+                val el = root.get("identifier")
+                val id = when {
+                    el == null -> null
+                    el.isJsonPrimitive -> el.asString
+                    el.isJsonObject -> el.asJsonObject.get("v")?.takeIf { it.isJsonPrimitive }?.asString
+                    else -> null
+                }
+                EntityPickerDialog.entityName(id ?: "")
+                    .ifBlank { "uid $uid" }
+            } catch (_: Throwable) {
+                "uid $uid"
+            }
+
+            /*
+             * 写回：序列化 → 写 LevelDB。
+             *
+             * 只写工作副本。真存档仍要用户回地图页点「保存」——
+             * 那条路径会先备份、再走 Shizuku/SAF 写回原目录。
+             */
+            vm.enterStandaloneEntity(uid, root, name) { u, data ->
+                val bytes = try {
+                    yhjmew.nibnya.nbt.BedrockParser.writeToBytes(data)
+                } catch (_: Throwable) {
+                    null
+                }
+                if (bytes == null) false else s.putEntityRaw(u, bytes)
+            }
+
+            // 切到主页（编辑器所在页），用户改完自己返回
+            activity.runOnUiThread {
+                (activity as? yhjmew.nibnya.MainActivity)?.bottomNav
+                    ?.select(yhjmew.nibnya.BottomNavController.Page.HOME)
             }
         }
     }
