@@ -376,25 +376,24 @@ object ColorSettingsUi {
                 )
             }
             /*
-             * 「应用当前配色」放在最前面（2026-12-19）。
+             * 「应用当前配色」作为网格的**第 0 格**（2026-12-19）。
              *
              * 用户原话：「在自定义当中的经典栏前面再多增加一个现在原有的
              * 主题默认色 因为现有主题的颜色比较混乱 稍后等弄得差不多的时候
              * 就会改掉」。
              *
-             * 意思很明确：现在 colors.xml 里那套（蓝/橙/棕/紫/红混在一起）
-             * 虽然不协调，但它是用户已经习惯的默认观感。加一个入口能一键
-             * 回到它，两边都不耽误 —— 等以后把默认色调顺手了，这一格
-             * 自动跟着变（它读的就是 colors.xml）。
+             * 现在 colors.xml 里那套（蓝/橙/棕/紫/红混在一起）虽然不协调，
+             * 但它是用户已经习惯的默认观感。加一个入口能一键回去，
+             * 等以后把默认色调顺手了，这一格自动跟着变（读的就是 colors.xml）。
+             *
+             * ⚠️ 必须放进 grid，不能直接 addView 到 themeBody ——
+             *    themeCell 返回的 View 用的是 GridLayout.LayoutParams
+             *    （width = 0 + columnSpec），塞进 LinearLayout 会宽度为 0、
+             *    整格看不见，只剩一条空白（2026-12-19 修）。
              */
-            themeBody.addView(themeCell(ctx, prefs, slots, ColorThemes.DEFAULT, isNight, accent, dim, 0) {
-                onChange()
-            })
-            themeBody.addView(subLabel(ctx, ctx.getString(R.string.color_theme_builtin), dim, top = dp(ctx, 6)))
-
-            ColorThemes.THEMES.forEachIndexed { idx, theme ->
-                // +1：默认配色已单独占一格，网格位置要顺延
-                grid.addView(themeCell(ctx, prefs, slots, theme, isNight, accent, dim, idx + 1) {
+            val allThemes = listOf(ColorThemes.DEFAULT) + ColorThemes.THEMES
+            allThemes.forEachIndexed { idx, theme ->
+                grid.addView(themeCell(ctx, prefs, slots, theme, isNight, accent, dim, idx) {
                     onChange()
                 })
             }
