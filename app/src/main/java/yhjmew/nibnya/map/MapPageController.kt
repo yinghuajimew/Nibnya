@@ -1722,7 +1722,7 @@ class MapPageController(
         onChanged: () -> Unit,
     ) {
         val act = activity
-        val actions = ArrayList<Pair<String, () -> Unit>>(4)
+        val actions = ArrayList<Pair<String, () -> Unit>>(8)
         actions += act.getString(R.string.map_dim_config_edit) to {
             showDimensionEdit(e) { onChanged() }
         }
@@ -1768,40 +1768,125 @@ class MapPageController(
         onChanged: () -> Unit,
     ) {
         val act = activity
-        val dp = act.resources.displayMetrics.density
-        fun box(hint: String, value: String, inputType: Int = android.text.InputType.TYPE_CLASS_NUMBER): android.widget.EditText =
-            android.widget.EditText(act).apply {
-                this.hint = hint
+        val density = act.resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+
+        val prefs = act.prefs
+        val night = yhjmew.nibnya.util.ColorScheme.isNight(act)
+        fun slotColor(key: String, fallback: Int): Int {
+            val slot = yhjmew.nibnya.util.ColorSlots.build(act).firstOrNull { it.key == key }
+                ?: return fallback
+            return yhjmew.nibnya.util.ColorScheme.value(prefs!!, slot, night)
+        }
+        val textColor = slotColor("c_map_text", 0xFF222222.toInt())
+        val dimColor = slotColor("c_map_text_dim", 0xFF666666.toInt())
+
+        val holder = android.widget.LinearLayout(act).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            val pad = dp(18)
+            setPadding(pad, dp(8), pad, dp(4))
+        }
+
+        /**
+         * 一个有标签 + 说明 + 输入框的字段（2026-12-19）。
+         *
+         * 用户原话：「关于添加维度，这个没有任何说明，只有数字在修改的时候
+         * 什么都不清楚 可以看看 naro」。
+         *
+         * 之前是五个裸 EditText，只有 hint —— 一旦输入了内容，提示就消失，
+         * 用户看着「3 / 64 / 256 / 0」完全不知道哪个是什么。
+         * 现在每个字段上面是标签（常驻）、下面是说明（常驻）、中间是输入框。
+         */
+        fun field(
+            label: String,
+            desc: String,
+            value: String,
+            inputType: Int = android.text.InputType.TYPE_CLASS_NUMBER or
+                android.text.InputType.TYPE_NUMBER_FLAG_SIGNED,
+        ): android.widget.EditText {
+            val box = android.widget.LinearLayout(act).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                setPadding(0, dp(6), 0, dp(6))
+            }
+            box.addView(android.widget.TextView(act).apply {
+                text = label
+                textSize = 14f
+                setTextColor(textColor)
+                AppFont.apply(this)
+            })
+            box.addView(android.widget.TextView(act).apply {
+                text = desc
+                textSize = 11f
+                setTextColor(dimColor)
+                setPadding(0, dp(2), 0, dp(4))
+                AppFont.apply(this)
+            })
+            val et = android.widget.EditText(act).apply {
                 setText(value)
                 setSingleLine()
                 this.inputType = inputType
+                textSize = 14f
+                setPadding(dp(8), dp(6), dp(8), dp(6))
                 AppFont.apply(this)
             }
+            box.addView(et)
+            holder.addView(box)
+            return et
+        }
 
-        val nameBox = box(
+        /*
+         * 顶部一句总说明：告诉用户这张表是干什么的、改完会怎样。
+         * NaroX 的维度编辑页也有类似导语 —— 没有它，用户不知道
+         * 「默认高度」和「最大高度」为什么要分开填。
+         */
+        val intro = android.widget.TextView(act).apply {
+            text = act.getString(R.string.map_dim_config_intro)
+            textSize = 12f
+            setTextColor(dimColor)
+            setPadding(0, 0, 0, dp(6))
+            AppFont.apply(this)
+        }
+        holder.addView(intro)
+
+        val nameBox = field(
             act.getString(R.string.map_dim_config_field_name),
+            act.getString(R.string.map_dim_config_field_name_desc),
             existing?.name ?: "",
             android.text.InputType.TYPE_CLASS_TEXT,
         )
-        val idBox = box(act.getString(R.string.map_dim_config_field_id), (existing?.id ?: 3).toString())
-        val defBox = box(act.getString(R.string.map_dim_config_field_default), (existing?.defaultHeight ?: 64).toString())
-        val maxBox = box(act.getString(R.string.map_dim_config_field_max), (existing?.maxHeight ?: 256).toString())
-        val minBox = box(act.getString(R.string.map_dim_config_field_min), (existing?.minHeight ?: 0).toString())
+        val idBox = field(
+            act.getString(R.string.map_dim_config_field_id),
+            act.getString(R.string.map_dim_config_field_id_desc),
+            (existing?.id ?: 3).toString(),
+        )
+        val defBox = field(
+            act.getString(R.string.map_dim_config_field_default),
+            act.getString(R.string.map_dim_config_field_default_desc),
+            (existing?.defaultHeight ?: 64).toString(),
+        )
+        val maxBox = field(
+            act.getString(R.string.map_dim_config_field_max),
+            act.getString(R.string.map_dim_config_field_max_desc),
+            (existing?.maxHeight ?: 320).toString(),
+        )
+        val minBox = field(
+            act.getString(R.string.map_dim_config_field_min),
+            act.getString(R.string.map_dim_config_field_min_desc),
+            (existing?.minHeight ?: -64).toString(),
+        )
 
-        val wrap = android.widget.LinearLayout(act).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            val pad = (16 * dp).toInt()
-            setPadding(pad, pad, pad, pad)
-            addView(nameBox); addView(idBox); addView(defBox); addView(maxBox); addView(minBox)
+        val scroll = android.widget.ScrollView(act).apply {
+            addView(holder)
         }
 
         FontAlertDialog.DlgBuilder(act)
             .setTitle(
                 act.getString(
-                    if (existing == null) R.string.map_dim_config_add else R.string.map_dim_config_edit
+                    if (existing == null) R.string.map_dim_config_add
+                    else R.string.map_dim_config_edit
                 )
             )
-            .setView(wrap)
+            .setView(scroll)
             .setPositiveButton(act.getString(R.string.btn_confirm)) { _, _ ->
                 val id = idBox.text.toString().trim().toIntOrNull()
                 if (id == null || id < 0) {
@@ -1812,8 +1897,8 @@ class MapPageController(
                     id = id,
                     name = nameBox.text.toString().trim(),
                     defaultHeight = defBox.text.toString().trim().toIntOrNull() ?: 64,
-                    maxHeight = maxBox.text.toString().trim().toIntOrNull() ?: 256,
-                    minHeight = minBox.text.toString().trim().toIntOrNull() ?: 0,
+                    maxHeight = maxBox.text.toString().trim().toIntOrNull() ?: 320,
+                    minHeight = minBox.text.toString().trim().toIntOrNull() ?: -64,
                 )
                 if (e.maxHeight <= e.minHeight) {
                     setStatus(act.getString(R.string.map_dim_config_bad_range))
@@ -1913,25 +1998,43 @@ class MapPageController(
          *
          * 与其让用户点完才发现，不如在下界/末地干脆不列这一项。
          */
-        val actions = ArrayList<Pair<String, () -> Unit>>(4)
+        val actions = ArrayList<GridMenuDialog.Item>(8)
 
-        actions += act.getString(R.string.map_menu_teleport_here) to {
+        actions += GridMenuDialog.Item(act.getString(R.string.map_menu_teleport_here)) {
             setPendingTarget(blockX, blockZ)
         }
 
-        if (currentDim == MapSettings.DIM_OVERWORLD) {
-            actions += act.getString(R.string.map_menu_set_spawn) to {
-                setPendingSpawn(blockX, blockZ)
-            }
+        /*
+         * 「设为重生点」只在主世界可用（2026-12-19 改）。
+         *
+         * 之前是**直接不列**这一项。用户反馈「关于设置重生点 这个得改一下」——
+         * 不列会让他在下界找半天，以为功能没了。现在列出来但置灰，
+         * 并在文字后面注明原因。
+         *
+         * 为什么不能在下界设：Bedrock 的 level.dat 只有一组世界级
+         * SpawnX/Y/Z，没有「每个维度的重生点」。在下界点一下，写进去的
+         * 坐标会被当成主世界坐标 —— 重生后直接掉进主世界的某个地方。
+         * 这是错的，不是「不太合适」。
+         */
+        val overworldOnly = currentDim == MapSettings.DIM_OVERWORLD
+        actions += GridMenuDialog.Item(
+            label = if (overworldOnly) {
+                act.getString(R.string.map_menu_set_spawn)
+            } else {
+                act.getString(R.string.map_menu_set_spawn_disabled)
+            },
+            enabled = overworldOnly,
+        ) {
+            setPendingSpawn(blockX, blockZ)
         }
 
-        actions += act.getString(R.string.map_menu_copy_coords) to {
+        actions += GridMenuDialog.Item(act.getString(R.string.map_menu_copy_coords)) {
             val text = "$blockX $blockZ"
             copyText(text)
             setStatus(act.getString(R.string.map_menu_coords_copied, text))
         }
 
-        actions += act.getString(R.string.map_menu_copy_block_id) to {
+        actions += GridMenuDialog.Item(act.getString(R.string.map_menu_copy_block_id)) copyBlock@{
             /*
              * 复制方块 ID（2026-12-17）。
              *
@@ -1942,7 +2045,7 @@ class MapPageController(
             val info = lastBlockInfo
             if (info == null || info.blockId.isBlank()) {
                 setStatus(act.getString(R.string.map_copy_block_unavailable))
-                return@to
+                return@copyBlock
             }
             /*
              * 有状态时给出完整形式：`minecraft:oak_log[axis=y]`。
@@ -1958,11 +2061,11 @@ class MapPageController(
             setStatus(act.getString(R.string.map_copy_block_copied, text))
         }
 
-        actions += act.getString(R.string.map_menu_copy_biome_id) to {
+        actions += GridMenuDialog.Item(act.getString(R.string.map_menu_copy_biome_id)) copyBiome@{
             val info = lastBlockInfo
             if (info == null || info.biomeId < 0) {
                 setStatus(act.getString(R.string.map_copy_biome_unavailable))
-                return@to
+                return@copyBiome
             }
             val text = info.biomeId.toString()
             copyText(text)
@@ -1977,7 +2080,7 @@ class MapPageController(
          * 放在长按菜单里，和「区块修复」挨着 —— 都是针对这一个区块
          * 的操作。点击后先看这个区块里有什么，再决定改什么。
          */
-        actions += act.getString(R.string.map_menu_chunk_editor) to {
+        actions += GridMenuDialog.Item(act.getString(R.string.map_menu_chunk_editor)) {
             showChunkEditor(cx, cz)
         }
 
@@ -1987,11 +2090,11 @@ class MapPageController(
          * 放在长按菜单：它是「针对这一个区块」的操作，和旁边的
          * 「传送到这里」「复制方块 ID」同属一类。
          */
-        actions += act.getString(R.string.map_menu_chunk_repair) to {
+        actions += GridMenuDialog.Item(act.getString(R.string.map_menu_chunk_repair)) {
             showChunkRepair(cx, cz)
         }
 
-        actions += act.getString(R.string.map_menu_tp_command) to {
+        actions += GridMenuDialog.Item(act.getString(R.string.map_menu_tp_command)) {
             /*
              * 直接给一条能粘进游戏聊天的指令。
              *

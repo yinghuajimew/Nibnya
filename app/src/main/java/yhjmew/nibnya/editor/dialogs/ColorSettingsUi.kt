@@ -365,17 +365,25 @@ object ColorSettingsUi {
              * 每组前加一个小标题 —— 这次是因为真的分了三类，
              * 不标出来用户不知道「纯绿」和「森林绿」差在哪。
              */
-            fun addGroup(titleRes: Int, themeList: List<ColorThemes.Theme>, startIndex: Int): Int {
+            fun addGroup(
+                titleRes: Int,
+                themeList: List<ColorThemes.Theme>,
+                startIndex: Int,
+                columns: Int = 2,
+            ): Int {
                 themeBody.addView(subLabel(ctx, ctx.getString(titleRes), dim, top = dp(ctx, 8)))
                 val g = android.widget.GridLayout(ctx).apply {
-                    columnCount = 2
+                    columnCount = columns
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                     )
                 }
                 themeList.forEachIndexed { i, theme ->
-                    g.addView(themeCell(ctx, prefs, slots, theme, isNight, accent, dim, startIndex + i) {
+                    g.addView(themeCell(
+                        ctx, prefs, slots, theme, isNight, accent, dim,
+                        startIndex + i, columns,
+                    ) {
                         onChange()
                     })
                 }
@@ -393,7 +401,16 @@ object ColorSettingsUi {
              * 单独分组反而让它看起来像别的东西。
              */
             var next = 0
-            next = addGroup(R.string.color_theme_group_solid, ColorThemes.SOLID_THEMES, next)
+            /*
+             * 纯色用 3 列（2026-12-19）。
+             *
+             * 用户原话：「纯色可以改成一行三个，然后的话可以划分出每一个框的
+             * 点击位置，不然有点空空的」。
+             *
+             * 纯色的格子只有「一个圆点 + 名字」，横着看比内置主题那排
+             * 五个色块窄得多，两列会空出一大片。三列刚好填满。
+             */
+            next = addGroup(R.string.color_theme_group_solid, ColorThemes.SOLID_THEMES, next, columns = 3)
             addGroup(
                 R.string.color_theme_group_builtin,
                 listOf(ColorThemes.DEFAULT) + ColorThemes.THEMES,
@@ -410,6 +427,10 @@ object ColorSettingsUi {
             onChange()
         }
     }
+
+    /** 给颜色加透明度（0x00..0xFF）。 */
+    private fun withAlpha(color: Int, alpha: Int): Int =
+        (color and 0x00FFFFFF) or (alpha shl 24)
 
     private fun themeArrow(v: android.widget.ImageView, expanded: Boolean) =
         setArrowIcon(v, expanded)
@@ -460,22 +481,46 @@ object ColorSettingsUi {
         accent: Int,
         dim: Int,
         index: Int,
+        columns: Int = 2,
         onApplied: () -> Unit,
     ): View {
         val isCurrent = ColorScheme.currentTheme(prefs) == theme.id
 
+        /*
+         * 每格的点击区域（2026-12-19）。
+         *
+         * 用户原话：「可以划分出每一个框的点击位置，不然有点空空的」。
+         *
+         * 之前格子没有背景：只有圆点和名字那片像素能点，格子之间的
+         * 空白既没有边界也没有反馈，看起来像散落的文字而不是一组选项。
+         *
+         * 现在：
+         *   · 每格画一个圆角底（未选中极淡、选中用强调色的浅色 + 描边）
+         *   · 整块都是点击区，边缘留出内边距，视觉上互不粘连
+         */
+        val cellBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(ctx, 10).toFloat()
+            if (isCurrent) {
+                setColor(withAlpha(accent, 0x22))
+                setStroke(dp(ctx, 1), withAlpha(accent, 0x66))
+            } else {
+                setColor(withAlpha(ctx.getColor(R.color.app_text_primary), 0x0A))
+            }
+        }
         val cell = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(ctx, 4), dp(ctx, 9), dp(ctx, 4), dp(ctx, 9))
             isClickable = true
+            background = cellBg
 
-            // 两列平分宽度
+            // 每列平分宽度
             layoutParams = android.widget.GridLayout.LayoutParams().apply {
                 width = 0
                 height = ViewGroup.LayoutParams.WRAP_CONTENT
-                columnSpec = android.widget.GridLayout.spec(index % 2, 1f)
-                rowSpec = android.widget.GridLayout.spec(index / 2)
+                columnSpec = android.widget.GridLayout.spec(index % columns, 1f)
+                rowSpec = android.widget.GridLayout.spec(index / columns)
             }
         }
 

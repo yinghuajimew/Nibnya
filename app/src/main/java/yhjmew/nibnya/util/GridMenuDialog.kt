@@ -45,10 +45,24 @@ object GridMenuDialog {
      * @param actions  菜单项；`first` 是显示文字，`second` 是点击回调
      * @param onDismiss 关闭时回调（含取消）
      */
+    /**
+     * 一个菜单项。
+     *
+     * @param label   显示文字
+     * @param enabled false = 置灰不可点（文字仍显示，让用户知道「有这个功能，
+     *                只是当前条件下用不了」，比直接不列出来清楚）
+     * @param onClick 点击回调
+     */
+    data class Item(
+        val label: String,
+        val enabled: Boolean = true,
+        val onClick: () -> Unit,
+    )
+
     fun show(
         activity: Activity,
         title: CharSequence,
-        actions: List<Pair<String, () -> Unit>>,
+        actions: List<Item>,
         onDismiss: (() -> Unit)? = null,
     ): android.app.AlertDialog? {
         val ctx: Context = activity
@@ -85,8 +99,11 @@ object GridMenuDialog {
             useDefaultMargins = false
         }
         val gap = dp(6)
-        actions.forEachIndexed { index, (label, onClick) ->
-            val cell = menuCell(ctx, label, cellFill, textColor, dp(12)) { onClick() }
+        actions.forEachIndexed { index, item ->
+            val cell = menuCell(
+                ctx, item.label, cellFill, textColor, dp(12),
+                enabled = item.enabled,
+            ) { item.onClick() }
             grid.addView(cell, GridLayout.LayoutParams().apply {
                 width = 0
                 height = GridLayout.LayoutParams.WRAP_CONTENT
@@ -144,6 +161,7 @@ object GridMenuDialog {
         fill: Int,
         textColor: Int,
         padding: Int,
+        enabled: Boolean,
         onClick: () -> Unit,
     ): Button = Button(ctx, null, android.R.attr.borderlessButtonStyle).apply {
         text = label
@@ -155,13 +173,20 @@ object GridMenuDialog {
         minHeight = 0
         minimumHeight = 0
         setPadding(padding, padding, padding, padding)
+        isEnabled = enabled
+        /*
+         * 置灰用 alpha 而不是改字色：
+         * 改字色要区分日/夜两套，还会跟主题强调色打架；
+         * 整格降透明度既保留形状，也一眼看得出「不可用」。
+         */
+        alpha = if (enabled) 1f else 0.4f
         setTextColor(textColor)
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 8 * ctx.resources.displayMetrics.density
             setColor(withAlpha(fill, 0x1F))
         }
-        setOnClickListener { onClick() }
+        setOnClickListener { if (enabled) onClick() }
     }
 
     /** 给颜色加透明度（0x00..0xFF）。 */

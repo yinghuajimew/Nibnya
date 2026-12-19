@@ -1222,6 +1222,8 @@ The file will be removed permanently.</string>
     <string name="map_tp_target_set">Teleport target set to (%1$d, %2$d, %3$d)</string>
     <string name="audit_set_spawn">Set spawn point</string>
     <string name="map_menu_set_spawn">Set as spawn point</string>
+    <string name="map_menu_set_spawn_disabled">Set spawn (Overworld only)</string>
+    <string name="map_spawn_overworld_only">Spawn point must be in the Overworld</string>
     <string name="map_spawn_set">Spawn point set to (%1$d, %2$d, %3$d)</string>
     <string name="map_spawn_read_failed">Cannot read level.dat</string>
     <string name="map_save_backup_failed">Backup failed, aborted: %1$s</string>
@@ -1362,6 +1364,12 @@ The file will be removed permanently.</string>
     <string name="map_dim_config_field_default">Default height</string>
     <string name="map_dim_config_field_max">Max height</string>
     <string name="map_dim_config_field_min">Min height</string>
+    <string name="map_dim_config_intro">The dimension table decides three things: which dimensions appear in the menu, what each one is called, and how tall a range to scan. Changes affect this editor only — nothing is written into the save.</string>
+    <string name="map_dim_config_field_name_desc">Shown in the dimension pill and menu. Leave empty to use Overworld / Nether / End, or "Dimension N".</string>
+    <string name="map_dim_config_field_id_desc">Bedrock dimension type id. 0 Overworld, 1 Nether, 2 End; 3 and above are custom dimensions from add-ons.</string>
+    <string name="map_dim_config_field_default_desc">Starting height used when teleporting into this dimension without a known position.</string>
+    <string name="map_dim_config_field_max_desc">Highest layer of this dimension. Overworld 320, Nether 128, End 256. Used to work out which sub-chunks to scan.</string>
+    <string name="map_dim_config_field_min_desc">Lowest layer of this dimension. Overworld is -64 since 1.18; Nether and End are 0.</string>
     <string name="map_dim_config_cannot_delete">Cannot delete the overworld</string>
     <string name="map_dim_config_bad_id">Invalid id</string>
     <string name="map_dim_config_bad_range">Max height must be greater than min height</string>

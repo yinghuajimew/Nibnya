@@ -116,7 +116,7 @@ object EntityPickerDialog {
                         toggle(chosen, idA, onPreview)
                         rebuild(search.text.toString())
                     },
-                    LinearLayout.LayoutParams(0, dp(ctx, 40), 1f),
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
                 )
                 if (i + 1 < shown.size) {
                     val idB = shown[i + 1]
@@ -125,7 +125,7 @@ object EntityPickerDialog {
                             toggle(chosen, idB, onPreview)
                             rebuild(search.text.toString())
                         },
-                        LinearLayout.LayoutParams(0, dp(ctx, 40), 1f),
+                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
                     )
                 } else {
                     row.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
@@ -205,6 +205,12 @@ object EntityPickerDialog {
             setOnClickListener { onClick() }
             isClickable = true
             isFocusable = true
+            /*
+             * 最小 40dp：两行名字会把它撑高，但单行的格子不能因此变矮 ——
+             * 否则单行区域比两行区域小一半，点起来很不均匀。
+             */
+            minimumHeight = dp(ctx, 40)
+            setPadding(0, dp(ctx, 2), 0, dp(ctx, 2))
         }
 
         val on = id in chosen
@@ -242,14 +248,21 @@ object EntityPickerDialog {
         }, LinearLayout.LayoutParams(dp(ctx, 14), dp(ctx, 14)).apply { marginEnd = dp(ctx, 6) })
 
         /*
-         * 名字和数量放进**同一个 TextView**（2026-12-19 修）。
+         * 名字 + 数量（2026-12-19 再改：支持换行）。
          *
-         * 原来是两个 View：名字 weight=1 占满剩余宽度，数量被推到行尾。
-         * 两列布局下名字一长，数量就被挤出列外、压到右列左边 ——
-         * 用户看到的「生物 ID 贴得太靠后」就是这个。
+         * 用户原话：「有些英文词它就比较长，没有换行的话，没有办法看到
+         * 完整的，所以不管是区块还是生物在英文环境下，它的名字可能会很长，
+         * 所以说就需要换行一下」。
          *
-         * 合成一个后数量紧跟在名字后面，ellipsize 也还能正常截断。
-         * 数量用淡色，和名字区分开。
+         * 之前是单行 + ellipsize，`wandering trader`、`zombie villager`
+         * 这类长名字在英文下直接变成 `wandering trade…`。
+         *
+         * 现在最多两行：第一行放得下就一行，放不下就折到第二行。
+         * 数量仍然紧跟在名字后面（同一个 Spannable），
+         * 这样它不会因为换行被推到看不见的地方。
+         *
+         * 行高从固定 40dp 改成最小 40dp —— 两行的格子自己会变高，
+         * 同一行的两格用 align 对齐。
          */
         val name = entityName(id)
         val countText = "  $count"
@@ -264,8 +277,10 @@ object EntityPickerDialog {
         row.addView(TextView(ctx).apply {
             text = label
             textSize = 12.5f
-            maxLines = 1
+            maxLines = 2
+            // 两行还放不下才截断 —— 这已经比单行好得多
             ellipsize = android.text.TextUtils.TruncateAt.END
+            setLineSpacing(0f, 0.9f)
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         return row

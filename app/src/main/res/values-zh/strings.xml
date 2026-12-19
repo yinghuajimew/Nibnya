@@ -1220,6 +1220,8 @@ ID：%3$s
     <string name="map_tp_target_set">已设为传送目标 (%1$d, %2$d, %3$d)</string>
     <string name="audit_set_spawn">设置重生点</string>
     <string name="map_menu_set_spawn">设为重生点</string>
+    <string name="map_menu_set_spawn_disabled">设为重生点（仅主世界）</string>
+    <string name="map_spawn_overworld_only">重生点只能设为主世界坐标</string>
     <string name="map_spawn_set">重生点已设为 (%1$d, %2$d, %3$d)</string>
     <string name="map_spawn_read_failed">读不到 level.dat</string>
     <string name="map_save_backup_failed">备份失败，已中止：%1$s</string>
@@ -1365,6 +1367,12 @@ ID：%3$s
     <string name="map_dim_config_field_default">默认高度</string>
     <string name="map_dim_config_field_max">最大高度</string>
     <string name="map_dim_config_field_min">最低高度</string>
+    <string name="map_dim_config_intro">维度配置决定三件事：维度菜单里列出哪些维度、每个维度显示叫什么、扫描多高的区块。改动只影响本机编辑器，不会写进存档。</string>
+    <string name="map_dim_config_field_name_desc">显示在维度胶囊和菜单里的名字。留空则用主世界 / 下界 / 末地，或「维度 N」。</string>
+    <string name="map_dim_config_field_id_desc">Bedrock 的维度类型号。0 主世界、1 下界、2 末地，3 及以上是自定义维度（模组或附加包）。</string>
+    <string name="map_dim_config_field_default_desc">玩家传送到这个维度、且不知道确切位置时用的起始高度。</string>
+    <string name="map_dim_config_field_max_desc">这个维度最高能到哪一层。主世界 320、下界 128、末地 256。用它换算要扫哪些子区块。</string>
+    <string name="map_dim_config_field_min_desc">这个维度最低能到哪一层。1.18 之后主世界是 -64，下界和末地是 0。</string>
     <string name="map_dim_config_cannot_delete">主世界维度不能删除</string>
     <string name="map_dim_config_bad_id">无效的 id</string>
     <string name="map_dim_config_bad_range">最大高度必须大于最低高度</string>
