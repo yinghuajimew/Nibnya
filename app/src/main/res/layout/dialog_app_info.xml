@@ -909,6 +909,21 @@
                 android:layout_marginBottom="10dp" />
 
             <CheckBox
+                android:id="@+id/cb_map_crosshair"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/map_box_crosshair"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/map_desc_crosshair"
+                android:textSize="12sp"
+                android:textColor="@color/app_text_secondary"
+                android:layout_marginBottom="10dp" />
+
+            <CheckBox
                 android:id="@+id/cb_map_overwrite_loaded"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

@@ -1033,6 +1033,19 @@ If the game uses a non-standard location, use "Custom path" instead.</string>
     <string name="map_desc_boundary_loaded">Traces the edge of the terrain you have actually loaded.</string>
     <string name="map_box_boundary_visited">Outline visited areas (cyan)</string>
     <string name="map_desc_boundary_visited">Traces the range you have panned across, including unloaded chunks.</string>
+    <string name="map_box_crosshair">Center crosshair</string>
+    <string name="map_desc_crosshair">Shows a crosshair at the center of the map. When on, a long-press near the crosshair acts on the block the crosshair points at instead of where your finger landed. Off by default.</string>
+    <string name="teleport_title">Jump to position</string>
+    <string name="map_more_jump">Jump to position…</string>
+    <string name="teleport_done">Jumped to %1$d, %2$d, %3$d</string>
+    <string name="teleport_step_single">Single-step (±1)</string>
+    <string name="teleport_to_nether">Nether pos</string>
+    <string name="teleport_to_overworld">Overworld pos</string>
+    <string name="teleport_player_pos">Player pos</string>
+    <string name="teleport_scale_hint">Overworld : Nether scale  8</string>
+    <string name="teleport_preview">Real pos: %1$d, %2$d, %3$d
+Chunk pos: %4$d, %5$d, %6$d
+Overworld-Nether scale: (1:%7$d)</string>
     <string name="unit_mb"> MB</string>
     <string name="unit_chunks"> chunks</string>
     <string name="unit_threads"> threads</string>

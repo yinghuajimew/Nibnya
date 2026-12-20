@@ -29,10 +29,25 @@ import yhjmew.nibnya.R
  * 都是 `res/drawable/ic_check_box*.xml` 那批。
  *
  * ## 颜色
- * 选中态用主题强调色，未选中态用次级文字色 —— 和原来
- * `buttonTintList` 的取色规则一致，所以视觉上没有跳变。
+ * 选中态用主题强调色；**未选中态固定深灰（近黑）**。
+ *
+ * 为什么未选中不用主题色（2026-12-20 改）：
+ * 用户原话：「关于复选框跟未勾选状态建议弄成黑的，否则当我点击的时候
+ * 背景是白的，那这个又是白的就看不出什么了」。
+ *
+ * 未勾选框本来就只有一圈细线，如果它跟背景一个色系，就彻底消失了 ——
+ * 用户看不出「这里有个可点的框」。选中态是实心，颜色再淡也看得见，
+ * 所以只有未选中态需要固定成深色。
  */
 object CheckBoxStyler {
+
+    /**
+     * 未选中态的固定颜色（2026-12-20）。
+     *
+     * 0xDD000000 = 87% 不透明度的黑。不用纯黑是为了在纯黑背景（夜间
+     * 主题的对话框）上仍然能看出圆角描边的层次 —— 纯黑会直接融进去。
+     */
+    private const val UNCHECKED_COLOR = 0xDD000000.toInt()
 
     /**
      * 给一个 CheckBox 换图形。
@@ -48,7 +63,7 @@ object CheckBoxStyler {
             checkedRes = R.drawable.ic_check_box,
             uncheckedRes = R.drawable.ic_check_box_blank,
             checkedColor = accent,
-            uncheckedColor = dim,
+            uncheckedColor = UNCHECKED_COLOR,
         )
         // 系统默认图形被替换后，buttonTintList 就失效了；清掉避免残留
         cb.buttonTintList = null
@@ -62,7 +77,7 @@ object CheckBoxStyler {
             checkedRes = R.drawable.ic_radio_checked,
             uncheckedRes = R.drawable.ic_radio_unchecked,
             checkedColor = accent,
-            uncheckedColor = dim,
+            uncheckedColor = UNCHECKED_COLOR,
         )
         rb.buttonTintList = null
     }

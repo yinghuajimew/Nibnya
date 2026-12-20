@@ -264,6 +264,21 @@ object MapSettings {
         prefs(ctx).edit().putBoolean("map_overwrite_loaded_chunks", on).apply()
     }
 
+    /**
+     * 屏幕中心准星（2026-12-20）。
+     *
+     * 默认**关闭**。用户原话：「默认是不开启十字功能」。
+     *
+     * 开启后屏幕正中画一个十字，长按它附近等于「操作准星指着的那一格」；
+     * 关闭时只是一张普通的地图，长按哪里就是哪里。
+     */
+    fun crosshairEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("map_crosshair", false)
+
+    fun setCrosshairEnabled(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean("map_crosshair", on).apply()
+    }
+
     fun preloadRadius(ctx: Context): Int =
         prefs(ctx).getInt("preload_radius", PRELOAD_AUTO)
 

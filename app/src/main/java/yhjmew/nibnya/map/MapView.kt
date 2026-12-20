@@ -1323,8 +1323,11 @@ class MapView @JvmOverloads constructor(
      * 所以它不只是装饰：
      *   · 划动地图 = 移动准星指向的位置
      *   · 长按准星中心 = 对「被指着的那一格」弹菜单
+     *
+     * 默认**关闭**（用户要求「默认是不开启十字功能」），
+     * 开关在 MapSettings.crosshairEnabled。
      */
-    var showCrosshair: Boolean = true
+    var showCrosshair: Boolean = false
         set(v) {
             if (field == v) return
             field = v
@@ -1337,41 +1340,46 @@ class MapView @JvmOverloads constructor(
     /**
      * 画中心准星。
      *
-     * 形状：四段短线的十字，中间留空。留空是为了不挡住正下方的地形 ——
-     * 用户要看清十字中心是什么方块。
+     * ## 形状（2026-12-20 改）
+     * 用户原话：「关于那个箭头不是像游戏那样四个边都有一根竖，而是必须
+     * 像个十字一样中间没有断掉的那种十字」。
      *
-     * 描边用「深色外圈 + 白色内芯」：纯白在雪地/云层上看不见，
-     * 纯黑在深色地形（基岩、深板岩）上又看不见。两圈叠一起，
-     * 任何底色上都能分辨。
+     * 所以是**完整连通**的两笔：一条横线 + 一条竖线，在中心交叉。
+     * 上一版画的是四段短线、中间留空 —— 那更像「瞄准镜分划」，
+     * 不是十字。
+     *
+     * ## 为什么还是双层描边
+     * 纯白在雪地/云层上看不见，纯黑在基岩/深板岩上又看不见。
+     * 深色外圈 + 白色内芯，任何底色上都能分辨。
+     * 线端用方头（Cap.BUTT）而不是圆头 —— 圆头会让十字四端看起来
+     * 像被磨圆了，不像游戏里的准星。
      */
     private fun drawCrosshair(canvas: Canvas, cx: Float, cy: Float) {
         val d = resources.displayMetrics.density
-        val gap = 6f * d      // 中心留空半径
-        val len = 10f * d     // 每条线的长度
+        val half = 11f * d     // 每条臂的长度（从中心算起）
         val stroke = 1.6f * d
 
         val outer = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = stroke + 1.6f * d
+            strokeWidth = stroke + 1.8f * d
             color = 0xB0000000.toInt()
-            strokeCap = Paint.Cap.ROUND
+            strokeCap = Paint.Cap.BUTT
         }
         val inner = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = stroke
             color = 0xFFFFFFFF.toInt()
-            strokeCap = Paint.Cap.ROUND
+            strokeCap = Paint.Cap.BUTT
         }
 
-        fun segments(p: Paint) {
-            canvas.drawLine(cx - gap - len, cy, cx - gap, cy, p)
-            canvas.drawLine(cx + gap, cy, cx + gap + len, cy, p)
-            canvas.drawLine(cx, cy - gap - len, cx, cy - gap, p)
-            canvas.drawLine(cx, cy + gap, cx, cy + gap + len, p)
+        fun cross(p: Paint) {
+            // 横竖各一笔，在 (cx, cy) 交叉，中间不断
+            canvas.drawLine(cx - half, cy, cx + half, cy, p)
+            canvas.drawLine(cx, cy - half, cx, cy + half, p)
         }
 
-        segments(outer)
-        segments(inner)
+        cross(outer)
+        cross(inner)
     }
 
     fun screenToBlock(sx: Float, sy: Float): Pair<Int, Int> {

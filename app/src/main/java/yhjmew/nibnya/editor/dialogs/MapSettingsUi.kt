@@ -214,6 +214,20 @@ object MapSettingsUi {
             onChange()
         }
 
+        /*
+         * 屏幕中心准星（2026-12-20）。
+         *
+         * 用户要求：「默认是不开启十字功能」，所以 MapSettings 里的
+         * 默认值是 false，这里只是把开关接到 UI 上。
+         */
+        bindCheck(
+            root, R.id.cb_map_crosshair,
+            MapSettings.crosshairEnabled(ctx)
+        ) { on ->
+            MapSettings.setCrosshairEnabled(ctx, on)
+            onChange()
+        }
+
         // ── native 统计（只读，没有就不显示）──
 
         root.findViewById<TextView?>(R.id.tv_map_native_stats)?.let { tv ->

@@ -1036,6 +1036,19 @@ ID：%3$s
     <string name="map_desc_boundary_loaded">沿玩家真正加载过的地形边界画线</string>
     <string name="map_box_boundary_visited">浏览足迹描边（青色）</string>
     <string name="map_desc_boundary_visited">沿你拖动看过的范围画线，包含尚未加载的区块</string>
+    <string name="map_box_crosshair">屏幕中心十字</string>
+    <string name="map_desc_crosshair">在地图正中显示一个十字。开启后长按十字附近，操作的是十字指着的那个方块，而不是手指压到的位置；关闭时（默认）长按哪里就是哪里</string>
+    <string name="teleport_title">跳转坐标</string>
+    <string name="map_more_jump">跳转坐标…</string>
+    <string name="teleport_done">已跳到 %1$d, %2$d, %3$d</string>
+    <string name="teleport_step_single">单格增减（每次 ±1）</string>
+    <string name="teleport_to_nether">下界坐标</string>
+    <string name="teleport_to_overworld">主世界坐标</string>
+    <string name="teleport_player_pos">玩家坐标</string>
+    <string name="teleport_scale_hint">主世界 : 下界 坐标比例 8</string>
+    <string name="teleport_preview">真实坐标：%1$d, %2$d, %3$d
+区块坐标：%4$d, %5$d, %6$d
+主世界-下界比例：(1:%7$d)</string>
     <string name="unit_mb"> MB</string>
     <string name="unit_chunks"> 个</string>
     <string name="unit_threads"> 线程</string>

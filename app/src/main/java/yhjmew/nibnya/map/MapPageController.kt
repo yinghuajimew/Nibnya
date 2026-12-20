@@ -255,6 +255,7 @@ class MapPageController(
 
         applyGrid()
         applyChips()
+        applyCrosshair()
 
         /*
          * 顶栏网格图标与抽屉里那个「网格」chip 是同一个开关的两处入口
@@ -576,6 +577,17 @@ class MapPageController(
 
     // ── 底部抽屉（2026-12-09）──
 
+    /**
+     * 准星开关（2026-12-20）。
+     *
+     * 默认关闭；用户在设置里打开后，地图中心会出现一个十字。
+     * 这里只负责把它同步给 MapView —— 开关本身存在
+     * [MapSettings.crosshairEnabled]。
+     */
+    fun applyCrosshair() {
+        mapView?.showCrosshair = MapSettings.crosshairEnabled(activity)
+    }
+
     /** 网格开关：顶栏图标 + 抽屉 chip 两处同时反映状态。 */
     private fun applyGrid() {
         mapView?.showChunkGrid = gridOn
@@ -832,6 +844,7 @@ class MapPageController(
             mapView?.showGridLabels = labelsOn
             applyGrid()
             applyChips()
+            applyCrosshair()
         }
         chipGrid?.setOnLongClickListener {
             /*
@@ -2453,6 +2466,19 @@ class MapPageController(
          * 和「重新点一次世界」等价：丢会话 → 重抄 db → 重算哈希 → 重挂瓦片。
          * 放在 ⋮ 里是因为它低频 —— 玩家在游戏里玩完后才需要点一次。
          */
+        /*
+         * 跳转坐标（2026-12-20，参考 NaroX）。
+         *
+         * 用户原话：「似乎我们目前这个玩家跳转还是比较欠缺的，
+         * 看看 naro 能不能找到什么些可读的东西」。
+         *
+         * 放在 ⋮ 里而不是顶栏：它的频率远低于「定位到玩家」，
+         * 但比「修复 DB」高得多，所以排在重新加载之前。
+         */
+        if (hasSession) {
+            items += activity.getString(R.string.map_more_jump) to { showTeleportDialog() }
+        }
+
         if (hasSession) {
             items += activity.getString(R.string.map_more_reload) to { reloadMap() }
         }
@@ -2506,6 +2532,26 @@ class MapPageController(
          */
         showDropdownMenu(btnMore, items.map { it.first }) { which ->
             items.getOrNull(which)?.second?.invoke()
+        }
+    }
+
+    /**
+     * 跳转坐标（2026-12-20）。
+     *
+     * 初始值取**视口中心**，而不是玩家位置 —— 用户多半是在看某个
+     * 远处区域，想过去；要玩家位置点对话框里的「玩家坐标」就行。
+     */
+    private fun showTeleportDialog() {
+        val mv = mapView ?: return
+        val (bx, bz) = mv.crosshairBlock()
+        val p = playerBase()
+        val y = p?.y?.toInt() ?: 64
+        val pos = p?.let { Triple(it.x.toInt(), it.y.toInt(), it.z.toInt()) }
+            ?.takeIf { p.dimension == currentDim }
+
+        TeleportDialog.show(activity, bx, y, bz, pos) { x, y2, z ->
+            mv.centerOn(x, z)
+            setStatus(activity.getString(R.string.teleport_done, x, y2, z))
         }
     }
 
