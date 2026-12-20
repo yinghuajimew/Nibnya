@@ -46,7 +46,6 @@ class MapPageController(
         ?.apply { AppFont.apply(this) }
     private val tvRadius: TextView? = activity.findViewById(R.id.tv_map_radius)
     private val tvGrid: android.widget.ImageButton? = activity.findViewById(R.id.tv_map_grid)
-    private val tvReadout: TextView? = activity.findViewById(R.id.tv_map_readout)
     private val tvDim: TextView? = activity.findViewById(R.id.tv_map_dim)
     private val btnMore: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_more)
 
@@ -63,10 +62,11 @@ class MapPageController(
     private var viewCenterX: Int? = null
     private var viewCenterZ: Int? = null
 
-    /** 当前缩放，供 refreshReadouts 复用。 */
+    /** 当前缩放（每方块像素数），抽屉那一行显示用。 */
     private var currentBpp: Float = 0f
 
     private val tvDrawerBlock: TextView? = activity.findViewById(R.id.tv_drawer_block)
+    private val tvDrawerZoom: TextView? = activity.findViewById(R.id.tv_drawer_zoom)
     private val tvDrawerCaret: android.widget.ImageView? = activity.findViewById(R.id.tv_drawer_caret)
     private val etX: android.widget.EditText? = activity.findViewById(R.id.et_axis_x)
     private val etY: android.widget.EditText? = activity.findViewById(R.id.et_axis_y)
@@ -229,11 +229,10 @@ class MapPageController(
              */
             viewCenterX = cx
             viewCenterZ = cz
-            refreshReadouts(bpp)
+            currentBpp = bpp
             refreshAxisLabels()
         }
         // 没有世界时不显示读数 —— 空页面上显示「x 0 z 0」只会让人困惑
-        setReadoutVisible(false)
 
         /*
          * 区块网格 / 坐标标签 / 玩家标记。状态都存 prefs，下次进来保持。
@@ -521,8 +520,7 @@ class MapPageController(
         if (folder == null) {
             mapView?.setGesturesEnabled(false)
             mapView?.resetViewport()
-            setReadoutVisible(false)
-            showEmptyOverlay(true)
+                showEmptyOverlay(true)
             /*
              * 不调用 setStatus：空态层本身已经写着「点击选择存档」，
              * 再冒一个「请先在主页打开一个世界」会自相矛盾 ——
@@ -1177,28 +1175,6 @@ class MapPageController(
     }
 
     /**
-     * 刷新读数条（2026-12-20）。
-     *
-     * 数值前补了中英文标签。用户原话：「能不能给每一项后面都加上对应的
-     * 中英文，主要是如果这么看的话，还得需要了解一会，或者是说不一定能
-     * 知道是什么」。
-     *
-     * 原来是 `x 23 z 20 · (1,1) · 1:13` —— 三段里只有 x/z 猜得出来，
-     * 后面两段得靠经验。现在：`方块 23, 20 · 区块 1, 1 · 缩放 1:13`。
-     */
-    private fun refreshReadouts(bpp: Float? = null) {
-        if (bpp != null) currentBpp = bpp
-        val cx = viewCenterX ?: return
-        val cz = viewCenterZ ?: return
-        tvReadout?.text = activity.getString(
-            R.string.map_readout_fmt,
-            cx, cz,
-            floorDiv(cx, 16), floorDiv(cz, 16),
-            formatBpp(currentBpp),
-        )
-    }
-
-    /**
      * 把玩家坐标同步到抽屉的把手和三轴。
      *
      * 现在是「玩家坐标」而不是「视图坐标」：输入框用来传送到某处，
@@ -1228,6 +1204,15 @@ class MapPageController(
         )
         tvDrawerBlock?.text = activity.getString(
             R.string.map_drawer_block_fmt, vx, vz,
+        )
+        /*
+         * 缩放也放在这一行（2026-12-20）。
+         *
+         * 原来它在地图左上角那条深灰读数里，现在读数条删掉了 ——
+         * 用户嫌两处数字重复。缩放只有这里一处显示。
+         */
+        tvDrawerZoom?.text = activity.getString(
+            R.string.map_drawer_zoom_fmt, formatBpp(currentBpp),
         )
 
         tvAxisChunkX?.text = "(${floorDiv(x, 16)})"
@@ -2470,8 +2455,7 @@ class MapPageController(
                             AppLogger.warn("MapPage", "清理工作副本失败：${e.message}")
                         }
                     }
-                    setReadoutVisible(true)
-                    /*
+                                        /*
                      * 遮罩已经在上面 IO 块里建好了，直接挂 ——
                      * 不再在这里调 biomeMask()（会开库）。
                      */
@@ -3642,8 +3626,7 @@ class MapPageController(
                     )
                     // 居中到出生点。区块中心 +8 让落点在该区块正中间
                     mapView?.centerOn(anchor.first * 16 + 8, anchor.second * 16 + 8)
-                    setReadoutVisible(true)
-                    applyStatusCorner()
+                                        applyStatusCorner()
                     showEmptyOverlay(false)
                     /*
                      * ⚠️ 必须在这里解锁手势。
@@ -3875,9 +3858,6 @@ class MapPageController(
     }
 
     /** 坐标 / 缩放读数的可见性。 */
-    private fun setReadoutVisible(on: Boolean) {
-        tvReadout?.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
-    }
 
     private fun toast(msg: String) {
         Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show()

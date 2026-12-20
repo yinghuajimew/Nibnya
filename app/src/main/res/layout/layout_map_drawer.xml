@@ -70,6 +70,21 @@
             android:textColor="@color/c_map_text"
             android:textSize="11.5sp" />
 
+        <!--
+          缩放（2026-12-20）。
+          原来在地图左上角那条灰底读数里，现在读数条整个删掉了，
+          缩放挪到这里 —— 用户要求「把缩放添加到下方那个点击栏」。
+          颜色用 faint：它是辅助信息，不该和上方三个坐标抢视线。
+        -->
+        <TextView
+            android:id="@+id/tv_drawer_zoom"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:fontFamily="monospace"
+            android:textColor="@color/c_map_text_faint"
+            android:textSize="11.5sp" />
+
         <Space
             android:layout_width="0dp"
             android:layout_height="1dp"

@@ -5,7 +5,6 @@ import yhjmew.nibnya.map.MapCacheInfo
 import yhjmew.nibnya.util.AppFont.tf
 import yhjmew.nibnya.util.FontAlertDialog
 import yhjmew.nibnya.util.CheckBoxStyler
-import yhjmew.nibnya.util.SpinnerStyler
 import yhjmew.nibnya.util.ColorSlots
 import android.app.AlertDialog
 import android.content.Context
@@ -742,14 +741,6 @@ fun MainActivity.showAppInfoDialog() {
     if (ButtonStyles.isForcePlain(this)) {
         ButtonStyles.rememberThenApplyAll(dialogView)
     }
-
-    /*
-     * Spinner 弹出面板的背景（2026-12-20）。
-     *
-     * 必须在 show() 之前设：展开列表时才去读 popupBackground，
-     * 早设晚设都行，但放在这里和 ButtonStyles 那一段挨着更清楚。
-     */
-    SpinnerStyler.applyToTree(dialogView)
 
     val dialog = FontAlertDialog.DlgBuilder(this).setView(dialogView).create()
     dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)

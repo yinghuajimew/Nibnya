@@ -152,27 +152,6 @@
             android:layout_height="match_parent" />
 
         <!--
-          坐标 / 缩放读数。
-          ⚠️ 不能设 clickable，否则会把拖动事件从 MapView 抢走。
-        -->
-        <TextView
-            android:id="@+id/tv_map_readout"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top|start"
-            android:layout_margin="10dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:paddingTop="5dp"
-            android:paddingBottom="5dp"
-            android:background="#B3141C26"
-            android:textColor="#FFFFFF"
-            android:textSize="11sp"
-            android:fontFamily="monospace"
-            android:clickable="false"
-            android:focusable="false" />
-
-        <!--
           空态覆盖层：没有打开世界时盖在地图上方，点一下就能选档。
 
           必须**完全不透明**。
