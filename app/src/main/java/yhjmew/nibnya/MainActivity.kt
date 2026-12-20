@@ -631,6 +631,16 @@ class MainActivity : ComponentActivity() {
         AppFont.applyToTree(window?.decorView)
         applyTheme()
 
+        /*
+         * 首次启动的说明弹窗（2026-12-21）。
+         *
+         * 用 post 而不是直接 show：onCreate 里此时还没完成布局测量，
+         * 直接弹会在某些设备上出现「窗口泄漏」或弹在错误的位置。
+         */
+        if (WelcomeDialog.shouldShow(this)) {
+            window?.decorView?.post { WelcomeDialog.show(this) }
+        }
+
         worldVM.editorVM = editorVM
         mapVM.worldVM = worldVM
         setupObservers(); setupButtons()

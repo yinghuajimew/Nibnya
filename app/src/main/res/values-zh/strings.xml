@@ -576,6 +576,9 @@
     <string name="thread_count_auto">自动</string>
     <string name="title_custom_thread_count">自定义线程数</string>
     <string name="msg_thread_count_invalid">请输入 1 到 10000 之间的数字</string>
+    <string name="welcome_title">欢迎使用樱喵 NBT</string>
+    <string name="welcome_version">版本 %1$s</string>
+    <string name="welcome_body"><![CDATA[先说声抱歉 —— 这个版本拖了很久，前后快三个月。<br><br>原因不复杂：地图那部分几乎是从零重写的。地形渲染、群系推演、实体索引、区块编辑，每一项单拎出来都能当一整个功能来做，而它们又必须拼在一起才能用。中间还推倒过两次（一次是地图的瓦片结构，一次是实体的读写链路），所以交付时间一直往后走。<br><br>现在的版本已经能正常用：主页改 NBT、地图看地形、传玩家、改实体，都通了。但这不是终点，接下来还会继续补更多扩展功能 —— 具体的在群里同步。<br><br><font color="#888888">— 遇到问题、想催进度、想看后续计划，都可以来：</font><br><br>QQ 交流群：<a href="https://qm.qq.com/cgi-bin/qm/qr?_wv=1027&amp;group_code=1077349003">点击加入（群号 1077349003）</a><br>B 站主页：<a href="https://space.bilibili.com/648037057">点击访问</a><br>GitHub：<a href="https://github.com/yinghuajimew/Nibnya">点击访问</a><br>Discord：<a href="https://discord.gg/JpUMJYyxcE">点击加入</a><br>Telegram：<a href="https://t.me/Nibnya">点击加入</a><br><br><font color="#888888">感谢 Yejdhi 与 LeviMC 成员的点子和建议。</font>]]></string>
     <string name="msg_about_content_full"><![CDATA[B 站空间：<a href="https://space.bilibili.com/648037057">点击访问</a><br>GitHub：<a href="https://github.com/yinghuajimew/Nibnya">点击访问</a><br>QQ 交流群：<a href="https://qm.qq.com/cgi-bin/qm/qr?_wv=1027&group_code=1077349003">点击加入樱喵 NBT 交流</a><br>Discord：<a href="https://discord.gg/JpUMJYyxcE">点击加入</a><br><br>致谢：<a href="https://space.bilibili.com/628906424">Yejdhi</a> · <a href="https://github.com/LiteLDev">LeviMC 成员</a><br>有了他们才有了现在的点子，更好的修改方法]]></string>
     <string name="msg_replace_all_data">替换所有数据？</string>
     <string name="msg_delete_items_confirm">删除 %d 项？无法撤销</string>
