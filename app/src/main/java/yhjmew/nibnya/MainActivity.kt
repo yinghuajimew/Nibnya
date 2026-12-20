@@ -4225,10 +4225,28 @@ class MainActivity : ComponentActivity() {
     // ============================================
     internal fun toggleFullScreen(enable: Boolean) {
         isFullScreen = enable
+
+        /*
+         * 全屏时把主页容器那 16dp 外边距去掉（2026-12-21）。
+         *
+         * 用户原话：「主页的全屏编辑上面的顶栏还是有那么大的空隙，
+         * 然后编辑栏左右还是有空。直接把生物的样式弄一份」。
+         *
+         * 生物编辑那一层是贴边的（顶栏 0 边距、列表 5dp），
+         * 主页这边 page_home 写着 padding 16dp，导致顶栏四周各缩进 16dp。
+         * 全屏时归零，列表自己带 5dp，两边就一致了。
+         */
+        findViewById<View?>(R.id.page_home)?.setPadding(
+            0, 0, 0, 0,
+        )
+
         if (enable) {
             layoutNormalUi?.isVisible = false; layoutEditorHeader?.isVisible = false
             layoutFullscreenBar?.isVisible = true; tvFullscreenPath?.text = editorVM.pathTitle.value
         } else {
+            // 退出全屏：恢复 16dp，回到普通主界面
+            val p = (16 * resources.displayMetrics.density).toInt()
+            findViewById<View?>(R.id.page_home)?.setPadding(p, p, p, p)
             layoutNormalUi?.isVisible = true; layoutEditorHeader?.isVisible = true
             layoutFullscreenBar?.isVisible = false
         }

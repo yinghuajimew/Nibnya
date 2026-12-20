@@ -50,7 +50,17 @@ object EntityNbtPickerDialog {
         onAdd: (() -> Unit)? = null,
         onPick: (Long) -> Unit,
     ) {
-        if (records.isEmpty()) {
+        /*
+         * 空区块（2026-12-21 改）。
+         *
+         * 用户原话：「比如说某个区块没有任何实体可以创建，而不是说显示
+         * 第二张图片这里没有实体，就导致没办法去在此处创建实体」。
+         *
+         * 原来直接弹一个只有「确定」的提示框，就把用户挡在门外了 ——
+         * 明明下面就是要建一个实体。现在走同一套对话框，
+         * 只是列表为空、只留「添加实体」。
+         */
+        if (records.isEmpty() && onAdd == null) {
             FontAlertDialog.DlgBuilder(ctx)
                 .setTitle(ctx.getString(yhjmew.nibnya.R.string.map_entity_edit_title))
                 .setMessage(ctx.getString(yhjmew.nibnya.R.string.map_entity_edit_none))
@@ -94,6 +104,20 @@ object EntityNbtPickerDialog {
         val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(list)
         root.addView(scroll)
+
+        /*
+         * 空区块也要有内容 —— 一句说明，而不是一片空白（2026-12-21）。
+         * 用户要求把那句「这个区块里没有保存的实体」搬到列表里来用。
+         */
+        if (records.isEmpty()) {
+            list.addView(TextView(ctx).apply {
+                text = ctx.getString(yhjmew.nibnya.R.string.map_entity_edit_none)
+                textSize = 13f
+                setTextColor(dimColor)
+                setPadding(dp(6), dp(16), dp(6), dp(16))
+                AppFont.apply(this)
+            })
+        }
 
         var dlg: android.app.AlertDialog? = null
 

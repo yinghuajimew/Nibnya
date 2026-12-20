@@ -2545,24 +2545,17 @@ class MapPageController(
                     emptyList()
                 }
             }
-            if (records.isEmpty()) {
-                /*
-                 * 空区块要明确弹出来（2026-12-20 修）。
-                 *
-                 * 用户反馈：「如果这个地方没有实体，但我点击编辑也没有
-                 * 任何提示，依旧菜单摆在那里，什么都不会有反应」。
-                 *
-                 * 原来只 setStatus（底部一行小字，很容易没注意），
-                 * 而且扫库是异步的，菜单早就关了 —— 用户什么都感觉不到。
-                 * 改成和 EntityNbtPickerDialog 空态一致的对话框。
-                 */
-                FontAlertDialog.DlgBuilder(activity)
-                    .setTitle(activity.getString(R.string.map_entity_edit_title))
-                    .setMessage(activity.getString(R.string.map_entity_edit_none))
-                    .setPositiveButton(activity.getString(R.string.btn_ok), null)
-                    .show()
-                return@launch
-            }
+            /*
+             * 空区块不再提前返回（2026-12-21 改）。
+             *
+             * 用户原话：「某个区块没有任何实体可以创建，而不是说显示
+             * 『这里没有实体』，就导致没办法去在此处创建实体」。
+             *
+             * 上一版在这里弹一个只有「确定」的框就 return，
+             * 于是空区块永远无法走「添加实体」那条路。
+             * 现在把空列表也交给 EntityNbtPickerDialog ——
+             * 它会显示一句说明 + 「添加实体」按钮。
+             */
             /*
              * 准星指着的那只（2026-12-20）。
              *
@@ -2731,7 +2724,21 @@ class MapPageController(
                     el.isJsonObject -> el.asJsonObject.get("v")?.takeIf { it.isJsonPrimitive }?.asString
                     else -> null
                 }
-                EntityPickerDialog.entityName(id ?: "").ifBlank { "uid $uid" }
+                /*
+                 * 空实体没有 identifier，别把 uid 当标题（2026-12-21）。
+                 *
+                 * 用户原话：「第三张图片的uid是怎么回事？当我点击不同的
+                 * 区块去尝试创建的时候，那串数字都会随时改变」。
+                 *
+                 * uid 是随机生成的记录编号，每次创建都不同，对用户
+                 * 没有任何意义 —— 那串数字只会让人以为「我是不是建错了」。
+                 * 空实体统一叫「（未命名实体）」，和列表里保持一致。
+                 */
+                if (id.isNullOrBlank()) {
+                    activity.getString(R.string.map_entity_unnamed)
+                } else {
+                    EntityPickerDialog.entityName(id)
+                }
             } catch (_: Throwable) {
                 "uid $uid"
             }

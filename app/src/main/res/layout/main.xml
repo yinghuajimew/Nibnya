@@ -23,6 +23,18 @@
                 android:layout_weight="1">
 
                 <!-- ===== 页面 1：主页（原 main_content） ===== -->
+                <!--
+                  主页页面容器（2026-12-21 改）。
+
+                  原来这里写死 `padding="16dp"`，于是**全屏编辑**时顶栏
+                  和列表也被往里缩了 16dp —— 用户截图对比后指出：
+                  「生物的全屏编辑顶栏跟编辑栏上下刚刚好，主页全屏编辑
+                  上面的顶栏还是有那么大的空隙，编辑栏左右还是有空」。
+
+                  现在 padding 由 MainActivity 在进入/退出全屏时切换：
+                     普通态：16dp
+                     全屏态：0（顶栏贴边，列表自己留 5dp）
+                -->
                 <LinearLayout
                         android:id="@+id/page_home"
                     android:layout_width="match_parent"
@@ -564,7 +576,11 @@
                         android:paddingBottom="0dp" />
                 </LinearLayout>
 
-                <!-- 4. 主列表 -->
+                <!--
+                  4. 主列表（2026-12-21：与生物编辑统一成 5dp 四边）
+                  全屏时 page_home 的 padding 归零，这里自己留 5dp；
+                  非全屏时 page_home 是 16dp，这里也留 5dp —— 两边一致。
+                -->
                 <ListView
                     android:id="@+id/lv_nbt_list"
                     android:layout_width="match_parent"
@@ -574,7 +590,7 @@
                     android:divider="#EEEEEE"
                     android:dividerHeight="1dp"
                     android:padding="5dp"
-                    android:layout_marginTop="5dp" />
+                    android:layout_margin="5dp" />
 
                 </LinearLayout>
 
