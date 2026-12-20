@@ -1,6 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!--
+      网络权限（2026-12-21 补）。
+
+      ⚠️ 之前一直没有 —— 这个应用在加在线更新之前**完全不联网**，
+      所以从来没声明过。引入 UpdateChecker 之后必须要有，
+      否则 HttpURLConnection 直接抛 SecurityException，
+      表现就是「检查更新」永远失败、启动时静默无声。
+
+      没有加 ACCESS_NETWORK_STATE：我们不区分 WiFi / 移动网络，
+      也不需要监听连接状态变化，只是发一个 GET。
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Shizuku 权限 -->
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
