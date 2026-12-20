@@ -1275,6 +1275,7 @@ ID：%3$s
     <string name="map_cache_nothing">没有可清理的内容</string>
     <string name="map_pending_player">玩家 → (%1$d, %2$d, %3$d)</string>
     <string name="map_player_line">玩家 → (%1$d, %2$d, %3$d)</string>
+    <string name="map_player_line_empty">玩家 → (—, —, —)</string>
     <string name="map_pending_player_only">玩家位置待保存</string>
     <string name="map_pending_spawn">重生点 → (%1$d, %2$d, %3$d)</string>
     <string name="map_keep_copies_label">保留地图工作副本</string>

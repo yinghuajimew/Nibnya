@@ -1330,6 +1330,7 @@ class MapPageController(
         setIfIdle(etX, x.toString())
         setIfIdle(etY, y.toString())
         setIfIdle(etZ, z.toString())
+        updatePlayerLine()
     }
 
     private fun setIfIdle(et: android.widget.EditText?, text: String) {

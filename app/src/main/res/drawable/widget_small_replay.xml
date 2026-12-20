@@ -1,8 +1,11 @@
 <!--
   widget_small_replay.xml
 
+  九宫格 + 重做箭头，「预加载半径」菜单项的图标。
+  （2026-12-20 换成 xml2.4 版本：原版只有九宫格，看不出是「预加载」）
+
   图标颜色统一用 @color/app_text_primary：夜间 #EAEAEA / 日间 #222222。
-  写死白或黑都会在另一端主题下消失（2026-12-20）。
+  写死白或黑都会在另一端主题下消失。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
@@ -18,15 +21,7 @@
         M16,15V9h6v6H16Z
         M2,8V2H8V8H2Z
         M9,8V2h6V8H9Z
-        M16,8V2h6V8H16Z
-        M4,20H6V18H4v2Z
-        M11,20h2V18H11v2Z
-        M18,20h2V18H18v2Z
-        M4,13H6V11H4v2Z
-        M18,13h2V11H18v2Z
-        M4,6H6V4H4v2Z
-        M11,6h2V4H11V6Z
-        M18,6h2V4H18V6Z" />
+        M16,8V2h6V8H16Z" />
     <group
         android:pivotX="12"
         android:pivotY="11.5"
