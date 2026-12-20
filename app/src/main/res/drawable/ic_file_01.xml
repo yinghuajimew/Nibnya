@@ -1,0 +1,14 @@
+<!-- drawable/file_01.xml -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@color/app_text_primary"
+        android:fillType="evenOdd"
+        android:pathData="M13,9V3.5L18.5,9M6,2C4.89,2 4,2.89 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2H6Z
+        M6.5,15A2.9,4 0 1,1 12.3,15A2.9,4 0 1,1 6.5,15Z
+        M8.1,15A1.3,2.5 0 1,1 10.7,15A1.3,2.5 0 1,1 8.1,15Z
+        M14.8,11H16.2V19H14.8V12.9L13.2,13.7V12.4Z" />
+</vector>

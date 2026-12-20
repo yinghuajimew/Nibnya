@@ -43,19 +43,21 @@
                     android:gravity="center_vertical"
                     android:elevation="4dp">
 
-                    <!-- 1. 返回 -->
-                    <Button
+                    <!--
+                      1. 返回（2026-12-20 换成图标）。
+                      原来的「←」是个文字字符，字体不同宽度就不一样，
+                      而且和侧栏其它图标风格不统一。
+                    -->
+                    <ImageButton
                         android:id="@+id/btn_exit_fullscreen"
                         android:layout_width="40dp"
                         android:layout_height="40dp"
-                        android:text="←"
-                        android:textAllCaps="false"
-                        android:textColor="#FFFFFF"
-                        android:background="#00000000"
-                        android:textSize="24sp"
-                        android:textStyle="bold"
-                        android:padding="0dp"
-                        android:gravity="center" />
+                        android:background="@null"
+                        android:padding="9dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_arrow_back"
+                        android:tint="#FFFFFF"
+                        android:contentDescription="@string/btn_cancel" />
 
                     <!-- 2. 路径显示 -->
                     <TextView
@@ -626,7 +628,13 @@
                     android:textColor="#FFFFFF"
                     android:textSize="14sp"
                     android:background="@color/c_btn_player"
-                    android:layout_marginBottom="10dp" />
+                    android:layout_marginBottom="10dp"
+                    android:drawableStart="@drawable/ic_group"
+                    android:drawablePadding="8dp"
+                    android:drawableTint="#FFFFFF"
+                    android:gravity="center_vertical|start"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp" />
 
                 <Button
                     android:id="@+id/btn_map_nbt"
@@ -636,7 +644,13 @@
                     android:textAllCaps="false"
                     android:background="@color/c_btn_map"
                     android:textColor="#FFFFFF"
-                    android:layout_marginBottom="10dp" />
+                    android:layout_marginBottom="10dp"
+                    android:drawableStart="@drawable/ic_map"
+                    android:drawablePadding="8dp"
+                    android:drawableTint="#FFFFFF"
+                    android:gravity="center_vertical|start"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp" />
 
                 <Button
                     android:id="@+id/btn_village_nbt"
@@ -646,7 +660,13 @@
                     android:textAllCaps="false"
                     android:background="@color/c_btn_village"
                     android:textColor="#FFFFFF"
-                    android:layout_marginBottom="10dp" />
+                    android:layout_marginBottom="10dp"
+                    android:drawableStart="@drawable/ic_holiday_village"
+                    android:drawablePadding="8dp"
+                    android:drawableTint="#FFFFFF"
+                    android:gravity="center_vertical|start"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp" />
 
                 <Button
                     android:id="@+id/btn_open_any_key"
@@ -656,7 +676,13 @@
                     android:textAllCaps="false"
                     android:background="@color/c_btn_any_key"
                     android:textColor="#FFFFFF"
-                    android:layout_marginBottom="10dp" />
+                    android:layout_marginBottom="10dp"
+                    android:drawableStart="@drawable/ic_file_01"
+                    android:drawablePadding="8dp"
+                    android:drawableTint="#FFFFFF"
+                    android:gravity="center_vertical|start"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp" />
 
                 <Button
                     android:id="@+id/btn_global_nbt"
@@ -665,7 +691,13 @@
                     android:text="@string/btn_global_system_data"
                     android:textAllCaps="false"
                     android:background="@color/c_btn_global"
-                    android:textColor="#FFFFFF" />
+                    android:textColor="#FFFFFF"
+                    android:drawableStart="@drawable/ic_minecraft"
+                    android:drawablePadding="8dp"
+                    android:drawableTint="#FFFFFF"
+                    android:gravity="center_vertical|start"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp" />
 
             </LinearLayout>
         </ScrollView>

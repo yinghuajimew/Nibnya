@@ -11,6 +11,7 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
+import yhjmew.nibnya.R
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.floor
@@ -577,6 +578,12 @@ class MapView @JvmOverloads constructor(
      * 这个只在用户手上动作时触发。定位按钮靠它判断「用户离开了玩家附近」。
      */
     var onUserMovedViewport: (() -> Unit)? = null
+
+    /** 本次手势里是否已经通知过「用户动过视口」（2026-12-20）。 */
+    private var userMoveNotified = false
+
+    /** 本次手势里是否发生了缩放（用于 ACTION_UP 时补发通知）。 */
+    private var zoomedThisGesture = false
 
     /**
      * 是否接受拖动与缩放。
@@ -1194,6 +1201,22 @@ class MapView @JvmOverloads constructor(
                 // 手指往左移（distanceX>0）→ 视野往右走
                 centerX += distanceX * bpp
                 centerZ += distanceY * bpp
+                /*
+                 * 一滑动就立刻通知（2026-12-20 改）。
+                 *
+                 * 用户原话：「如果我去定位玩家，当前的时候我定位完后一点击
+                 * 进行拖动，那么那个按钮不会归位成未定位的状态，而是必须
+                 * 等待手松开了才会去计算，我的想法是只要定位完后玩家一滑动，
+                 * 那么就应该立即变成未定位的状态」。
+                 *
+                 * 原来只在 ACTION_UP 通知，拖动全程按钮还是「已定位」的样子。
+                 * 现在第一帧滚动就通知；外部的 setLocateFound 有去重，
+                 * 连续调用不会重复刷新。
+                 */
+                if (!userMoveNotified) {
+                    userMoveNotified = true
+                    onUserMovedViewport?.invoke()
+                }
                 notifyViewport()
                 invalidate()
                 return true
@@ -1268,6 +1291,15 @@ class MapView @JvmOverloads constructor(
                 //    这一段就承担全部平移量。
                 val dx = fx - lastFocusX
                 val dz = fz - lastFocusZ
+                /*
+                 * 缩放/双指平移也算「用户动过画面」（2026-12-20）。
+                 * 到位后立刻通知，不必等手指抬起。
+                 */
+                zoomedThisGesture = true
+                if (!userMoveNotified) {
+                    userMoveNotified = true
+                    onUserMovedViewport?.invoke()
+                }
                 if (dx != 0f || dz != 0f) {
                     centerX -= dx * bpp
                     centerZ -= dz * bpp
@@ -1334,6 +1366,9 @@ class MapView @JvmOverloads constructor(
             invalidate()
         }
 
+    /** 准星图标（延迟加载，见 drawCrosshair）。 */
+    private var crosshairDrawable: android.graphics.drawable.Drawable? = null
+
     /** 准星当前指向的方块坐标（屏幕中心 = 视口中心）。 */
     fun crosshairBlock(): Pair<Int, Int> = centerBlockX to centerBlockZ
 
@@ -1354,14 +1389,47 @@ class MapView @JvmOverloads constructor(
      * 线端用方头（Cap.BUTT）而不是圆头 —— 圆头会让十字四端看起来
      * 像被磨圆了，不像游戏里的准星。
      */
+    /**
+     * 画中心准星（2026-12-20 换成图标）。
+     *
+     * 用户提供了 `crosshair.xml`：黑白双层 —— 外层深灰描边、内层白色。
+     * 这种「双色」画法比程序里手绘一条线更稳：无论地形是雪地（亮）
+     * 还是深板岩（暗），总有一层能看见。
+     *
+     * ## 为什么还要在代码里兜底
+     * drawable 加载失败（资源被裁、或用户机型的 vector 支持有坑）时
+     * 回落到手绘十字，而不是「准星开关打开了但什么都看不见」。
+     */
     private fun drawCrosshair(canvas: Canvas, cx: Float, cy: Float) {
-        val d = resources.displayMetrics.density
-        val half = 11f * d     // 每条臂的长度（从中心算起）
-        val stroke = 1.6f * d
+        if (crosshairDrawable == null) {
+            crosshairDrawable = try {
+                androidx.core.content.ContextCompat.getDrawable(context, R.drawable.ic_crosshair)
+            } catch (_: Throwable) {
+                null
+            }
+        }
+        val d = crosshairDrawable
+        if (d != null) {
+            /*
+             * 尺寸固定 28dp：准星是用来「指」的，太大挡地形，
+             * 太小又对不准。原图 48dp 在手机上过于醒目。
+             */
+            val size = (28 * resources.displayMetrics.density).toInt()
+            d.setBounds(
+                (cx - size / 2f).toInt(), (cy - size / 2f).toInt(),
+                (cx + size / 2f).toInt(), (cy + size / 2f).toInt(),
+            )
+            d.draw(canvas)
+            return
+        }
 
+        // ── 兜底：手绘十字 ──
+        val dd = resources.displayMetrics.density
+        val half = 11f * dd
+        val stroke = 1.6f * dd
         val outer = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = stroke + 1.8f * d
+            strokeWidth = stroke + 1.8f * dd
             color = 0xB0000000.toInt()
             strokeCap = Paint.Cap.BUTT
         }
@@ -1371,13 +1439,10 @@ class MapView @JvmOverloads constructor(
             color = 0xFFFFFFFF.toInt()
             strokeCap = Paint.Cap.BUTT
         }
-
         fun cross(p: Paint) {
-            // 横竖各一笔，在 (cx, cy) 交叉，中间不断
             canvas.drawLine(cx - half, cy, cx + half, cy, p)
             canvas.drawLine(cx, cy - half, cx, cy + half, p)
         }
-
         cross(outer)
         cross(inner)
     }
@@ -1557,12 +1622,21 @@ class MapView @JvmOverloads constructor(
             MotionEvent.ACTION_UP -> {
                 if (selectionMode && !multiTouch) finishSelectionGesture(event)
                 /*
-                 * 手势结束：通知外部「用户自己动过画面」（2026-12-19）。
+                 * 手势结束（2026-12-20 改）。
                  *
-                 * 定位按钮据此判断要不要退回「未定位」状态 ——
-                 * 和地图类应用一致：点了定位就跟住玩家，手动一拖就松手。
+                 * 「用户动过画面」的判定已经挪到 onScroll 的第一帧，
+                 * 这里只把标志复位，供下一次手势使用。
+                 * 若整段手势是纯点击（没滚动），则在这里补一次通知 ——
+                 * 用户可能是点了缩放手势之外的操作，画面没动，
+                 * 但按语义也不算「还在跟随玩家」。
                  */
-                onUserMovedViewport?.invoke()
+                if (!userMoveNotified) {
+                    // 没滚动 → 可能是缩放或纯点击，交给 scale 那边判断；
+                    // 这里只在有缩放时才补发
+                    if (zoomedThisGesture) onUserMovedViewport?.invoke()
+                }
+                userMoveNotified = false
+                zoomedThisGesture = false
                 dragFromX = null
                 dragFromZ = null
                 dragToX = null

@@ -109,18 +109,73 @@ private fun MainActivity.showGlobalDataListDialog() {
         arrayOf("dimension1", getString(R.string.gsdata_nether)),
         arrayOf("dimension2", getString(R.string.gsdata_end)),
     )
+    /*
+     * 每项配一个图标（2026-12-20）。
+     *
+     * 这批图标来自用户提供的 xml2.1.zip —— 15 项一一对应：
+     *   元数据 / 群系 / 主世界 / 下界 / 末地 / 村庄 / 传送门 /
+     *   自治实体 / 调度器 / 计分板 / 生物事件 / 最后定位 /
+     *   dimension0/1/2
+     *
+     * 图标放**前面**（用户要求「同样也是把图标放到前面」）。
+     */
+    val icons = intArrayOf(
+        R.drawable.ic_meta,
+        R.drawable.ic_biome_data,
+        R.drawable.ic_overworld,
+        R.drawable.ic_nether,
+        R.drawable.ic_end,
+        R.drawable.ic_village,
+        R.drawable.ic_portal,
+        R.drawable.ic_entity,
+        R.drawable.ic_schedule,
+        R.drawable.ic_scoreboard,
+        R.drawable.ic_mobevents,
+        R.drawable.ic_last_location,
+        R.drawable.ic_dimension_0,
+        R.drawable.ic_dimension_1,
+        R.drawable.ic_dimension_2,
+    )
+
     val displayList = mutableListOf<String>()
     val realKeys = mutableListOf<String>()
     for (pair in globalKeys) {
-        displayList.add("${pair[0]}\n${pair[1]}")
+        displayList.add("${pair[0]}" + "\n" + "${pair[1]}")
         realKeys.add(pair[0])
     }
 
-    val adapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, displayList) {
+    val dm = resources.displayMetrics.density
+    fun dp(v: Int): Int = (v * dm).toInt()
+    val act = this
+
+    val adapter = object : ArrayAdapter<String>(act, android.R.layout.simple_list_item_1, displayList) {
         override fun getView(pos: Int, cv: View?, parent: ViewGroup): View {
-            val v = super.getView(pos, cv, parent) as TextView
-            v.textSize = 14f; v.setPadding(30, 20, 30, 20)
-            return v
+            /*
+             * 每行 = 图标 + 两行文字。
+             * 不复用 convertView：只有 15 项、每项图标不同，复用不划算。
+             */
+            val row = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(20), dp(14), dp(20), dp(14))
+            }
+            val icon = ImageView(act).apply {
+                setImageResource(icons.getOrElse(pos) { R.drawable.ic_file_01 })
+                setColorFilter(
+                    androidx.core.content.ContextCompat.getColor(act, R.color.c_link_lang)
+                )
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+            row.addView(icon, LinearLayout.LayoutParams(dp(22), dp(22)).apply {
+                marginEnd = dp(14)
+            })
+            val text = TextView(act).apply {
+                this.text = displayList[pos]
+                textSize = 14f
+                setLineSpacing(0f, 1.15f)
+            }
+            row.addView(text, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            return row
         }
     }
     val lv = ListView(this).apply { this.adapter = adapter }

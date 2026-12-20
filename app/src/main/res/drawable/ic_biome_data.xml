@@ -1,0 +1,13 @@
+<!-- drawable/ic_biome_data.xml -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@color/app_text_primary"
+        android:fillType="evenOdd"
+        android:pathData="M2,5H6V6H7V11H6V12H5V21H3V12H2V11H1V6H2Z
+        M10,3H12V5H13V7H14V9H13V11H14V13H12V21H10V13H8V11H9V9H8V7H9V5H10Z
+        M19,4H22V21H19V16H16V10H18V14H19Z" />
+</vector>
