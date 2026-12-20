@@ -1,12 +1,18 @@
-# 发布工作流：推 tag 时构建 Debug APK 并自动创建 pre-release
+# tag 构建校验工作流（2026-12-21 改）
 #
 # 设计要点：
-# - **由工作流自己构建并上传 APK**（不使用本地产物）
-# - tag 会同时推到 origin 与 upstream，因此只在**上游**仓库创建 Release，避免出现两份
-# - 只发 Debug（测试版），不碰正式版；Release 标记为 pre-release
-# - Debug 与 Release 共用同一个正式签名密钥（KEYSTORE_PATH 存在时 build.gradle 两者都走 release 签名）
+# - **不创建 Release、不发布任何东西**。只验证「这条 tag 能不能编译通过」，
+#   并把产物传成 Artifact 方便核对。
+# - 正式 APK 由打包者在本地打包 → 本地 verify-release.bat 验证 → 手动上传
+#   到 GitHub Release 与 docs/（Cloudflare Pages）。用户明确要的是这种
+#   「打包者自己验证过的」交付方式，不是 CI 现编现验。
+# - 两种 tag 都走 assembleRelease（正式签名、正式包名）：
+#     v1.0.5   → 正式版
+#     v1.0.5a  → 测试版（只是版本号带字母，产物本身和正式版同签名同包名）
+# - 正式密钥从 KEYSTORE_BASE64 解出；没有时回退仓库内 debugmt.keystore
+#   并告警（不阻断构建）。
 
-name: Release Nibnya (pre-release)
+name: Build Nibnya (tag)
 
 on:
   push:
@@ -15,11 +21,12 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '要发布的 tag（例如 v1.0.4a）'
+        description: '要构建的 tag（例如 v1.0.5a）'
         required: true
 
 permissions:
-  contents: write
+  contents: read
+  actions: write   # upload-artifact 需要
 
 jobs:
   release:
@@ -30,8 +37,9 @@ jobs:
         uses: actions/checkout@v5
 
       # 版本规则（用户约定）：
-      #   tag 不带字母后缀  -> 正式版：assembleRelease + 正式 release（非 prerelease）
-      #   tag 带字母后缀    -> 测试版：assembleRelease + prerelease
+      #   tag 不带字母后缀  -> 正式版：assembleRelease
+      #   tag 带字母后缀    -> 测试版：assembleRelease（本工作流不再发 Release，
+      #                        正式/测试的区别只体现在版本号与本地上传时的 --prerelease）
       #   例：v1.0.4 正式 / v1.0.4a、v1.0.4b 测试
       - name: Decide build kind
         id: kind
@@ -142,67 +150,34 @@ jobs:
           ls -l "$OUT"
 
 
-      # 签名由**打包者在本地上传**，CI 不在这里校验指纹（2026-12-21）。
+      # ── 不再自动创建 Release（2026-12-21）──
       #
-      # 用户明确：更信任「打包者本地上传、并且自己验证过」的绿勾，
-      # 而不是 CI 现编现验的结果。CI 的职责只是把流程跑通，
-      # 正式产物由本地 assembleRelease + apksigner 验证后手动上传
-      # 到 Release 与 docs/。
+      # 用户明确：正式产物由**打包者在本地打包、本地验证、手动上传**
+      # 到 Release 与 docs/。CI 只负责「这条 tag 能不能编译通过」。
       #
-      # 本地验证命令：
-      #   apksigner verify --print-certs -v app-release.apk
+      # 另外原来那一步依赖 AUTHOR_PAT secret，一旦它失效整个工作流就红
+      # （实测 401 Bad credentials），而构建其实早就成功了 —— 报错和真实
+      # 问题完全对不上，没必要保留。
+      #
+      # 本地发布流程：
+      #   1. 改版本号（app/build.gradle）
+      #   2. python C:\build-helpers\build_run.py --task assembleRelease
+      #   3. C:\AI文件夹\樱喵编辑器\verify-release.bat
+      #      确认 package / 权限 / 证书指纹三项都对
+      #   4. 把 APK 复制到 docs/Nibnya-<tag>-release.apk
+      #   5. gh release create <tag> docs/<apk> --title ... --notes-file release-notes/<ver>.md --prerelease
+      #   6. 部署 docs/（Cloudflare Pages）
+      #
       # 正式证书 SHA-256：
       #   EF:DC:FA:62:32:C8:39:B5:99:46:19:F9:7D:99:0B:5C:91:A5:E5:82:
       #   8A:9A:34:F4:E6:AD:70:57:9B:DB:26:40
 
-      - name: Create release
-        if: github.repository == 'yinghuajimew/Nibnya'
-        env:
-          # ⚠️ 用作者的 PAT 而不是 GITHUB_TOKEN。
-          #    GITHUB_TOKEN 创建的 Release，发布者恒显示 github-actions[bot]；
-          #    换成 AUTHOR_PAT 后，发布者显示为 PAT 所属账号（yinghuajiai）。
-          #    没配这个 secret 的 fork 会退回 GITHUB_TOKEN，不至于失败。
-          GH_TOKEN: ${{ secrets.AUTHOR_PAT || secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          TAG="${{ steps.apk.outputs.tag }}"
-          IS_STABLE="${{ steps.kind.outputs.is_stable }}"
+      # 把构建产物传成 Artifact，需要时可以从 Actions 页面下载核对。
+      # （不发布、不碰 Release，纯粹留个存档。）
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nibnya-${{ steps.apk.outputs.tag }}-apk
+          path: ${{ steps.apk.outputs.file }}
+          if-no-files-found: error
 
-          # 优先用 release-notes/<tag>.md；没有就退回 release-notes/<tag去掉v>.md；
-          # 再没有就只写一行标题，保证工作流不会因为缺文件而失败
-          NOTES="release-notes/${TAG}.md"
-          [ -f "$NOTES" ] || NOTES="release-notes/${TAG#v}.md"
-
-          # 按版本类型决定标题与 prerelease 标记
-          if [ "$IS_STABLE" = "true" ]; then
-            TITLE="Nibnya ${TAG} 正式版 / Stable"
-            FLAGS="--latest"
-          else
-            TITLE="Nibnya ${TAG}（测试版 / Test build）"
-            FLAGS="--prerelease"
-          fi
-
-          # 若同名 Release 已存在（例如重推 tag），先删掉再建，避免 create 失败
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG 已存在，先删除后重建"
-            gh release delete "$TAG" --yes --cleanup-tag=false
-          fi
-
-          if [ -f "$NOTES" ]; then
-            echo "Using notes file: $NOTES"
-            gh release create "$TAG" "${{ steps.apk.outputs.file }}" \
-              --title "$TITLE" --notes-file "$NOTES" $FLAGS
-          else
-            echo "No notes file found, creating release without detailed notes"
-            gh release create "$TAG" "${{ steps.apk.outputs.file }}" \
-              --title "$TITLE" --notes "Nibnya ${TAG}" $FLAGS
-          fi
-
-          # 正式版额外标为 latest（prerelease 加 --latest 会被 GitHub 拒绝）
-          if [ "$IS_STABLE" = "true" ]; then
-            gh release edit "$TAG" --latest
-          fi
-
-      - name: Skipped on fork
-        if: github.repository != 'yinghuajimew/Nibnya'
-        run: echo "This repository is not the release target (yinghuajimew/Nibnya); build finished, release skipped."
