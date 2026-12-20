@@ -1394,6 +1394,11 @@ Both ASCII and full-width commas, as well as line breaks, work as separators.</s
     <string name="toast_edit_redo_empty">Nothing to redo</string>
     <string name="title_node_root">Root node (%1$s fields)</string>
     <string name="toast_edit_copied">Copied</string>
+    <string name="toast_tag_added">Added</string>
+    <string name="map_waiting_data">Waiting for data…</string>
+    <string name="map_loading_fmt">Loading %1$d/%2$d</string>
+    <string name="map_loading_plain">Loading</string>
+    <string name="biome_unknown_fmt">Biome #%1$d</string>
         <string name="msg_confirm_save_entity">Write this entity back to the working copy?</string>
     <string name="msg_confirm_save_map">Save the changes to this world?</string>
     <string name="map_entity_edit_none">No saved entities in this chunk</string>

@@ -1098,7 +1098,10 @@ class MapSession private constructor(
             -1
         }
         if (id < 0) return null
-        return BiomeColors.nameOf(id) ?: "群系 #$id"
+        return BiomeColors.nameOf(id)
+            ?: yhjmew.nibnya.nbt.NbtTranslator.getString(
+                yhjmew.nibnya.R.string.biome_unknown_fmt, id,
+            )
     }
 
     /**

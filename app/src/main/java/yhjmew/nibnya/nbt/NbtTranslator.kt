@@ -19,6 +19,14 @@ object NbtTranslator {
     private val potionDesc = mutableMapOf<String, String>()
     private val blockDesc = mutableMapOf<String, String>()
 
+    /**
+     * 实体显示名（2026-12-20 加）。
+     *
+     * 数据来自 assets/<lang>/entity_translation.json —— 之前实体的
+     * 中文名完全没有（列表里只看到 `zombie` / `cow` 这种英文 id）。
+     */
+    private val entityDesc = mutableMapOf<String, String>()
+
     private var isLoaded = false
 
     @SuppressLint("StaticFieldLeak")
@@ -30,6 +38,7 @@ object NbtTranslator {
         enchDesc.clear()
         potionDesc.clear()
         blockDesc.clear()
+        entityDesc.clear()
         isLoaded = false
     }
 
@@ -67,6 +76,7 @@ object NbtTranslator {
             loadStringMap(context, gson, "${folder}item_translation.json", itemDesc)
             loadStringMap(context, gson, "${folder}block_translation.json", itemDesc)
             loadStringMap(context, gson, "${folder}blockID_translation.json", blockDesc)
+            loadStringMap(context, gson, "${folder}entity_translation.json", entityDesc)
             loadIntMap(context, gson, "${folder}ench_translation.json", enchDesc)
             loadIntMap(context, gson, "${folder}potion_translation.json", potionDesc)
 
@@ -143,6 +153,19 @@ object NbtTranslator {
         if (res != null) return res
         if (cleanId.startsWith("minecraft:")) return itemDesc[cleanId.substring(10)]
         return null
+    }
+
+    /**
+     * 实体显示名（2026-12-20）。
+     *
+     * @param rawId `minecraft:chicken` 或 `chicken`
+     * @return 查不到返回 null（调用方自己兜底成 `chicken` 这种）
+     */
+    @JvmStatic
+    fun getEntityTranslation(rawId: String?): String? {
+        if (!isLoaded || rawId == null) return null
+        val clean = rawId.replace("\"", "").trim().substringAfter(':')
+        return entityDesc[clean]
     }
 
     @JvmStatic

@@ -1397,6 +1397,11 @@ ID：%3$s
     <string name="toast_edit_redo_empty">没有可重做的编辑</string>
     <string name="title_node_root">根节点（%1$s 个字段）</string>
     <string name="toast_edit_copied">已复制</string>
+    <string name="toast_tag_added">已添加</string>
+    <string name="map_waiting_data">等待数据…</string>
+    <string name="map_loading_fmt">加载 %1$d/%2$d</string>
+    <string name="map_loading_plain">加载中</string>
+    <string name="biome_unknown_fmt">群系 #%1$d</string>
         <string name="msg_confirm_save_entity">确定要把这只实体写回工作副本吗？</string>
     <string name="msg_confirm_save_map">确定要保存对存档的修改吗？</string>
     <string name="map_entity_edit_none">这个区块里没有保存的实体</string>

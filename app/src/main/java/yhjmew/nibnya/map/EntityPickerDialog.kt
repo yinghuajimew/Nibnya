@@ -151,6 +151,9 @@ object EntityPickerDialog {
             excludeMode = !excludeMode
             refreshMode()
         }
+        // 初始就要把文字填上（2026-12-20）：原来只在点击时调，
+        // 第一次打开时这个「包含/排除」按钮是空白的。
+        refreshMode()
 
         // ── 列表（两列）──
         val scroll = ScrollView(ctx)
@@ -258,8 +261,19 @@ object EntityPickerDialog {
      * 这里把 id 整理成人能读的形式：去掉命名空间、下划线转空格。
      * 搜索同时匹配 id 和这个名字。
      */
-    fun entityName(id: String): String =
-        id.substringAfter(':').replace('_', ' ')
+    fun entityName(id: String): String {
+        /*
+         * 优先用翻译表（2026-12-20）。
+         *
+         * 之前只有 `zombie` / `cow` 这种英文 id —— 中文界面上
+         * 实体列表全是英文，用户原话：「中文及英文的群系以及实体界面上，
+         * 用户能看得见的文本可以检查各自哪里有缺中英文」。
+         *
+         * 翻译表缺条目时退回 id（去掉命名空间、下划线换空格）。
+         */
+        yhjmew.nibnya.nbt.NbtTranslator.getEntityTranslation(id)?.let { return it }
+        return id.substringAfter(':').replace('_', ' ')
+    }
 
     /** 一行 = 勾选框 + 图标 + 名称 + 数量。 */
     private fun makeItem(

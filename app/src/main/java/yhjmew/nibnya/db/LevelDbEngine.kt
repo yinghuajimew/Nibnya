@@ -42,6 +42,9 @@ object LevelDbEngine {
     @Volatile
     private var appContext: Context? = null
 
+    /** 供不持有 Context 的工具类（如 BiomeColors）读语言设置（2026-12-20）。 */
+    fun appContextOrNull(): Context? = appContext
+
     fun attach(context: Context) {
         appContext = context.applicationContext
     }

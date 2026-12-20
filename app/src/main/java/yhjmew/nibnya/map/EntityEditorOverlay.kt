@@ -17,6 +17,8 @@ import yhjmew.nibnya.editor.dialogs.showEditValueDialog
 import yhjmew.nibnya.nbt.adapter.NbtAdapter
 import yhjmew.nibnya.nbt.adapter.NbtTreeAdapter
 import yhjmew.nibnya.util.FontAlertDialog
+import yhjmew.nibnya.util.NbtClipboard
+import yhjmew.nibnya.editor.dialogs.showCopyExportDialog
 
 /**
  * 地图页里就地编辑实体（2026-12-20）。
@@ -257,38 +259,170 @@ class EntityEditorOverlay(private val activity: MainActivity) {
     /**
      * 编辑根节点（2026-12-20）。
      *
-     * 根节点是一个 Compound，本身没有「值」可改，能做的和列表里
-     * 长按一个 Compound 字段一样：复制 / 重命名 / 加子项。
-     * 这里复用同一套动作，只是 parent 换成实体根。
+     * 操作和主页的根菜单（showRootMenu）完全对齐：
+     * ```
+     * 添加 TAG / 粘贴 TAG / 复制根 / 粘贴根 / 清空全部
+     * ```
+     * 用户原话：「实体的根节点肯定得主页那个根节点一样的所有操作」。
      */
     private fun editRootNode() {
-        val rootObj = entityRoot ?: return
+        val current = entityRoot ?: return
         val ops = arrayOf(
-            activity.getString(R.string.menu_copy),
-            activity.getString(R.string.menu_add_child),
+            activity.getString(R.string.action_add_tag),
+            activity.getString(R.string.action_paste_tag),
+            activity.getString(R.string.action_copy_root),
+            activity.getString(R.string.action_paste_root),
+            activity.getString(R.string.action_clear_all),
         )
         FontAlertDialog.DlgBuilder(activity)
-            .setTitle(
-                activity.getString(
-                    R.string.title_node_root,
-                    (entityRoot?.size() ?: 0).toString(),
-                )
-            )
+            .setTitle(activity.getString(R.string.menu_root_title))
             .setItems(ops) { _, w ->
                 when (w) {
-                    0 -> {
-                        val clip = (activity.getSystemService(
-                            android.content.Context.CLIPBOARD_SERVICE
-                        ) as android.content.ClipboardManager)
-                        clip.setPrimaryClip(
-                            android.content.ClipData.newPlainText(
-                                "entity", rootObj.toString(),
-                            )
-                        )
-                        showCostOf(activity.getString(R.string.toast_edit_copied))
-                    }
-                    1 -> addChildTo(rootObj, "", JsonObject())
+                    0 -> showAddTagDialog(current)
+                    1 -> pasteAsNewTag(current)
+                    2 -> copyRoot(current)
+                    3 -> replaceRoot(current)
+                    4 -> clearRoot(current)
                 }
+            }
+            .setNegativeButton(activity.getString(R.string.btn_cancel), null)
+            .show()
+    }
+
+    /** 「添加 TAG」：先选类型，再输名字。和主页 showAddChildDialog 一致。 */
+    private fun showAddTagDialog(parent: JsonObject) {
+        val types = arrayOf(
+            "Byte(1)", "Short(2)", "Int(3)", "Long(4)", "Float(5)", "Double(6)",
+            "ByteArray(7)", "String(8)", "List(9)", "Compound(10)", "IntArray(11)", "LongArray(12)",
+        )
+        val ids = intArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
+        FontAlertDialog.DlgBuilder(activity)
+            .setTitle(activity.getString(R.string.menu_add_child))
+            .setItems(types) { _, w -> showTagNameDialog(parent, ids[w]) }
+            .setNegativeButton(activity.getString(R.string.btn_cancel), null)
+            .show()
+    }
+
+    /** 输名字并建一个指定类型的空标签。 */
+    private fun showTagNameDialog(parent: JsonObject, type: Int) {
+        val input = android.widget.EditText(activity).apply {
+            hint = activity.getString(R.string.text_name)
+            setSingleLine(true)
+        }
+        FontAlertDialog.DlgBuilder(activity)
+            .setTitle(activity.getString(R.string.hint_new_tag_name))
+            .setView(input)
+            .setPositiveButton(activity.getString(R.string.btn_create)) { _, _ ->
+                val name = input.text.toString()
+                if (name.isEmpty() || parent.has(name)) {
+                    showCostOf(activity.getString(R.string.toast_Invalid_name))
+                    return@setPositiveButton
+                }
+                val tag = JsonObject().apply { addProperty("t", type) }
+                when (type) {
+                    1 -> tag.addProperty("v", 0.toByte())
+                    2 -> tag.addProperty("v", 0.toShort())
+                    3 -> tag.addProperty("v", 0)
+                    4 -> tag.addProperty("v", 0L)
+                    5 -> tag.addProperty("v", 0.0f)
+                    6 -> tag.addProperty("v", 0.0)
+                    7 -> tag.add("v", JsonArray())
+                    8 -> tag.addProperty("v", "")
+                    9 -> {
+                        tag.add("v", JsonArray())
+                        tag.addProperty("itemType", 10)
+                    }
+                    10 -> tag.add("v", JsonObject())
+                    11 -> tag.add("v", JsonArray())
+                    12 -> tag.add("v", JsonArray())
+                }
+                parent.add(name, tag)
+                refreshAfterEdit()
+                showCostOf(activity.getString(R.string.toast_tag_added))
+            }
+            .setNegativeButton(activity.getString(R.string.btn_cancel), null)
+            .show()
+    }
+
+    /** 粘贴为根下的新字段。 */
+    private fun pasteAsNewTag(current: JsonObject) {
+        val clip = NbtClipboard.get(activity)
+            ?: NbtClipboard.readFromSystemClipboard(activity)
+            ?: run {
+                showCostOf(activity.getString(R.string.toast_clipboard_empty))
+                return
+            }
+        val input = android.widget.EditText(activity).apply {
+            hint = activity.getString(R.string.hint_new_tag_name)
+            setSingleLine(true)
+        }
+        FontAlertDialog.DlgBuilder(activity)
+            .setTitle(activity.getString(R.string.title_paste_as))
+            .setView(input)
+            .setPositiveButton(activity.getString(R.string.btn_confirm)) { _, _ ->
+                val n = input.text.toString()
+                if (n.isNotEmpty() && !current.has(n)) {
+                    current.add(n, clip.deepCopy())
+                    refreshAfterEdit()
+                    showCostOf(activity.getString(R.string.toast_pasted))
+                } else {
+                    showCostOf(activity.getString(R.string.toast_name_empty_or_exists))
+                }
+            }
+            .setNegativeButton(activity.getString(R.string.btn_cancel), null)
+            .show()
+    }
+
+    /** 复制整棵根（走主页那个三种格式的选择框）。 */
+    private fun copyRoot(current: JsonObject) {
+        // 主页的 showCopyExportDialog 只读传入的 element，不碰 editorVM，
+        // 所以可以安全复用
+        activity.showCopyExportDialog(current)
+    }
+
+    /** 用剪贴板里的对象整体替换根。 */
+    private fun replaceRoot(current: JsonObject) {
+        val clip = NbtClipboard.readFromSystemClipboard(activity) ?: run {
+            showCostOf(activity.getString(R.string.toast_clipboard_empty))
+            return
+        }
+        if (!clip.isJsonObject) {
+            showCostOf(activity.getString(R.string.toast_clipboard_empty))
+            return
+        }
+        val newObj = clip.asJsonObject
+        // 若粘进来的是标签包装 {t,v}，取内层 compound
+        val incoming = if (newObj.has("t") && newObj.has("v") && newObj.get("v").isJsonObject)
+            newObj.getAsJsonObject("v") else newObj
+
+        FontAlertDialog.DlgBuilder(activity)
+            .setTitle(activity.getString(R.string.msg_confirm_replace))
+            .setMessage(activity.getString(R.string.msg_replace_all_data))
+            .setPositiveButton(activity.getString(R.string.btn_replace)) { _, _ ->
+                val keys = ArrayList(current.keySet())
+                keys.forEach { current.remove(it) }
+                incoming.entrySet().forEach { current.add(it.key, it.value.deepCopy()) }
+                refreshAfterEdit()
+                showCostOf(activity.getString(R.string.toast_replaced))
+            }
+            .setNegativeButton(activity.getString(R.string.btn_cancel), null)
+            .show()
+    }
+
+    /** 清空根下的所有字段。 */
+    private fun clearRoot(current: JsonObject) {
+        if (current.size() == 0) {
+            showCostOf(activity.getString(R.string.toast_cleared))
+            return
+        }
+        FontAlertDialog.DlgBuilder(activity)
+            .setTitle(activity.getString(R.string.action_clear_all))
+            .setMessage(activity.getString(R.string.action_clear_all))
+            .setPositiveButton(activity.getString(R.string.btn_clear)) { _, _ ->
+                val keys = ArrayList(current.keySet())
+                keys.forEach { current.remove(it) }
+                refreshAfterEdit()
+                showCostOf(activity.getString(R.string.toast_cleared))
             }
             .setNegativeButton(activity.getString(R.string.btn_cancel), null)
             .show()

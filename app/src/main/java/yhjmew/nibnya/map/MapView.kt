@@ -1775,7 +1775,7 @@ class MapView @JvmOverloads constructor(
 
         val src = source
         if (src == null || !src.isReady()) {
-            drawCenteredText(canvas, "等待数据…", w / 2f, h / 2f)
+            drawCenteredText(canvas, context.getString(R.string.map_waiting_data), w / 2f, h / 2f)
             return
         }
 
@@ -2514,7 +2514,9 @@ class MapView @JvmOverloads constructor(
     }
 
     private fun drawLoading(canvas: Canvas, w: Int, h: Int) {
-        val label = if (loadTotal > 0) "加载 $loadDone/$loadTotal" else "加载中"
+        val label = if (loadTotal > 0)
+            context.getString(R.string.map_loading_fmt, loadDone, loadTotal)
+        else context.getString(R.string.map_loading_plain)
         textPaint.textSize = 26f
         val tw = textPaint.measureText(label)
         val padH = 22f

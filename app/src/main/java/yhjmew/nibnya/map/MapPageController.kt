@@ -854,15 +854,38 @@ class MapPageController(
         activity.findViewById<TextView?>(R.id.btn_axis_x_minus)
             ?.setOnClickListener { stepAxis(0, -axisStep()) }
         activity.findViewById<TextView?>(R.id.btn_axis_x_plus)
-            ?.setOnClickListener { stepAxis(0, AXIS_STEP) }
+            ?.setOnClickListener { stepAxis(0, axisStep()) }
         activity.findViewById<TextView?>(R.id.btn_axis_y_minus)
-            ?.setOnClickListener { stepAxis(1, -AXIS_STEP) }
+            ?.setOnClickListener { stepAxis(1, -axisStep()) }
         activity.findViewById<TextView?>(R.id.btn_axis_y_plus)
-            ?.setOnClickListener { stepAxis(1, AXIS_STEP) }
+            ?.setOnClickListener { stepAxis(1, axisStep()) }
         activity.findViewById<TextView?>(R.id.btn_axis_z_minus)
-            ?.setOnClickListener { stepAxis(2, -AXIS_STEP) }
+            ?.setOnClickListener { stepAxis(2, -axisStep()) }
         activity.findViewById<TextView?>(R.id.btn_axis_z_plus)
-            ?.setOnClickListener { stepAxis(2, AXIS_STEP) }
+            ?.setOnClickListener { stepAxis(2, axisStep()) }
+
+        /*
+         * 步长下拉（2026-12-20）。
+         *
+         * 用户反馈：「现在玩家进行移动的选择，那个分区是点不动的，
+         * 没有办法进行切换」—— 因为上一版把这段 setOnClickListener
+         * 漏掉了（只改了 6 个 ± 按钮，下拉本身没挂监听）。
+         */
+        tvAxisStepUnit?.setOnClickListener {
+            val opts = arrayOf(
+                activity.getString(R.string.teleport_unit_single),
+                activity.getString(R.string.teleport_unit_chunk),
+            )
+            FontAlertDialog.DlgBuilder(activity)
+                .setTitle(R.string.teleport_unit_title)
+                .setSingleChoiceItems(opts, axisUnit) { d, w ->
+                    axisUnit = w
+                    applyAxisUnit()
+                    d.dismiss()
+                }
+                .show()
+        }
+        applyAxisUnit()
 
         chipGrid?.setOnClickListener {
             /*

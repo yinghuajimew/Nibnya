@@ -173,14 +173,122 @@ object BiomeColors {
         189 to "冰洞",
     )
 
+    /**
+     * 英文名（2026-12-20 加）。
+     *
+     * 之前只有中文名 —— 英文界面下群系选择器里全是中文，
+     * 反过来中文界面的实体列表全是英文。两边各补一份。
+     *
+     * 名称取自 Minecraft 官方译名（Bedrock 英文）。
+     */
+    private val NAMES_EN: Map<Int, String> = mapOf(
+        0 to "Ocean",
+        1 to "Plains",
+        2 to "Desert",
+        3 to "Windswept Hills",
+        4 to "Forest",
+        5 to "Taiga",
+        6 to "Swamp",
+        7 to "River",
+        8 to "Nether Wastes",
+        9 to "The End",
+        10 to "Frozen Ocean",
+        11 to "Frozen River",
+        12 to "Snowy Plains",
+        14 to "Mushroom Fields",
+        16 to "Beach",
+        18 to "Windswept Forest",
+        21 to "Jungle",
+        23 to "Sparse Jungle",
+        24 to "Deep Ocean",
+        25 to "Stony Shore",
+        26 to "Snowy Beach",
+        27 to "Birch Forest",
+        29 to "Dark Forest",
+        30 to "Snowy Taiga",
+        32 to "Old Growth Pine Taiga",
+        35 to "Savanna",
+        36 to "Savanna Plateau",
+        37 to "Badlands",
+        38 to "Wooded Badlands",
+        40 to "Small End Islands",
+        41 to "End Midlands",
+        42 to "End Highlands",
+        43 to "End Barrens",
+        44 to "Warm Ocean",
+        45 to "Lukewarm Ocean",
+        46 to "Cold Ocean",
+        47 to "Warm Deep Ocean",
+        48 to "Lukewarm Deep Ocean",
+        49 to "Deep Cold Ocean",
+        50 to "Deep Frozen Ocean",
+        131 to "Windswept Gravelly Hills",
+        132 to "Flower Forest",
+        140 to "Ice Spikes",
+        155 to "Old Growth Birch Forest",
+        160 to "Old Growth Spruce Taiga",
+        163 to "Windswept Savanna",
+        165 to "Eroded Badlands",
+        168 to "Bamboo Jungle",
+        170 to "Soul Sand Valley",
+        171 to "Crimson Forest",
+        172 to "Warped Forest",
+        173 to "Basalt Deltas",
+        174 to "Dripstone Caves",
+        175 to "Lush Caves",
+        177 to "Meadow",
+        178 to "Grove",
+        179 to "Snowy Slopes",
+        180 to "Frozen Peaks",
+        181 to "Jagged Peaks",
+        182 to "Stony Peaks",
+        183 to "Deep Dark",
+        184 to "Mangrove Swamp",
+        185 to "Cherry Grove",
+        186 to "Pale Garden",
+        187 to "Sulfur Caves",
+        188 to "Dappled Forest",
+        189 to "Ice Cave",
+    )
+
     /** 填充用的默认 ARGB；未知群系返回 0（不画）。 */
     fun argb(id: Int): Int {
         val rgb = RGB[id] ?: return 0
         return (ALPHA shl 24) or rgb
     }
 
-    /** 是否有这个名字的群系（用于判断能不能读出来）。 */
-    fun nameOf(id: Int): String? = NAMES[id]
+    /**
+     * 群系名（按当前界面语言，2026-12-20 改）。
+     *
+     * 英文界面返回 [NAMES_EN]，其它返回 [NAMES]。
+     * 用 AppLanguage 而不是系统 locale —— 应用内有自己的语言开关。
+     */
+    fun nameOf(id: Int): String? {
+        val en = isEnglish()
+        return if (en) (NAMES_EN[id] ?: NAMES[id]) else (NAMES[id] ?: NAMES_EN[id])
+    }
+
+    /**
+     * 当前是不是英文界面。
+     *
+     * 读应用自己的 `app_language`（不是系统 locale）——
+     * 项目里的语言开关只改这个 prefs。取不到时按系统 locale 兜底，
+     * 和 NbtTranslator.init 的判断保持一致。
+     */
+    private fun isEnglish(): Boolean = try {
+        /*
+         * 用 Application 的 prefs。项目里没有全局 Context 持有者，
+         * 但 MainActivity 每次启动都会把 applicationContext 记到
+         * LevelDbEngine；这里借它一次，拿不到就按系统 locale 兜底。
+         */
+        val ctx = yhjmew.nibnya.db.LevelDbEngine.appContextOrNull()
+        val lang = ctx?.getSharedPreferences("nbt_config", android.content.Context.MODE_PRIVATE)
+            ?.getString("app_language", null)
+            ?: if (java.util.Locale.getDefault().language.contains("zh")) "zh" else "en"
+        lang != "zh"
+    } catch (_: Throwable) {
+        !java.util.Locale.getDefault().language.contains("zh")
+    }
 
     /** 有没有这个 id 的配色。 */
     fun has(id: Int): Boolean = RGB.containsKey(id)
