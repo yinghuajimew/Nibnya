@@ -5,6 +5,7 @@ import yhjmew.nibnya.map.MapCacheInfo
 import yhjmew.nibnya.util.AppFont.tf
 import yhjmew.nibnya.util.FontAlertDialog
 import yhjmew.nibnya.util.CheckBoxStyler
+import yhjmew.nibnya.util.SpinnerStyler
 import yhjmew.nibnya.util.ColorSlots
 import android.app.AlertDialog
 import android.content.Context
@@ -742,6 +743,14 @@ fun MainActivity.showAppInfoDialog() {
         ButtonStyles.rememberThenApplyAll(dialogView)
     }
 
+    /*
+     * Spinner 弹出面板的背景（2026-12-20）。
+     *
+     * 必须在 show() 之前设：展开列表时才去读 popupBackground，
+     * 早设晚设都行，但放在这里和 ButtonStyles 那一段挨着更清楚。
+     */
+    SpinnerStyler.applyToTree(dialogView)
+
     val dialog = FontAlertDialog.DlgBuilder(this).setView(dialogView).create()
     dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
     dialog.show()
@@ -980,15 +989,15 @@ fun MainActivity.showAppInfoDialog() {
         cb?.setOnCheckedChangeListener { _, checked ->
             SessionPrefs.setKeepSession(this, checked)
             /*
-             * 关掉时顺手清一次已保留的副本。
+             * 只改设置，**不动已有副本**（2026-12-20 改）。
              *
-             * 不这么做的话，用户关掉开关后那些副本还会躺在 Works 里，
-             * 一直到下次启动才被清理 —— 而「关掉」的直觉含义是
-             * 「不要再占我的空间了」。
+             * 和「保留地图工作副本」同一个理由：用户原话是
+             * 「关闭勾选复选框不应该被随着清除，而是应该得点击那个清理
+             * 副本按钮的」。复选框只表达「以后要不要留」，
+             * 删除交给带确认框的按钮。
              */
             if (!checked) {
-                worldVM.cleanUpOldSessions(this)
-                toast(getString(R.string.toast_session_cleared))
+                toast(getString(R.string.toast_session_off))
             } else {
                 /*
                  * 打开时说明「什么时候能看到效果」（2026-12-07）。
@@ -1065,23 +1074,27 @@ fun MainActivity.showAppInfoDialog() {
         // ── 保留地图工作副本 ──
         cbKeep?.isChecked = MapSettings.keepMapCopies(act)
         cbKeep?.setOnCheckedChangeListener { _, checked ->
-            MapSettings.setKeepMapCopies(act, checked)
             /*
-             * 关掉时**立刻**清掉现有副本。
+             * 只改设置，**不动已有副本**（2026-12-20 改）。
              *
-             * 和「保留工作副本」那边同样的道理：用户关掉开关的直觉
-             * 含义是「不要再占我的空间」，而不是「从下次开始」。
-             * 不过要留着一个：没有当前正在用的那份，切回地图页
-             * 会断开。
+             * 用户原话：「当我关闭勾选复选框的保存世界副本不应该被随着清除，
+             * 而是应该得点击那个清理副本按钮的」。
+             *
+             * 原来这里是「关掉就顺手清空」。那样有两个问题：
+             *   1. 用户只是想「以后别保留了」，却当场丢掉了还能用的副本
+             *   2. 清空是不可撤销的，而复选框本身是可撤销的 ——
+             *      点错了就没法恢复，只能重新全量复制
+             *
+             * 现在复选框只表达「以后要不要留」，真正删除由下面那个
+             * 「清理工作副本」按钮负责，那里有确认框。
              */
-            if (!checked) {
-                Thread {
-                    MapCacheInfo.clearWorkCopies(worksRoot, keep = null)
-                    runOnUiThread { refresh() }
-                }.start()
-            } else {
-                refresh()
-            }
+            MapSettings.setKeepMapCopies(act, checked)
+            val msg = getString(
+                if (checked) R.string.toast_keep_copies_on
+                else R.string.toast_keep_copies_off
+            )
+            Toast.makeText(act, msg, Toast.LENGTH_SHORT).show()
+            refresh()
         }
 
         // ── 清理瓦片（代价小）──

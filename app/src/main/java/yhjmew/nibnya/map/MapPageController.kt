@@ -55,6 +55,17 @@ class MapPageController(
     private val drawerBody: android.view.View? = activity.findViewById(R.id.layout_drawer_body)
     private val tvDrawerDim: TextView? = activity.findViewById(R.id.tv_drawer_dim)
     private val tvDrawerChunk: TextView? = activity.findViewById(R.id.tv_drawer_chunk)
+    /**
+     * 视口中心（方块坐标）—— 读数条和抽屉行的**唯一数据源**（2026-12-20）。
+     *
+     * 由 MapView.onViewportChanged 更新。null = 还没收到过第一帧。
+     */
+    private var viewCenterX: Int? = null
+    private var viewCenterZ: Int? = null
+
+    /** 当前缩放，供 refreshReadouts 复用。 */
+    private var currentBpp: Float = 0f
+
     private val tvDrawerBlock: TextView? = activity.findViewById(R.id.tv_drawer_block)
     private val tvDrawerCaret: android.widget.ImageView? = activity.findViewById(R.id.tv_drawer_caret)
     private val etX: android.widget.EditText? = activity.findViewById(R.id.et_axis_x)
@@ -202,9 +213,23 @@ class MapPageController(
              * 负数用 floorDiv 而不是普通除法：-17 / 16 应该是 -2
              * （属于区块 -2），普通整除会得到 -1。
              */
-            val ccx = floorDiv(cx, 16)
-            val ccz = floorDiv(cz, 16)
-            tvReadout?.text = "x $cx  z $cz  ·  ($ccx,$ccz)  ·  ${formatBpp(bpp)}"
+            /*
+             * 视口变了 → 先把最新位置记下来，再统一刷新两处读数（2026-12-20）。
+             *
+             * 用户原话：「把上面那个读数条和下面的坐标行改成同一个数据源」。
+             *
+             * 以前是两条各算各的：
+             *   · 读数条读 onViewportChanged 的 (cx, cz)
+             *   · 抽屉行读 refreshAxisLabels() 里的 baseX/baseZ()（玩家坐标）
+             * 两者语义本来就不同，界面上却都用「区块 / 方块」的字样，
+             * 用户看到两个不一样的数字只会更困惑。
+             *
+             * 现在统一以**视口中心**为准：拖动地图时两处一起动，
+             * 读数条和抽屉行永远是同一组数字。
+             */
+            viewCenterX = cx
+            viewCenterZ = cz
+            refreshReadouts(bpp)
             refreshAxisLabels()
         }
         // 没有世界时不显示读数 —— 空页面上显示「x 0 z 0」只会让人困惑
@@ -1152,6 +1177,28 @@ class MapPageController(
     }
 
     /**
+     * 刷新读数条（2026-12-20）。
+     *
+     * 数值前补了中英文标签。用户原话：「能不能给每一项后面都加上对应的
+     * 中英文，主要是如果这么看的话，还得需要了解一会，或者是说不一定能
+     * 知道是什么」。
+     *
+     * 原来是 `x 23 z 20 · (1,1) · 1:13` —— 三段里只有 x/z 猜得出来，
+     * 后面两段得靠经验。现在：`方块 23, 20 · 区块 1, 1 · 缩放 1:13`。
+     */
+    private fun refreshReadouts(bpp: Float? = null) {
+        if (bpp != null) currentBpp = bpp
+        val cx = viewCenterX ?: return
+        val cz = viewCenterZ ?: return
+        tvReadout?.text = activity.getString(
+            R.string.map_readout_fmt,
+            cx, cz,
+            floorDiv(cx, 16), floorDiv(cz, 16),
+            formatBpp(currentBpp),
+        )
+    }
+
+    /**
      * 把玩家坐标同步到抽屉的把手和三轴。
      *
      * 现在是「玩家坐标」而不是「视图坐标」：输入框用来传送到某处，
@@ -1164,8 +1211,24 @@ class MapPageController(
         val y = baseY()
         val z = baseZ()
 
-        tvDrawerChunk?.text = "(${floorDiv(x, 16)},${floorDiv(z, 16)})"
-        tvDrawerBlock?.text = "$x,$z"
+        /*
+         * 抽屉那一行改成读**视口中心**，和左上角读数条完全一致（2026-12-20）。
+         *
+         * 用户原话：「把上面那个读数条和下面的坐标行改成同一个数据源」。
+         * 以前这里读的是玩家坐标（baseX/baseZ），读数条读的是视口，
+         * 不动的时候就已经是两个数，拖动之后差得更远。
+         *
+         * 下面三轴输入框仍然读玩家坐标 —— 那是「传送去某处」的输入，
+         * 和「现在看着哪」是两件事，不该混。
+         */
+        val vx = viewCenterX ?: x
+        val vz = viewCenterZ ?: z
+        tvDrawerChunk?.text = activity.getString(
+            R.string.map_drawer_chunk_fmt, floorDiv(vx, 16), floorDiv(vz, 16),
+        )
+        tvDrawerBlock?.text = activity.getString(
+            R.string.map_drawer_block_fmt, vx, vz,
+        )
 
         tvAxisChunkX?.text = "(${floorDiv(x, 16)})"
         tvAxisChunkY?.text = "(${floorDiv(y, 16)})"
@@ -1576,10 +1639,26 @@ class MapPageController(
          * ImageView 控制，文字基线不再受影响（2026-12-19）。
          */
         tvDim?.text = name
-        tvDim?.setCompoundDrawablesRelativeWithIntrinsicBounds(
-            0, 0, R.drawable.ic_arrow_drop_down, 0,
-        )
-        tvDim?.compoundDrawablePadding = (4 * activity.resources.displayMetrics.density).toInt()
+        /*
+         * 箭头 drawable 必须显式给 bounds（2026-12-20）。
+         *
+         * 用 setCompoundDrawablesRelativeWithIntrinsicBounds 时，图标按
+         * **intrinsic 尺寸**（24dp 源图）排进去，而胶囊里的文字只有
+         * 12.5sp。24dp 的图标把这一行撑高了，文字就贴在上沿 ——
+         * 用户看到的「主世界那个文字有点偏上」正是这个。
+         *
+         * 改成固定 14dp 并显式 setBounds，行高不再被图标影响；
+         * 配合布局里的 gravity="center_vertical"，文字就居中了。
+         */
+        val dArrow = (4 * activity.resources.displayMetrics.density)
+        val arrowPx = (14 * activity.resources.displayMetrics.density).toInt()
+        val arrow = androidx.core.content.ContextCompat
+            .getDrawable(activity, R.drawable.ic_arrow_drop_down)?.mutate()?.apply {
+                setBounds(0, 0, arrowPx, arrowPx)
+                setTint(activity.getColor(R.color.c_link_lang))
+            }
+        tvDim?.setCompoundDrawablesRelative(null, null, arrow, null)
+        tvDim?.compoundDrawablePadding = dArrow.toInt()
         tvDrawerDim?.text = name
     }
 
