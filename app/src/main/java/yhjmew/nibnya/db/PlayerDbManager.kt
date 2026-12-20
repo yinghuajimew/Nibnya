@@ -195,6 +195,21 @@ class PlayerDbManager(dbFolderPath: String) {
         false
     }
 
+    /**
+     * 删一个原始键（2026-12-20）。
+     *
+     * 用在「长按删除实体」：`actorprefix" + uid` 那一条要真正删掉，
+     * 只清 digp 的话游戏会把它当成"引用失效"重新读，实体其实还在。
+     *
+     * @return true = 删成功（键本来就不存在也算成功）
+     */
+    fun deleteRaw(key: ByteArray): Boolean = try {
+        rawDb().delete(key)
+        true
+    } catch (_: Throwable) {
+        false
+    }
+
     fun close() {
         val d = db ?: return
         db = null

@@ -1202,6 +1202,88 @@ class MapSession private constructor(
         return database().putRaw(actorKey(uid), raw)
     }
 
+    /**
+     * 删掉一只实体（2026-12-20）。
+     *
+     * 两处都要动：
+     *   1. `actorprefix` + uid  —— 实体本体
+     *   2. 每条 digp 值里那个 8 字节 uid —— 区块归属索引
+     *
+     * 只删前者的话，游戏会在区块加载时按索引去找、找不到就当异常；
+     * 只删后者的话实体本体还在库里，下次扫描又冒出来。
+     *
+     * ⚠️ 只改工作副本。写回存档仍走地图页的「保存」。
+     *
+     * @return true = 两步都成功
+     */
+    fun deleteEntity(uid: Long): Boolean = try {
+        val db = database().rawDb()
+        val key = actorKey(uid)
+        val existed = db.get(key) != null
+        db.delete(key)
+
+        // 清 digp 索引里的这个 uid
+        val target = ByteArray(8)
+        for (i in 0 until 8) target[i] = ((uid ushr (8 * i)) and 0xFF).toByte()
+
+        val prefix = "digp".toByteArray(Charsets.UTF_8)
+        val victims = ArrayList<ByteArray>(2)
+        db.iterator().use { it ->
+            it.seekToFirst()
+            while (it.isValid()) {
+                val k = it.key
+                val v = it.value
+                if (k != null && v != null && k.size >= 12 && v.size >= 8 &&
+                    k.size <= 16 && startsWithBytes(k, prefix)
+                ) {
+                    // 值里可能有多个 uid，找出这个 uid 的位置
+                    var off = 0
+                    var hit = false
+                    while (off + 8 <= v.size) {
+                        var same = true
+                        for (i in 0 until 8) {
+                            if (v[off + i] != target[i]) { same = false; break }
+                        }
+                        if (same) { hit = true; break }
+                        off += 8
+                    }
+                    if (hit) victims.add(k)
+                }
+                it.next()
+            }
+        }
+        victims.forEach { k ->
+            // 重写去掉这一个 uid 的值
+            val old = db.get(k) ?: return@forEach
+            val remain = ArrayList<Byte>()
+            var off = 0
+            while (off + 8 <= old.size) {
+                var same = true
+                for (i in 0 until 8) {
+                    if (old[off + i] != target[i]) { same = false; break }
+                }
+                if (!same) {
+                    for (i in 0 until 8) remain.add(old[off + i])
+                }
+                off += 8
+            }
+            if (remain.isEmpty()) {
+                db.delete(k)
+            } else {
+                database().putRaw(k, remain.toByteArray())
+            }
+        }
+        existed
+    } catch (_: Throwable) {
+        false
+    }
+
+    private fun startsWithBytes(a: ByteArray, p: ByteArray): Boolean {
+        if (a.size < p.size) return false
+        for (i in p.indices) if (a[i] != p[i]) return false
+        return true
+    }
+
     /** `"actorprefix"` + 8 字节小端 uid。 */
     private fun actorKey(uid: Long): ByteArray {
         val key = ByteArray(19)

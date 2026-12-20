@@ -2567,12 +2567,22 @@ class MapPageController(
                 }
             }
 
-            if (records.size == 1) {
-                openEntityEditor(records[0].uid)
-            } else {
-                EntityNbtPickerDialog.show(activity, records, targetUid) { uid ->
-                    openEntityEditor(uid)
-                }
+            /*
+             * 一律走列表（2026-12-20 按用户要求）。
+             *
+             * 用户原话：「即使如果这个区块只有一个实体，那么也加载为列表」。
+             *
+             * 原来只有一只时直接跳进编辑器 —— 问题是用户看不到「这个区块
+             * 到底有什么」，而且想删掉它时没有落脚点。统一进列表更一致。
+             */
+            EntityNbtPickerDialog.show(
+                activity,
+                records,
+                targetUid,
+                onDelete = { rec -> confirmDeleteEntity(rec) },
+                onAdd = { addEntityHere(cx, cz) },
+            ) { uid ->
+                openEntityEditor(uid)
             }
         }
     }
@@ -2587,6 +2597,56 @@ class MapPageController(
      * 所以**不切页面、不碰 editorVM**：数据在这里读完，直接交给
      * [EntityEditorOverlay]，那是独立的一份编辑状态。
      */
+    /**
+     * 确认后删除一只实体（2026-12-20）。
+     *
+     * 删除是不可逆的（工作副本里的那一条会被真正删掉），
+     * 所以先问一次。撤销栈里没有它 —— 那套只记位置类操作。
+     */
+    private fun confirmDeleteEntity(rec: EntityIndex.Record) {
+        val s = session ?: return
+        val name = EntityPickerDialog.entityName(rec.entity.typeId)
+        FontAlertDialog.DlgBuilder(activity)
+            .setTitle(activity.getString(R.string.map_entity_delete))
+            .setMessage(
+                activity.getString(R.string.map_entity_delete_confirm) + "\n\n" + name
+            )
+            .setPositiveButton(activity.getString(R.string.btn_delete)) { _, _ ->
+                activity.lifecycleScope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        try {
+                            s.deleteEntity(rec.uid)
+                        } catch (_: Throwable) {
+                            false
+                        }
+                    }
+                    if (ok) {
+                        // 实体层要重扫，否则图标还留在原地
+                        mapView?.setEntities(s.entities(currentDim))
+                        setStatus(activity.getString(R.string.map_entity_deleted))
+                    } else {
+                        setStatus(activity.getString(R.string.map_entity_delete_failed))
+                    }
+                }
+            }
+            .setNegativeButton(activity.getString(R.string.btn_cancel), null)
+            .show()
+    }
+
+    /**
+     * 「添加实体」入口（2026-12-20）。
+     *
+     * TODO 等用户确认语义：
+     *   · 是在这一格新建一只指定种类的实体？
+     *   · 还是把某个已有的实体搬过来？
+     * 「弹出玩家所长按后第一个图片的列表」—— 那正是
+     * EntityPickerDialog（图标 + 名称 + 勾选框），所以先按
+     * 「选种类 → 在这个区块生成」来做。
+     */
+    private fun addEntityHere(cx: Int, cz: Int) {
+        setStatus("addEntityHere: $cx, $cz")
+    }
+
     private fun openEntityEditor(uid: Long) {
         val s = session ?: return
         activity.lifecycleScope.launch {

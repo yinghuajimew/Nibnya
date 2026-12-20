@@ -36,10 +36,18 @@ object EntityNbtPickerDialog {
      * @param highlightedUid 准星正指着的那只实体（2026-12-20 加）。
      *        有值时会在列表顶部单独显示一行「准星指向」，并把该行高亮。
      */
+    /**
+     * @param onDelete 长按某一项 → 选「删除」时回调（2026-12-20）。
+     *        传 null 表示当前不支持删除（例如只读查看）。
+     * @param onAdd 底部「添加实体」回调（2026-12-20）。
+     *        传 null 时不显示这个按钮。
+     */
     fun show(
         ctx: Context,
         records: List<EntityIndex.Record>,
         highlightedUid: Long? = null,
+        onDelete: ((EntityIndex.Record) -> Unit)? = null,
+        onAdd: (() -> Unit)? = null,
         onPick: (Long) -> Unit,
     ) {
         if (records.isEmpty()) {
@@ -62,6 +70,8 @@ object EntityNbtPickerDialog {
         val textColor = slotColor("c_map_text", 0xFF222222.toInt())
         val dimColor = slotColor("c_map_text_dim", 0xFF666666.toInt())
         val accent = slotColor("c_link_lang", 0xFF2196F3.toInt())
+        // 删除用红色，和菜单里其它项区分开
+        val dangerColor = slotColor("c_btn_save", 0xFFF44336.toInt())
 
         val density = ctx.resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
@@ -120,6 +130,61 @@ object EntityNbtPickerDialog {
                 setOnClickListener {
                     dlg?.dismiss()
                     onPick(rec.uid)
+                }
+            }
+
+            /*
+             * 长按 = 这一只的操作菜单（2026-12-20）。
+             *
+             * 用户原话：「支持长按列表当中的某一个实体，弹出成下拉选择
+             * 弹出菜单，可以直接删除，目前就只有这一个功能」。
+             *
+             * 只有一项，所以不弹 GridMenu（那要标题和两列），
+             * 直接锚在这一行下方弹一个单条气泡，点一下就删。
+             */
+            if (onDelete != null) {
+                row.isLongClickable = true
+                row.setOnLongClickListener { v ->
+                    android.widget.ListPopupWindow(ctx).apply {
+                        val adapter = object : android.widget.BaseAdapter() {
+                            override fun getCount() = 1
+                            override fun getItem(position: Int): Any = 0
+                            override fun getItemId(position: Int): Long = 0L
+                            override fun getView(
+                                position: Int,
+                                convertView: android.view.View?,
+                                parent: android.view.ViewGroup?,
+                            ): android.view.View {
+                                return TextView(ctx).apply {
+                                    text = ctx.getString(yhjmew.nibnya.R.string.map_entity_delete)
+                                    textSize = 14f
+                                    setPadding(dp(16), dp(12), dp(16), dp(12))
+                                    setTextColor(dangerColor)
+                                    AppFont.apply(this)
+                                }
+                            }
+                        }
+                        setAdapter(adapter)
+                        anchorView = v
+                        isModal = true
+                        inputMethodMode = android.widget.ListPopupWindow.INPUT_METHOD_NOT_NEEDED
+                        setBackgroundDrawable(
+                            androidx.core.content.ContextCompat.getDrawable(
+                                ctx, yhjmew.nibnya.R.drawable.bg_map_dropdown,
+                            )
+                        )
+                        width = (150 * density).toInt()
+                        height = android.widget.ListPopupWindow.WRAP_CONTENT
+                        verticalOffset = dp(2)
+                        setAnimationStyle(0)
+                        setOnItemClickListener { _, _, _, _ ->
+                            dismiss()
+                            dlg?.dismiss()
+                            onDelete(rec)
+                        }
+                        show()
+                    }
+                    true
                 }
             }
 
@@ -183,10 +248,26 @@ object EntityNbtPickerDialog {
             ))
         }
 
-        dlg = FontAlertDialog.DlgBuilder(ctx)
+        val builder = FontAlertDialog.DlgBuilder(ctx)
             .setTitle(ctx.getString(yhjmew.nibnya.R.string.map_entity_edit_title))
             .setView(root)
             .setNegativeButton(ctx.getString(yhjmew.nibnya.R.string.btn_cancel), null)
-            .show()
+
+        /*
+         * 「添加实体」放在「取消」左边（2026-12-20）。
+         *
+         * 用户原话：「在取消的最左边可以增加一个，添加实体」。
+         * 用 neutral 位（AlertDialog 里 neutral 在 negative 左侧）。
+         */
+        if (onAdd != null) {
+            builder.setNeutralButton(
+                ctx.getString(yhjmew.nibnya.R.string.map_entity_add),
+            ) { _, _ ->
+                dlg?.dismiss()
+                onAdd()
+            }
+        }
+
+        dlg = builder.show()
     }
 }

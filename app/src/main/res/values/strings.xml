@@ -1278,6 +1278,11 @@ The file will be removed permanently.</string>
     <string name="map_pending_player">Player → (%1$d, %2$d, %3$d)</string>
     <string name="map_player_line">Player → (%1$d, %2$d, %3$d)</string>
     <string name="map_player_line_empty">Player → (—, —, —)</string>
+    <string name="map_entity_delete">Delete entity</string>
+    <string name="map_entity_add">Add entity</string>
+    <string name="map_entity_delete_confirm">Delete this entity?</string>
+    <string name="map_entity_deleted">Deleted</string>
+    <string name="map_entity_delete_failed">Delete failed</string>
     <string name="map_pending_player_only">Player position pending</string>
     <string name="map_pending_spawn">Spawn → (%1$d, %2$d, %3$d)</string>
     <string name="map_keep_copies_label">Keep map work copies</string>
