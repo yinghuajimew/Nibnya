@@ -1395,7 +1395,9 @@ ID：%3$s
     <string name="toast_edit_redone">已重做</string>
     <string name="toast_edit_undo_empty">没有可撤销的编辑</string>
     <string name="toast_edit_redo_empty">没有可重做的编辑</string>
-    <string name="msg_confirm_save_entity">确定要把这只实体写回工作副本吗？</string>
+    <string name="title_node_root">根节点（%1$s 个字段）</string>
+    <string name="toast_edit_copied">已复制</string>
+        <string name="msg_confirm_save_entity">确定要把这只实体写回工作副本吗？</string>
     <string name="msg_confirm_save_map">确定要保存对存档的修改吗？</string>
     <string name="map_entity_edit_none">这个区块里没有保存的实体</string>
     <string name="map_menu_edit_entity">编辑实体</string>

@@ -573,20 +573,7 @@
                 android:layout_height="1dp"
                 android:layout_weight="1" />
 
-            <TextView
-                android:id="@+id/btn_drawer_undo"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:background="@drawable/bg_map_chip_off"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:text="@string/map_undo"
-                android:textColor="@color/c_map_text"
-                android:textSize="11.5sp" />
-        </LinearLayout>
+                    </LinearLayout>
 
     </LinearLayout>
 </LinearLayout>

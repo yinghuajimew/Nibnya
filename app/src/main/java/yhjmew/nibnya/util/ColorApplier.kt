@@ -108,10 +108,20 @@ object ColorApplier {
             }
         }
 
+        /*
+         * 图标块：用户改过配色、或者开了「强制简洁按钮样式」时都要重画（2026-12-20）。
+         *
+         * 用户截图反馈：开了强制简洁样式之后，顶栏那几个彩色图标块
+         * 变成了白色（图标贴在白纸上）。原因是没改配色时这里走
+         * `restoreOriginal` 什么都不做，全靠布局里的 `backgroundTint` ——
+         * 而那正是会被第三方主题 / 简洁样式吃掉的东西。
+         */
+        val forcePlain = yhjmew.nibnya.ui.ButtonStyles.isForcePlain(activity)
+
         ColorSlots.viewIds.forEach { (key, viewId) ->
             val slot = byKey[key] ?: return@forEach
             val v = activity.findViewById<View?>(viewId) ?: return@forEach
-            if (!ColorScheme.isModified(prefs, slot, night)) {
+            if (!ColorScheme.isModified(prefs, slot, night) && !forcePlain) {
                 restoreOriginal(v, slot)
                 return@forEach
             }

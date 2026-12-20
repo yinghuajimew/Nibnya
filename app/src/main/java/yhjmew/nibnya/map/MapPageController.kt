@@ -98,7 +98,6 @@ class MapPageController(
     private val btnSave: TextView? = activity.findViewById(R.id.btn_map_save)
     private val rowPending: android.view.View? = activity.findViewById(R.id.row_drawer_pending)
     private val tvPending: TextView? = activity.findViewById(R.id.tv_drawer_pending)
-    private val btnUndo: TextView? = activity.findViewById(R.id.btn_drawer_undo)
     private val btnMapUndo: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_undo)
     private val btnMapRedo: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_redo)
 
@@ -1464,7 +1463,6 @@ class MapPageController(
                 .setNegativeButton(activity.getString(R.string.btn_cancel), null)
                 .show()
         }
-        btnUndo?.setOnClickListener { clearPending() }
         btnMapUndo?.setOnClickListener { undoLast() }
         btnMapRedo?.setOnClickListener { redoLast() }
     }
@@ -2470,7 +2468,21 @@ class MapPageController(
                 }
             }
             if (records.isEmpty()) {
-                setStatus(activity.getString(R.string.map_entity_edit_none))
+                /*
+                 * 空区块要明确弹出来（2026-12-20 修）。
+                 *
+                 * 用户反馈：「如果这个地方没有实体，但我点击编辑也没有
+                 * 任何提示，依旧菜单摆在那里，什么都不会有反应」。
+                 *
+                 * 原来只 setStatus（底部一行小字，很容易没注意），
+                 * 而且扫库是异步的，菜单早就关了 —— 用户什么都感觉不到。
+                 * 改成和 EntityNbtPickerDialog 空态一致的对话框。
+                 */
+                FontAlertDialog.DlgBuilder(activity)
+                    .setTitle(activity.getString(R.string.map_entity_edit_title))
+                    .setMessage(activity.getString(R.string.map_entity_edit_none))
+                    .setPositiveButton(activity.getString(R.string.btn_ok), null)
+                    .show()
                 return@launch
             }
             /*

@@ -84,6 +84,15 @@ class EntityEditorOverlay(private val activity: MainActivity) {
 
     init {
         btnBack?.setOnClickListener { close() }
+        /*
+         * 点标题 = 编辑根节点（2026-12-20）。
+         *
+         * 用户反馈：「点击根节点（实体名称）的时候没有任何反应，
+         * 也不展示任何的根节点去编辑」。
+         * 根对象本身不在列表里（列表显示的是它下面的字段），
+         * 所以把这个入口放在标题上。
+         */
+        titleView?.setOnClickListener { editRootNode() }
         btnTree?.setOnClickListener { toggleTree() }
         btnSave?.setOnClickListener { save() }
         btnSearch?.setOnClickListener { toggleSearch() }
@@ -244,6 +253,46 @@ class EntityEditorOverlay(private val activity: MainActivity) {
     }
 
     // ── 点击 ─────────────────────────────────────────────
+
+    /**
+     * 编辑根节点（2026-12-20）。
+     *
+     * 根节点是一个 Compound，本身没有「值」可改，能做的和列表里
+     * 长按一个 Compound 字段一样：复制 / 重命名 / 加子项。
+     * 这里复用同一套动作，只是 parent 换成实体根。
+     */
+    private fun editRootNode() {
+        val rootObj = entityRoot ?: return
+        val ops = arrayOf(
+            activity.getString(R.string.menu_copy),
+            activity.getString(R.string.menu_add_child),
+        )
+        FontAlertDialog.DlgBuilder(activity)
+            .setTitle(
+                activity.getString(
+                    R.string.title_node_root,
+                    (entityRoot?.size() ?: 0).toString(),
+                )
+            )
+            .setItems(ops) { _, w ->
+                when (w) {
+                    0 -> {
+                        val clip = (activity.getSystemService(
+                            android.content.Context.CLIPBOARD_SERVICE
+                        ) as android.content.ClipboardManager)
+                        clip.setPrimaryClip(
+                            android.content.ClipData.newPlainText(
+                                "entity", rootObj.toString(),
+                            )
+                        )
+                        showCostOf(activity.getString(R.string.toast_edit_copied))
+                    }
+                    1 -> addChildTo(rootObj, "", JsonObject())
+                }
+            }
+            .setNegativeButton(activity.getString(R.string.btn_cancel), null)
+            .show()
+    }
 
     /**
      * 长按菜单（2026-12-20 补）。

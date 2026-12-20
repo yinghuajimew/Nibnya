@@ -1033,6 +1033,15 @@ class MainActivity : ComponentActivity() {
                 R.id.btn_backup_history,
                 R.id.btn_parse,
                 R.id.btn_go_fullscreen,
+                /*
+                 * 撤销 / 重做（2026-12-20 补）。
+                 *
+                 * 用户截图反馈：开了「强制简洁按钮样式」之后，这两个按钮
+                 * 变成白底灰字 —— 因为它们的 backgroundTint 被主题吃掉，
+                 * 而它们又不在这个列表里，没人给它们画背景。
+                 */
+                R.id.btn_edit_undo,
+                R.id.btn_edit_redo,
             ).forEach { id ->
                 findViewById<Button?>(id)?.let { b ->
                     ButtonStyles.rememberOriginalColor(b)

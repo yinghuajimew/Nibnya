@@ -30,12 +30,20 @@
   实体 NBT 的 key 说明本来就靠 NbtTranslator，
   改的是键值，不需要在这里切换展示模式。
 -->
+<!--
+  ⚠️ clickable/focusable 必须为 true（2026-12-20 修）。
+  用户反馈：「点到了实体名称的右边，也就是树形状的左边，能给我点到切换维度」
+  —— 那一块是标题 TextView，本身不可点击，触摸事件于是穿透到它下面的
+  地图页工具条，命中了维度胶囊。整层吃掉触摸就不会再穿透。
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/layout_entity_editor"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@color/app_bg"
+    android:clickable="true"
+    android:focusable="true"
     android:visibility="gone">
 
     <!-- ── 顶栏 ── -->
@@ -67,13 +75,22 @@
             android:tint="#FFFFFF"
             android:contentDescription="@string/btn_cancel" />
 
-        <!-- 实体名 -->
+        <!--
+          实体名（2026-12-20 改成可点击）。
+          用户反馈：「点击根节点（实体名称）的时候没有任何反应，
+          也不展示任何的根节点去编辑」。
+          点它 = 查看/编辑根节点，和主页列表里点一个 Compound 字段等价。
+        -->
         <TextView
             android:id="@+id/tv_entity_editor_title"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="match_parent"
             android:layout_weight="1"
             android:layout_marginStart="4dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:background="?android:attr/selectableItemBackground"
             android:ellipsize="end"
             android:maxLines="1"
             android:text="@string/map_menu_edit_entity"

@@ -1392,7 +1392,9 @@ Both ASCII and full-width commas, as well as line breaks, work as separators.</s
     <string name="toast_edit_redone">Redone</string>
     <string name="toast_edit_undo_empty">Nothing to undo</string>
     <string name="toast_edit_redo_empty">Nothing to redo</string>
-    <string name="msg_confirm_save_entity">Write this entity back to the working copy?</string>
+    <string name="title_node_root">Root node (%1$s fields)</string>
+    <string name="toast_edit_copied">Copied</string>
+        <string name="msg_confirm_save_entity">Write this entity back to the working copy?</string>
     <string name="msg_confirm_save_map">Save the changes to this world?</string>
     <string name="map_entity_edit_none">No saved entities in this chunk</string>
     <string name="map_menu_edit_entity">Edit entity</string>

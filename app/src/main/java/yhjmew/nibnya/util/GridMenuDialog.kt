@@ -99,10 +99,16 @@ object GridMenuDialog {
             useDefaultMargins = false
         }
         val gap = dp(6)
+        /*
+         * dialog 要等所有格子建完才能 create，而格子需要在点击时关闭它 ——
+         * 用一个可变引用打通。
+         */
+        var dlgRef: android.app.Dialog? = null
         actions.forEachIndexed { index, item ->
             val cell = menuCell(
                 ctx, item.label, cellFill, textColor, dp(12),
                 enabled = item.enabled,
+                dismiss = { dlgRef?.dismiss() },
             ) { item.onClick() }
             grid.addView(cell, GridLayout.LayoutParams().apply {
                 width = 0
@@ -141,6 +147,7 @@ object GridMenuDialog {
             .setView(root)
             .setNegativeButton(ctx.getString(yhjmew.nibnya.R.string.btn_cancel), null)
             .show()
+        dlgRef = dlg
 
         onDismiss?.let { dlg.setOnDismissListener { it() } }
         return dlg
@@ -162,6 +169,8 @@ object GridMenuDialog {
         textColor: Int,
         padding: Int,
         enabled: Boolean,
+        /** 点完之后先关掉菜单再执行动作（2026-12-20）。 */
+        dismiss: () -> Unit = {},
         onClick: () -> Unit,
     ): Button = Button(ctx, null, android.R.attr.borderlessButtonStyle).apply {
         text = label
@@ -186,7 +195,19 @@ object GridMenuDialog {
             cornerRadius = 8 * ctx.resources.displayMetrics.density
             setColor(withAlpha(fill, 0x1F))
         }
-        setOnClickListener { if (enabled) onClick() }
+        /*
+         * 点完就关（2026-12-20 修）。
+         *
+         * 用户反馈：「当我选中了某个实体之后点击这个菜单并不会关闭」。
+         * 原来是 `if (enabled) onClick()` —— 只执行动作、不 dismiss，
+         * 依赖调用方自己关；而「编辑实体 / 区块详情」这类会弹新界面的
+         * 动作根本没机会关，旧菜单就一直压在下面。
+         */
+        setOnClickListener {
+            if (!enabled) return@setOnClickListener
+            dismiss()
+            onClick()
+        }
     }
 
     /** 给颜色加透明度（0x00..0xFF）。 */
