@@ -13,8 +13,8 @@ android {
         applicationId "yhjmew.nibnya"
         minSdk 23
         targetSdk 28
-        versionCode 6
-        versionName "1.0.4.1"
+        versionCode 7
+        versionName "1.0.5a"
 
         // 种子地形引擎（cubiomes）只编这两个 ABI。
         // x86/x86_64 不编：模拟器上没人看地图，编了会让 so 体积翻倍。
