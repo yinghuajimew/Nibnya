@@ -97,6 +97,7 @@
                 android:background="@null"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_forest"
+                android:tint="#FFFFFF"
                 android:contentDescription="@string/toast_view_tree" />
         </FrameLayout>
 
@@ -121,6 +122,7 @@
                 android:background="@null"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_save"
+                android:tint="#FFFFFF"
                 android:contentDescription="@string/btn_save" />
         </FrameLayout>
 
@@ -144,6 +146,7 @@
                 android:background="@null"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_search"
+                android:tint="#FFFFFF"
                 android:contentDescription="@string/btn_search" />
         </FrameLayout>
     </LinearLayout>

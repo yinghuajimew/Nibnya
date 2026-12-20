@@ -1,13 +1,18 @@
 <!--
   Material Symbols（Google，Apache-2.0）。
-  官方 Android VectorDrawable 版本，填充改为白色 ——
-  颜色由使用处的 android:tint 决定。
+  官方 Android VectorDrawable 版本。
+
+  填充色引用 @color/app_text_primary（日间 #222 / 夜间 #EAEA），
+  这样图标自动跟随深色/浅色主题 —— 不再写死白色，
+  免得在浅色背景上看不见（2026-12-20）。
+
+  需要别的颜色时用 android:tint 覆盖（例如彩色圆角块上染白）。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <path android:fillColor="#FFFFFFFF"
+    <path android:fillColor="@color/app_text_primary"
         android:pathData="M15.19,14.69q1.31-1.31 1.31-3.19T15.19,8.31T12,7T8.81,8.31T7.5,11.5t1.31,3.19T12,16t3.19-1.31Zm-5.1-1.28Q9.3,12.63 9.3,11.5t0.79-1.91T12,8.8t1.91,0.79q0.79,0.79 0.79,1.91t-0.79,1.91T12,14.2t-1.91-0.79ZM5.35,16.96Q2.35,14.93 1,11.5Q2.35,8.07 5.35,6.04T12,4t6.65,2.04T23,11.5q-1.35,3.42-4.35,5.46T12,19T5.35,16.96Z"/>
 </vector>

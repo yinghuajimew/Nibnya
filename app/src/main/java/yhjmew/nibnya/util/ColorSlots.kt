@@ -27,6 +27,34 @@ object ColorSlots {
         "c_icon_search" to R.id.view_bg_search_nbt,
     )
 
+    /**
+     * 图标着色表（2026-12-20）。
+     *
+     * `色槽 key -> (ImageView id, 是否保持白色)`。
+     *
+     * ## 为什么要单独列
+     * 图标文件的 `android:fillColor` 现在写的是 `@color/app_text_primary`
+     * —— 日间 #222、夜间 #EAEA。这解决了「白图标在白底上看不见」，
+     * 但**用户自定义配色时不会跟着变**：他把文字改成了紫色，
+     * 图标还是黑的。
+     *
+     * 所以这里再把「谁该染成什么色」列出来。规则：
+     *   · 彩色圆角块上的图标（树形/视图/搜索）→ 固定白色，
+     *     因为底块本身就是饱和色，白色对比最好
+     *   · 其余 → 跟随该区域的主文字色
+     *
+     * 值为 null 表示「用对应色槽的颜色」；true 表示固定白色。
+     */
+    val iconTints: Map<String, Pair<Int, Boolean>> = mapOf(
+        // 彩色圆角块 → 白图标
+        "c_icon_tree" to (R.id.btn_tree_mode to true),
+        "c_icon_tree_fs" to (R.id.btn_fullscreen_tree to true),
+        "c_icon_view" to (R.id.btn_view_options to true),
+        "c_icon_view_fs" to (R.id.btn_fullscreen_view to true),
+        "c_icon_search" to (R.id.btn_search_nbt to true),
+        "c_icon_search_fs" to (R.id.btn_fullscreen_search to true),
+    )
+
     /** 按钮类色槽 -> 直接设背景的那个控件 id */
     val buttonIds: Map<String, Int> = mapOf(
         "c_btn_player" to R.id.btn_online_players,

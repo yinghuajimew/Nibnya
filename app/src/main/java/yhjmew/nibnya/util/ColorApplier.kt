@@ -86,6 +86,28 @@ object ColorApplier {
         }
 
         // ── 2) 纯色块 View ──
+        /*
+         * 图标着色（2026-12-20）。
+         *
+         * 用 `setColorFilter` 而不是 `android:tint`：
+         * 布局里的 tint 是静态的，用户改配色之后不会更新。
+         * 这里每次 apply 都重新算一遍，日间/夜间/自定义配色都能跟上。
+         *
+         * 白图标那几个（彩色圆角块）直接染成白色 —— 底块是饱和色，
+         * 用主题色反而看不清。
+         */
+        ColorSlots.iconTints.forEach { (key, cfg) ->
+            val (viewId, alwaysWhite) = cfg
+            val img = activity.findViewById<android.widget.ImageView?>(viewId)
+                ?: return@forEach
+            if (alwaysWhite) {
+                img.setColorFilter(0xFFFFFFFF.toInt())
+            } else {
+                val slot = byKey[key] ?: return@forEach
+                img.setColorFilter(ColorScheme.value(prefs, slot, night))
+            }
+        }
+
         ColorSlots.viewIds.forEach { (key, viewId) ->
             val slot = byKey[key] ?: return@forEach
             val v = activity.findViewById<View?>(viewId) ?: return@forEach

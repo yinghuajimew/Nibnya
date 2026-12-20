@@ -94,7 +94,8 @@
                             android:layout_gravity="center"
                             android:padding="0dp"
                             android:scaleType="fitCenter"
-                            android:src="@drawable/ic_forest" />
+                            android:src="@drawable/ic_forest"
+                            android:tint="#FFFFFF" />
                     </FrameLayout>
 
                     <!-- 4. 显示设置 (橙) -->
@@ -118,7 +119,8 @@
                             android:layout_gravity="center"
                             android:padding="0dp"
                             android:scaleType="fitCenter"
-                            android:src="@drawable/ic_visibility" />
+                            android:src="@drawable/ic_visibility"
+                            android:tint="#FFFFFF" />
                     </FrameLayout>
 
                     <!-- 5. 搜索 (蓝) -->
@@ -142,7 +144,8 @@
                             android:layout_gravity="center"
                             android:padding="0dp"
                             android:scaleType="fitCenter"
-                            android:src="@drawable/ic_search" />
+                            android:src="@drawable/ic_search"
+                            android:tint="#FFFFFF" />
                     </FrameLayout>
 
                     <!--
@@ -429,7 +432,8 @@
                             android:layout_gravity="center"
                             android:padding="0dp"
                             android:scaleType="fitCenter"
-                            android:src="@drawable/ic_forest" />
+                            android:src="@drawable/ic_forest"
+                            android:tint="#FFFFFF" />
                     </FrameLayout>
 
                     <!-- [新增] 显示选项 -->
@@ -453,7 +457,8 @@
                             android:layout_gravity="center"
                             android:padding="0dp"
                             android:scaleType="fitCenter"
-                            android:src="@drawable/ic_visibility" />
+                            android:src="@drawable/ic_visibility"
+                            android:tint="#FFFFFF" />
                     </FrameLayout>
 
                     <!-- === [新增] 搜索按钮 === -->
@@ -477,7 +482,8 @@
                             android:layout_gravity="center"
                             android:padding="0dp"
                             android:scaleType="fitCenter"
-                            android:src="@drawable/ic_search" />
+                            android:src="@drawable/ic_search"
+                            android:tint="#FFFFFF" />
                     </FrameLayout>
                     <!-- 进入全屏 -->
                     <!--
