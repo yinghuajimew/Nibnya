@@ -153,6 +153,23 @@
                 android:textSize="11sp" />
         </LinearLayout>
 
+        <!--
+          当前将传送到的坐标（2026-12-20 从底部挪上来）。
+
+          用户原话：「当点击传送玩家的时候，可以把这个给他移到那里去，
+          或者用户手动进行移动玩家这样子也方便看，不用说放在那里」。
+
+          放在输入框正上方：改数字时眼睛就在这一带，不用往下找。
+          三个框任意一个变化都会立刻刷新这一行。
+        -->
+        <TextView
+            android:id="@+id/tv_drawer_player_line"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/c_map_text_dim"
+            android:textSize="11.5sp" />
+
         <!-- 三轴：每列 = 轴名 + 输入框 + 一对步进键 -->
         <LinearLayout
             android:layout_width="match_parent"

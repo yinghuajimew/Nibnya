@@ -169,7 +169,7 @@ object BiomeColors {
         185 to "樱花树林",
         186 to "苍白之园",
         187 to "硫磺洞穴",
-        188 to "Dappled Forest",
+        188 to "斑驳森林",
         189 to "冰洞",
     )
 

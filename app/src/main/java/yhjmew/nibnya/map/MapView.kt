@@ -2387,9 +2387,32 @@ class MapView @JvmOverloads constructor(
             val sy = py + ((e.z - centerZ) / bpp).toFloat()
             if (sx < -half || sx > width + half || sy < -half || sy > height + half) continue
 
+            /*
+             * 去重键要带上实体种类（2026-12-20 修）。
+             *
+             * 用户反馈：「为什么我放置的悦灵只有 BedrockMap 能扫得到，
+             * 那为什么自己扫不到」。
+             *
+             * 原因是去重只按「世界坐标格」分：悦灵站在羊驼/马旁边，
+             * 缩放到某个档位时格子边长 8~16 方块，两只落进同一格，
+             * 后画的那只直接被 continue 掉。同类聚集时看不出问题
+             * （本来就分不清谁是谁），**不同种类**被吞就很刺眼。
+             *
+             * 现在把 typeId 混进键里：同格同类只画一个，不同类各画各的。
+             */
             val gx = kotlin.math.floor(e.x / cellBlocks).toInt()
             val gy = kotlin.math.floor(e.z / cellBlocks).toInt()
-            val key = (gx.toLong() shl 32) or (gy.toLong() and 0xFFFFFFFFL)
+            /*
+             * 三个分量分别放到不同位段：
+             *   高 12 位 = 实体类型哈希
+             *   中 10 位 = 格子 x（地图范围远超 ±512 时只影响去重精度，不影响正确性）
+             *   低 10 位 = 格子 z
+             * 用 XOR 混合而不是简单相加，避免不同 (x,z,type) 撞成同一个数。
+             */
+            val typeBits = (e.typeId.hashCode() and 0xFFF).toLong() shl 20
+            val key = typeBits xor
+                ((gx.toLong() and 0x3FF) shl 10) xor
+                (gy.toLong() and 0x3FFL)
             if (!occupied.add(key)) continue
 
             val bmp = entityIcon(ctx, e.typeId) ?: continue

@@ -98,6 +98,8 @@ class MapPageController(
     private val btnSave: TextView? = activity.findViewById(R.id.btn_map_save)
     private val rowPending: android.view.View? = activity.findViewById(R.id.row_drawer_pending)
     private val tvPending: TextView? = activity.findViewById(R.id.tv_drawer_pending)
+    private val tvPlayerLine: TextView? =
+        activity.findViewById(R.id.tv_drawer_player_line)
     private val btnMapUndo: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_undo)
     private val btnMapRedo: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_redo)
 
@@ -1073,6 +1075,33 @@ class MapPageController(
                 commitAxis(axis, (v as? android.widget.EditText)?.text?.toString() ?: "")
             }
         }
+        /*
+         * 边打边刷新上面那行读数（2026-12-20）。
+         *
+         * 用户原话：「用户手动进行移动玩家这样子也方便看」。
+         * 只在提交（失焦 / 回车）时更新的话，输到一半那行还是旧值，
+         * 看不出自己正在改成什么。
+         */
+        et.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                updatePlayerLine()
+            }
+        })
+    }
+
+    /**
+     * 刷新「玩家 → (x, y, z)」那一行。
+     *
+     * 优先读三个输入框里**正在编辑**的数字，拿不到才用 pending / 存档值。
+     * 这样打字时数字就是眼前这个，而不是上次提交的结果。
+     */
+    private fun updatePlayerLine() {
+        val x = etX?.text?.toString()?.trim()?.toIntOrNull() ?: baseX()
+        val y = etY?.text?.toString()?.trim()?.toIntOrNull() ?: baseY()
+        val z = etZ?.text?.toString()?.trim()?.toIntOrNull() ?: baseZ()
+        tvPlayerLine?.text = activity.getString(R.string.map_player_line, x, y, z)
     }
 
     // ── 未保存改动（2026-12-09）──
@@ -1168,6 +1197,7 @@ class MapPageController(
 
     /** 把步长单位同步到下拉的文字上。 */
     private fun applyAxisUnit() {
+        updatePlayerLine()
         tvAxisStepUnit?.text = activity.getString(
             if (axisUnit == 0) R.string.teleport_unit_single
             else R.string.teleport_unit_chunk
@@ -1223,17 +1253,20 @@ class MapPageController(
              * 看不见内容就没法确认。
              */
             val parts = ArrayList<String>(2)
-            pendingPos?.let { p ->
-                parts += activity.getString(
-                    R.string.map_pending_player,
-                    p.x.toInt(), p.y.toInt(), p.z.toInt(),
-                )
-            }
+            // 玩家位置不再出现在这里 —— 它在输入框上方常显（2026-12-20）
             pendingSpawn?.let { s ->
                 parts += activity.getString(
                     R.string.map_pending_spawn,
                     s.first, s.second, s.third,
                 )
+            }
+            /*
+             * 只有玩家位置待保存时 parts 是空的 ——
+             * 那一行会显示成一条空条（有 padding 但没字），很怪。
+             * 这时改显示「玩家位置待保存」。
+             */
+            if (parts.isEmpty() && pendingPos != null) {
+                parts += activity.getString(R.string.map_pending_player_only)
             }
             tvPending?.text = parts.joinToString("\n")
         }
@@ -2746,7 +2779,8 @@ class MapPageController(
     private fun showMoreMenu() {
         val hasSession = session != null
 
-        val items = ArrayList<Pair<String, () -> Unit>>(2)
+        // (图标资源 id, 文字, 动作) —— 图标 0 表示不带（2026-12-20）
+        val items = ArrayList<Triple<Int, String, () -> Unit>>(6)
 
         if (hasSession) {
             val r = preloadRadius
@@ -2755,8 +2789,10 @@ class MapPageController(
             } else {
                 activity.getString(R.string.map_radius_fmt, r)
             }
-            items += activity.getString(R.string.map_more_radius_fmt, radiusText) to
-                { showRadiusMenu() }
+            items += Triple(
+                R.drawable.widget_small_replay,
+                activity.getString(R.string.map_more_radius_fmt, radiusText),
+            ) { showRadiusMenu() }
         }
 
         /*
@@ -2778,11 +2814,17 @@ class MapPageController(
          * 但比「修复 DB」高得多，所以排在重新加载之前。
          */
         if (hasSession) {
-            items += activity.getString(R.string.map_more_jump) to { showTeleportDialog() }
+            items += Triple(
+                R.drawable.map_marker_distance,
+                activity.getString(R.string.map_more_jump),
+            ) { showTeleportDialog() }
         }
 
         if (hasSession) {
-            items += activity.getString(R.string.map_more_reload) to { reloadMap() }
+            items += Triple(
+                R.drawable.map_replay,
+                activity.getString(R.string.map_more_reload),
+            ) { reloadMap() }
         }
 
         /*
@@ -2792,7 +2834,10 @@ class MapPageController(
          * 放在 ⋮ 里，和「重新加载地图」一样属于工具类。
          */
         if (hasSession) {
-            items += activity.getString(R.string.map_more_repair_db) to { confirmRepairDb() }
+            items += Triple(
+                R.drawable.database_db,
+                activity.getString(R.string.map_more_repair_db),
+            ) { confirmRepairDb() }
         }
 
         /*
@@ -2804,7 +2849,7 @@ class MapPageController(
          */
 
         if (hasSession && hasStaleTempFiles()) {
-            items += activity.getString(R.string.map_more_sweep) to {
+            items += Triple(0, activity.getString(R.string.map_more_sweep)) {
                 val n = sweepStaleCopies()
                 setStatus(
                     if (n > 0) activity.getString(R.string.map_more_swept, n)
@@ -2832,8 +2877,12 @@ class MapPageController(
          *    菜单项是动作而不是选项，没有"当前选中"的概念。
          *    ListPopupWindow 就是干这个的。
          */
-        showDropdownMenu(btnMore, items.map { it.first }) { which ->
-            items.getOrNull(which)?.second?.invoke()
+        showDropdownMenu(
+            btnMore,
+            items.map { it.second },
+            items.map { it.first }.toIntArray(),
+        ) { which ->
+            items.getOrNull(which)?.third?.invoke()
         }
     }
 
@@ -2867,9 +2916,15 @@ class MapPageController(
      * @param labels  每行的文字
      * @param onPick  选中回调（下标）
      */
+    /**
+     * 下拉气泡。
+     *
+     * @param icons 与 [labels] 等长；0 表示这一行不带图标（2026-12-20 加）
+     */
     private fun showDropdownMenu(
         anchor: android.view.View?,
         labels: List<String>,
+        icons: IntArray = IntArray(0),
         onPick: (Int) -> Unit,
     ) {
         val a = anchor ?: return
@@ -2885,18 +2940,33 @@ class MapPageController(
             override fun getItem(position: Int): Any = labels[position]
             override fun getItemId(position: Int): Long = position.toLong()
             override fun getView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup?): android.view.View {
+                val d = ctx.resources.displayMetrics.density
                 val tv = (convertView as? TextView) ?: TextView(ctx).apply {
                     setPadding(
-                        (16 * ctx.resources.displayMetrics.density).toInt(),
-                        (11 * ctx.resources.displayMetrics.density).toInt(),
-                        (16 * ctx.resources.displayMetrics.density).toInt(),
-                        (11 * ctx.resources.displayMetrics.density).toInt(),
+                        (14 * d).toInt(), (11 * d).toInt(),
+                        (16 * d).toInt(), (11 * d).toInt(),
                     )
                     textSize = 14f
                     setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.app_text_primary))
                     AppFont.apply(this)
                 }
                 tv.text = labels[position]
+                /*
+                 * 图标（2026-12-20）。
+                 * 用 compound drawable 而不是横向 LinearLayout ——
+                 * 复用列表项能省一次 convertView 回收的麻烦，
+                 * 而且 drawablePadding 自动跟着文字的 baseline 走。
+                 */
+                val icon = if (position < icons.size) icons[position] else 0
+                if (icon != 0) {
+                    tv.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
+                    tv.compoundDrawablePadding = (10 * d).toInt()
+                    tv.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(
+                        androidx.core.content.ContextCompat.getColor(ctx, R.color.app_text_primary)
+                    )
+                } else {
+                    tv.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0)
+                }
                 return tv
             }
         }
@@ -2913,7 +2983,10 @@ class MapPageController(
             textSize = 14f * ctx.resources.displayMetrics.scaledDensity
         }
         val widest = labels.maxOfOrNull { paint.measureText(it) } ?: 0f
-        val wantW = (widest + 32f * density).toInt().coerceAtLeast((a.width + 16).coerceAtLeast(120))
+        // 有图标时每行右侧还要留出 24dp 图标 + 10dp 间距
+        val iconExtra = if (icons.any { it != 0 }) (34 * density).toInt() else 0
+        val wantW = (widest.toInt() + (30 * density).toInt() + iconExtra)
+            .coerceAtLeast((a.width + 16).coerceAtLeast(120))
 
         val pop = android.widget.ListPopupWindow(ctx).apply {
             setAdapter(adapter)
