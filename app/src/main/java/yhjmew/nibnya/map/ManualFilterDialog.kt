@@ -58,7 +58,18 @@ object ManualFilterDialog {
      */
     private fun key(s: String): String =
         s.trim().lowercase()
-            .replace(" ", "").replace("_", "").replace("　", "")
+            /*
+             * 所有"词间分隔符"一律抹掉（2026-12-21）。
+             *
+             * 用户原话：「无论他在对哪里进行有没有大小写都可以统一去
+             * 正确识别」。所以：
+             *   · 大小写 —— lowercase()
+             *   · 空格 —— 普通空格、全角空格、制表符
+             *   · 下划线 / 连字符 —— `the_end`、`the-end`
+             * 全部归一化掉。于是 `The End` / `the_end` / `the-end` /
+             * `THEEND` 都指向同一个键。
+             */
+            .replace(Regex("[\\s_\\-\u00B7\u30FB]+"), "")
             .removePrefix("minecraft:")
 
     // ── 实体 ──────────────────────────────────────────────
@@ -87,16 +98,26 @@ object ManualFilterDialog {
          *   · 中文显示名 鸡
          * 归一化会把大小写和空格抹平，所以用户怎么写都能命中。
          */
-        val index = HashMap<String, String>(known.size * 3)
+        /*
+         * 名字 → id。
+         *
+         * ⚠️ 用 putIfAbsent：不同实体可能**同名**。
+         * 实测 `zombie_villager` 和 `zombie_villager_v2` 的中文名都是
+         * 「僵尸村民」—— 后登记的会把先登记的顶掉，用户输「僵尸村民」
+         * 就永远只能拿到 v2。先出现的（通常是不带 _v2 的旧名）优先。
+         *
+         * id 本身的键是唯一的，直接 put。
+         */
+        val index = HashMap<String, String>(known.size * 4)
         known.forEach { id ->
             val short = id.substringAfter(':')
             index[key(short)] = id
             index[key(id)] = id
 
             // 中文名：翻译表里那条（跟界面语言无关，永远是中文那份）
-            zhNameOf(id)?.let { index[key(it)] = id }
+            zhNameOf(id)?.let { index.putIfAbsent(key(it), id) }
             // 英文名：短 id 去掉下划线就是（`zombie_pigman` → `zombiepigman`）
-            index[key(short.replace('_', ' '))] = id
+            index.putIfAbsent(key(short.replace('_', ' ')), id)
         }
 
         val out = LinkedHashSet<String>()
@@ -127,6 +148,17 @@ object ManualFilterDialog {
 
     /** `namespace` → 中文名。首次用到时读一次，之后常驻。 */
     private val zhEntityNames = HashMap<String, String>(256)
+
+    /**
+     * 全部已知实体的 id（`minecraft:xxx`）。
+     *
+     * 来源：中文翻译表。用户手输一个存档里暂时没有的种类时，
+     * 也先认出来加进筛选集合 —— 他可能只是还没走到那片区域。
+     */
+    fun allKnownEntityIds(): List<String> {
+        if (zhEntityNames.isEmpty()) loadZhEntityNames()
+        return zhEntityNames.keys.map { "minecraft:$it" }
+    }
 
     private fun loadZhEntityNames() {
         try {
@@ -169,8 +201,9 @@ object ManualFilterDialog {
          */
         val index = HashMap<String, Int>(BiomeColors.ALL_IDS.size * 2)
         BiomeColors.ALL_IDS.forEach { id ->
-            BiomeColors.nameOfAnyLanguage(id)?.forEach { nm ->
-                index[key(nm)] = id
+            BiomeColors.nameOfAnyLanguage(id).forEach { nm ->
+                // 同名时先出现的优先，别被后来的顶掉
+                index.putIfAbsent(key(nm), id)
             }
         }
 

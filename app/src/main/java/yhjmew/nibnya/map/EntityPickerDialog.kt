@@ -122,7 +122,11 @@ object EntityPickerDialog {
                     yhjmew.nibnya.R.string.filter_manual_entity,
                     yhjmew.nibnya.R.string.filter_manual_entity_hint,
                 ) { text ->
-                    val got = ManualFilterDialog.resolveEntities(text, all.keys)
+                    // 候选 = 存档里有的 + 全量已知识别的（手输未来会出现的种类也能先加进去）
+                    val got = ManualFilterDialog.resolveEntities(
+                        text,
+                        all.keys + ManualFilterDialog.allKnownEntityIds(),
+                    )
                     if (got.isEmpty()) {
                         android.widget.Toast.makeText(
                             ctx,
