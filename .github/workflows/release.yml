@@ -31,7 +31,7 @@ jobs:
 
       # 版本规则（用户约定）：
       #   tag 不带字母后缀  -> 正式版：assembleRelease + 正式 release（非 prerelease）
-      #   tag 带字母后缀    -> 测试版：assembleDebug  + prerelease
+      #   tag 带字母后缀    -> 测试版：assembleRelease + prerelease
       #   例：v1.0.4 正式 / v1.0.4a、v1.0.4b 测试
       - name: Decide build kind
         id: kind
@@ -61,16 +61,42 @@ jobs:
       - name: Grant gradlew permission
         run: chmod +x gradlew
 
-      # Debug 也用正式密钥：build.gradle 里 debug 块的 signingConfig
-      # 在 KEYSTORE_PATH 存在时会选用 signingConfigs.release。
-      # 没配 secret 的仓库（比如 fork）不会因此失败，会退回仓库内的 debugmt 签名。
+      # ── 正式密钥（2026-12-21）──
+      #
+      # 正常情况：从 KEYSTORE_BASE64 解出正式密钥库，debug / release 都用它签。
+      #
+      # 兜底：没配 secret（fork、或者 secret 意外被清掉）时不中断构建，
+      # 退回仓库里的 debugmt.keystore。**但会在步骤摘要里留一条醒目的警告**，
+      # 并且后面会校验签名的实际指纹 —— 发出去的包到底是不是正式签名，
+      # 以指纹为准，不以「有没有配 secret」为准。
       - name: Decode keystore
+        id: keystore
         run: |
           if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
             echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > app/nibnya.keystore
-            echo "Keystore decoded."
+            if [ -s app/nibnya.keystore ]; then
+              echo "official=true" >> "$GITHUB_OUTPUT"
+              echo "✅ Keystore decoded ($(stat -c%s app/nibnya.keystore) bytes) — signing with the OFFICIAL key."
+              echo "### ✅ 正式签名 / Official signing" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "official=false" >> "$GITHUB_OUTPUT"
+              echo "::error::KEYSTORE_BASE64 is set but decoded to an empty file."
+              echo "### ❌ 密钥解码为空 / Keystore decoded to an empty file" >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
           else
-            echo "No KEYSTORE_BASE64 secret; the build will fall back to the in-repo debug keystore."
+            # 兜底：不中断构建，但把话说明白
+            echo "official=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::KEYSTORE_BASE64 is not set — falling back to the in-repo debugmt.keystore. THIS BUILD IS NOT OFFICIALLY SIGNED."
+            {
+              echo "### ⚠️ 本次构建使用测试密钥 / This build is NOT officially signed"
+              echo ""
+              echo "\`KEYSTORE_BASE64\` 没有配置，已回退到仓库内的 \`debugmt.keystore\`。"
+              echo "这样的包**装不到已发布的正式版上**（签名冲突）。"
+              echo ""
+              echo "\`KEYSTORE_BASE64\` is missing; fell back to the in-repo \`debugmt.keystore\`."
+              echo "Such a build **cannot be installed over a released version** (signature mismatch)."
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Build APK
@@ -85,40 +111,85 @@ jobs:
           else
             echo "Signing with the fallback debug keystore."
           fi
-          if [ "${{ steps.kind.outputs.is_stable }}" = "true" ]; then
-            echo "正式版：assembleRelease"
-            ./gradlew assembleRelease --console=plain
-          else
-            echo "测试版：assembleDebug"
-            ./gradlew assembleDebug --console=plain
-          fi
+          # 两种版本都走 assembleRelease（2026-12-21 改）。
+          #
+          # 之前测试版(push 带字母的 tag)会 assembleDebug —— 那是另一套
+          # applicationId（.debug 后缀）和 versionName（-debug 后缀）的包，
+          # 用户装上去是「另一个应用」，跟正式版互不影响但也不能互相覆盖。
+          #
+          # 现在统一用 release 变体：
+          #   · 包名 yhjmew.nibnya（和正式版一致，能覆盖安装）
+          #   · 用正式密钥签名
+          #   · 只是 GitHub Release 上标记为 pre-release，功能上就是正式包的预发
+          echo "构建变体：assembleRelease（正式签名，测试版也用）"
+          ./gradlew assembleRelease --console=plain
 
 
       - name: Show APK info
-        run: |
-          if [ "${{ steps.kind.outputs.is_stable }}" = "true" ]; then
-            ls -l app/build/outputs/apk/release/
-          else
-            ls -l app/build/outputs/apk/debug/
-          fi
+        run: ls -l app/build/outputs/apk/release/
 
 
       - name: Rename APK
         id: apk
         run: |
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
-          if [ "${{ steps.kind.outputs.is_stable }}" = "true" ]; then
-            SRC=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
-            OUT="Nibnya-${TAG}-release.apk"
-          else
-            SRC=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
-            OUT="Nibnya-${TAG}-debug.apk"
-          fi
+          # 现在两种版本都是 release 变体，产物名统一
+          SRC=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          OUT="Nibnya-${TAG}-release.apk"
           cp "$SRC" "$OUT"
           echo "file=$OUT" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           ls -l "$OUT"
 
+
+      # ── 签名指纹校验（2026-12-21）──
+      #
+      # 这一步是「验证绿勾」的保险：
+      #   · 正式密钥可用时，包必须由正式证书签名，否则直接失败
+      #   · 回退到测试密钥时，不失败（是预期内的兜底），但在摘要里记一条
+      #
+      # 正式证书指纹（SHA-256）：
+      #   EF:DC:FA:62:32:C8:39:B5:99:46:19:F9:7D:99:0B:5C:91:A5:E5:82:
+      #   8A:9A:34:F4:E6:AD:70:57:9B:DB:26:40
+      - name: Verify APK signature
+        env:
+          OFFICIAL: ${{ steps.keystore.outputs.official }}
+        run: |
+          set -euo pipefail
+          APK="${{ steps.apk.outputs.file }}"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          echo "apksigner: $APKSIGNER"
+          # 单行管道：续行符后只要有一个空格就会断掉，别用多行
+          CERT=$("$APKSIGNER" verify --print-certs "$APK" | grep -i "SHA-256 digest" | head -n 1 | sed 's/.*digest: //' | tr 'A-F' 'a-f')
+          echo "APK: $APK"
+          echo "cert SHA-256: $CERT"
+
+          EXPECTED="efdcfa6232c839b5994619f97d990b5c91a5e5828a9a34f4e6ad70579bdb2640"
+
+          if [ "$CERT" = "$EXPECTED" ]; then
+            echo "✅ Signed with the OFFICIAL certificate."
+            echo "### ✅ APK 使用正式证书签名 / Signed with the official certificate" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [ "$OFFICIAL" = "true" ]; then
+            # 正式密钥明明解码出来了，包却不是正式签名 —— 一定哪里错了
+            echo "::error::Official keystore was decoded, but the APK is signed by $CERT instead of $EXPECTED."
+            echo "### ❌ 正式密钥已就绪，但 APK 不是正式签名" >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "实际指纹：\`$CERT\`" >> "$GITHUB_STEP_SUMMARY"
+            echo "预期指纹：\`$EXPECTED\`" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          # 兜底路径：测试密钥签名，只告警
+          echo "::warning::APK signed with a fallback key ($CERT) — not the official certificate."
+          {
+            echo "### ⚠️ APK 使用测试证书签名 / Signed with a fallback certificate"
+            echo ""
+            echo "实际指纹：\`$CERT\`"
+            echo "预期指纹：\`$EXPECTED\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Create release
         if: github.repository == 'yinghuajimew/Nibnya'
