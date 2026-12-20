@@ -1286,6 +1286,15 @@ The file will be removed permanently.</string>
     <string name="map_entity_added">Empty entity created — long-press the root node to add fields</string>
     <string name="map_entity_add_failed">Create failed</string>
     <string name="map_entity_unnamed">(unnamed entity)</string>
+    <string name="map_entity_empty_title">Empty entity</string>
+    <string name="map_entity_empty_msg">This record has no fields yet.
+
+Long-press the title (root node) → "Add TAG" and fill in at least:
+  · identifier (String) — entity id, e.g. minecraft:zombie
+  · Pos (List of 3 Floats) — x / y / z
+
+After saving, restart the game for it to take effect.</string>
+    <string name="sidebar_open">Open sidebar</string>
     <string name="map_pending_player_only">Player position pending</string>
     <string name="map_pending_spawn">Spawn → (%1$d, %2$d, %3$d)</string>
     <string name="map_keep_copies_label">Keep map work copies</string>

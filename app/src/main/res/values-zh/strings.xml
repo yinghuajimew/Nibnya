@@ -1284,6 +1284,15 @@ ID：%3$s
     <string name="map_entity_added">已创建空实体，长按根节点添加字段</string>
     <string name="map_entity_add_failed">创建失败</string>
     <string name="map_entity_unnamed">（未命名实体）</string>
+    <string name="map_entity_empty_title">空实体</string>
+    <string name="map_entity_empty_msg">这条记录还没有任何字段。
+
+长按标题（根节点）→「添加 TAG」，至少填入：
+  · identifier（String）— 实体 id，如 minecraft:zombie
+  · Pos（List，3 个 Float）— 坐标 x / y / z
+
+填完保存后，需要重启游戏才会生效。</string>
+    <string name="sidebar_open">打开侧栏</string>
     <string name="map_pending_player_only">玩家位置待保存</string>
     <string name="map_pending_spawn">重生点 → (%1$d, %2$d, %3$d)</string>
     <string name="map_keep_copies_label">保留地图工作副本</string>

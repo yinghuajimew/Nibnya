@@ -201,8 +201,15 @@ object BiomePickerDialog {
             val f = filter.trim().lowercase()
             val shown = ids.filter { id ->
                 if (f.isEmpty()) return@filter true
-                val name = BiomeColors.nameOf(id) ?: ""
-                name.lowercase().contains(f) || id.toString() == f
+                /*
+                 * 两种语言都搜（2026-12-21）。
+                 * 中文界面下搜 `the end` 也要能搜到「末地」，
+                 * 反过来英文界面下搜「末地」也要能搜到。
+                 */
+                val hitName = BiomeColors.nameOfAnyLanguage(id).any {
+                    it.lowercase().contains(f)
+                }
+                hitName || id.toString() == f
             }
 
             /*
@@ -356,10 +363,23 @@ object BiomePickerDialog {
             marginEnd = dp(ctx, 6)
         })
 
+        /*
+         * 名字后面带数字 id（2026-12-21）。
+         *
+         * 用户原话：「第一个群系后面没有对应的数字ID就可以像实体那样」。
+         *
+         * 数字 id 是存档里真正存的东西，也是手动输入的另一种写法，
+         * 用户想知道某个群系对应哪个 id 时不用去别处查。
+         *
+         * 另外把 maxLines 从 1 放到 2：两列的列表宽度有限，
+         * 「原始云杉针叶林 (160)」这种一行放不下，原来直接截成
+         * 「原始云杉针…」，现在折一行就能看全。
+         */
+        val name = BiomeColors.nameOf(id)
         val label = TextView(ctx).apply {
-            text = BiomeColors.nameOf(id) ?: "#$id"
+            text = if (name != null) "$name ($id)" else "#$id"
             textSize = 12.5f
-            maxLines = 1
+            maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         row.addView(label, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))

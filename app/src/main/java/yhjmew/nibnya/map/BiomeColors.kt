@@ -269,6 +269,23 @@ object BiomeColors {
     }
 
     /**
+     * 这个群系在**两种语言下**的所有名字（去重）。
+     *
+     * 2026-12-21 加：手动输入要能同时认出「末地」和 `The End`。
+     * 只查当前语言的话，中文界面下输英文名永远对不上。
+     */
+    fun nameOfAnyLanguage(id: Int): List<String> {
+        val a = NAMES[id]
+        val b = NAMES_EN[id]
+        return when {
+            a != null && b != null && a != b -> listOf(a, b)
+            a != null -> listOf(a)
+            b != null -> listOf(b)
+            else -> emptyList()
+        }
+    }
+
+    /**
      * 当前是不是英文界面。
      *
      * 读应用自己的 `app_language`（不是系统 locale）——

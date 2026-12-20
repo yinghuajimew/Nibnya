@@ -40,46 +40,110 @@ object ManualFilterDialog {
     fun split(text: String): List<String> =
         text.split(SEPARATORS).map { it.trim() }.filter { it.isNotEmpty() }
 
+    // ── 找到「这个 token 指的是哪一项」─────────────────────
+    //
+    // 2026-12-21 重写。原来的三个问题：
+    //
+    // ① 输入先按逗号/换行拆，再按空格拆一次 —— 于是 `the end`
+    //    被拆成 `the` + `end`，两个都匹配不上。带空格的英文名全废。
+    // ② 群系只拿「当前语言」的名字比 —— 中文界面下输 `the end`
+    //    永远匹配不到，因为那时 nameOf() 返回的是「末地」。
+    // ③ 用 `==` 比，大小写必须完全一致。
+
+    /**
+     * 归一化：去掉所有空白、转小写、去掉 `minecraft:` 前缀。
+     *
+     * 这样 `The End` / `theend` / `THE  END` / `minecraft:the_end`
+     * 都变成同一个键 `theend`。
+     */
+    private fun key(s: String): String =
+        s.trim().lowercase()
+            .replace(" ", "").replace("_", "").replace("　", "")
+            .removePrefix("minecraft:")
+
     // ── 实体 ──────────────────────────────────────────────
 
     /**
      * 把用户输入解析成实体 id 列表。
      *
-     * 支持的写法：
+     * 支持的写法（大小写随意，空格可有可无）：
      * ```
      * minecraft:chicken   完整 id
-     * chicken             不带命名空间
+     * chicken / Chicken   不带命名空间
      * 鸡                  中文名
-     * chicken 鸡          同一行两种写法（空格分开也算同一个）
      * ```
      *
-     * @param known 当前存档里出现过的实体 id（用于补命名空间）
-     * @return 解析成功的一批；解析不了的丢弃（调用方负责提示）
+     * @param known 候选实体 id（当前存档里出现过的，或全部已知的）
      */
     fun resolveEntities(text: String, known: Collection<String>): List<String> {
-        val byShort = known.associateBy { it.substringAfter(':').lowercase() }
+        if (known.isEmpty()) return emptyList()
+
+        /*
+         * 一张查找表：归一化后的写法 → 真实 id。
+         *
+         * 每个实体登记三份：
+         *   · 短 id      chicken
+         *   · 英文显示名 chicken（有翻译时用翻译，否则同短 id）
+         *   · 中文显示名 鸡
+         * 归一化会把大小写和空格抹平，所以用户怎么写都能命中。
+         */
+        val index = HashMap<String, String>(known.size * 3)
+        known.forEach { id ->
+            val short = id.substringAfter(':')
+            index[key(short)] = id
+            index[key(id)] = id
+
+            // 中文名：翻译表里那条（跟界面语言无关，永远是中文那份）
+            zhNameOf(id)?.let { index[key(it)] = id }
+            // 英文名：短 id 去掉下划线就是（`zombie_pigman` → `zombiepigman`）
+            index[key(short.replace('_', ' '))] = id
+        }
+
         val out = LinkedHashSet<String>()
 
+        // 先整段试一次 —— 用户可能只输了一个带空格的名字
+        index[key(text)]?.let { out.add(it) }
+
         split(text).forEach { token ->
-            // 一个 token 里可能还有空格（`chicken 鸡`），再拆一层
-            token.split(Regex("\\s+")).filter { it.isNotBlank() }.forEach { t ->
-                val norm = t.lowercase()
-                when {
-                    // 完整 id
-                    norm.contains(':') -> if (known.contains(norm)) out.add(norm)
-                    // 不带命名空间
-                    byShort.containsKey(norm) -> out.add(byShort.getValue(norm))
-                    // 中文名 / 带空格的英文名，靠 known 里的中文翻译匹配
-                    else -> {
-                        known.firstOrNull { id ->
-                            val zh = NbtTranslator.getItemTranslation(id)
-                            zh != null && zh == t
-                        }?.let { out.add(it) }
-                    }
-                }
-            }
+            index[key(token)]?.let { out.add(it) }
         }
         return out.toList()
+    }
+
+    /**
+     * 某个实体的中文名。
+     *
+     * `NbtTranslator.getEntityTranslation` 按**当前界面语言**返回，
+     * 英文界面下拿到的是英文 —— 那样中文输入就失效了。
+     * 这里直接读 assets 里那份中文表，保证任何语言下都能按中文匹配。
+     */
+    private fun zhNameOf(id: String): String? {
+        val cache = zhEntityNames
+        cache[id]?.let { return it }
+        if (cache.isEmpty()) loadZhEntityNames()
+        // id 可能带命名空间也可能不带
+        return zhEntityNames[id] ?: zhEntityNames[id.substringAfter(':')]
+    }
+
+    /** `namespace` → 中文名。首次用到时读一次，之后常驻。 */
+    private val zhEntityNames = HashMap<String, String>(256)
+
+    private fun loadZhEntityNames() {
+        try {
+            val ctx = yhjmew.nibnya.db.LevelDbEngine.appContextOrNull() ?: return
+            val text = ctx.assets.open("zh/entity_translation.json")
+                .bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val arr = com.google.gson.JsonParser.parseString(text).asJsonArray
+            arr.forEach { el ->
+                val o = el.asJsonObject
+                val ns = o.get("namespace")?.asString ?: return@forEach
+                val nm = o.get("name")?.asString ?: return@forEach
+                // 键用短名。known 里的 id 可能是 `minecraft:chicken`
+                // 也可能只是 `chicken`，两种都在 resolveEntities 里试。
+                zhEntityNames[ns] = nm
+            }
+        } catch (_: Throwable) {
+        }
     }
 
     // ── 群系 ──────────────────────────────────────────────
@@ -87,27 +151,39 @@ object ManualFilterDialog {
     /**
      * 把用户输入解析成群系 id 列表。
      *
-     * 支持的写法：
+     * 支持的写法（大小写随意，中英文都行）：
      * ```
      * 1            数字 id
      * 平原         中文名
-     * plains       英文名（只是颜色表里的 key，不保证全对）
+     * the end      英文名（带空格也没关系）
      * ```
      */
     fun resolveBiomes(text: String): List<Int> {
         val out = LinkedHashSet<Int>()
+
+        /*
+         * 两种语言的名字一起登记。
+         *
+         * 关键：不能只查当前语言 —— 中文界面下 nameOf() 是「末地」，
+         * 用户输 `the end` 就永远对不上（2026-12-21 修）。
+         */
+        val index = HashMap<String, Int>(BiomeColors.ALL_IDS.size * 2)
+        BiomeColors.ALL_IDS.forEach { id ->
+            BiomeColors.nameOfAnyLanguage(id)?.forEach { nm ->
+                index[key(nm)] = id
+            }
+        }
+
+        // 整段先试（单个带空格的名字）
+        index[key(text)]?.let { out.add(it) }
+
         split(text).forEach { t ->
-            val n = t.toIntOrNull()
+            val n = t.trim().toIntOrNull()
             if (n != null) {
                 if (BiomeColors.has(n)) out.add(n)
-            } else {
-                // 中文名匹配（大小写不敏感，去掉空格）
-                val target = t.replace(" ", "")
-                BiomeColors.ALL_IDS.firstOrNull { id ->
-                    val nm = BiomeColors.nameOf(id) ?: return@firstOrNull false
-                    nm.replace(" ", "") == target
-                }?.let { out.add(it) }
+                return@forEach
             }
+            index[key(t)]?.let { out.add(it) }
         }
         return out.toList()
     }

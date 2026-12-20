@@ -1,0 +1,17 @@
+<!--
+  ic_menu.xml
+
+  侧栏汉堡按钮的图标（2026-12-21 从 2.5 导入）。
+  原来是一个 `☰` 字符 —— 不同字体里宽度和基线都不一样，
+  和同排的其它图标对不齐。
+
+  颜色统一用 @color/app_text_primary，日夜两套主题都可见。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="@color/app_text_primary"
+        android:pathData="M3,18V16H21v2H3Zm0-5V11H21v2H3ZM3,8V6H21V8H3Z"/>
+</vector>

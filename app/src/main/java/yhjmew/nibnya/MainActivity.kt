@@ -800,6 +800,23 @@ class MainActivity : ComponentActivity() {
                     findViewById<Button?>(R.id.btn_save)?.isEnabled = !it
                 }
         }
+        /*
+         * 没选存档时藏起「撤销 / 重做」（2026-12-21）。
+         *
+         * 用户原话：「在没选择存档之前，撤销跟回滚，不应该展示出来」。
+         *
+         * 空状态下它们本来就点不动 —— 摆在那里只会让人以为是坏的。
+         * 跟着 currentWorldFolder 走，选了存档就一起出现。
+         */
+        lifecycleScope.launch {
+            worldVM.currentWorldFolder.collect { folder ->
+                val show = !folder.isNullOrBlank()
+                val vis = if (show) android.view.View.VISIBLE else android.view.View.GONE
+                findViewById<Button?>(R.id.btn_edit_undo)?.visibility = vis
+                findViewById<Button?>(R.id.btn_edit_redo)?.visibility = vis
+            }
+        }
+
         lifecycleScope.launch {
             worldVM.progressMessage.collect { if (it.isNotEmpty()) updateProgress(it) }
         }

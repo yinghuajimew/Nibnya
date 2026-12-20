@@ -334,6 +334,7 @@ class MapPageController(
 
         setupDrawer()
         setupFabs()
+        bindUndoVisibility()
         bindInteractionPause()
         updateDirtyUi()
 
@@ -1480,6 +1481,26 @@ class MapPageController(
     }
 
     // ── 浮动按钮（2026-12-09）──
+
+    /**
+     * 跟着存档状态显隐「撤销 / 重做」（2026-12-21）。
+     *
+     * 用户原话：「在没选择存档之前，撤销跟回滚，不应该展示出来」。
+     * 地图页顶栏那两个按钮在「未选择世界」的空状态下同样没有意义。
+     */
+    private fun bindUndoVisibility() {
+        activity.lifecycleScope.launch {
+            vm.currentWorldFolder.collect { folder ->
+                val vis = if (folder.isNullOrBlank()) {
+                    android.view.View.GONE
+                } else {
+                    android.view.View.VISIBLE
+                }
+                btnMapUndo?.visibility = vis
+                btnMapRedo?.visibility = vis
+            }
+        }
+    }
 
     private fun setupFabs() {
         /*

@@ -188,23 +188,25 @@
                         android:layout_marginBottom="4dp">
                         <!-- 减小底部间距 -->
 
-                        <!-- [修改] 侧边栏触发按钮 (汉堡菜单) -->
-                        <!-- 增加 elevation 确保浮在顶层 -->
-                        <!-- 增加 clickable 和 focusable 属性 -->
-                        <Button
+                        <!--
+                          侧边栏触发按钮（2026-12-21 换成图标）。
+
+                          原来是一个 `☰` 字符：不同字体里宽度和基线都不一样，
+                          和同排其它图标对不齐；「强制简洁按钮样式」下还会被
+                          主题改背景。改成 ImageButton + vector。
+                        -->
+                        <ImageButton
                             android:id="@+id/btn_open_drawer"
                             android:layout_width="45dp"
                             android:layout_height="45dp"
-                            android:text="☰"
-                            android:textAllCaps="false"
-                            android:textSize="24sp"
-                            android:textStyle="bold"
-                            android:textColor="@color/app_text_primary"
+                            android:src="@drawable/ic_menu"
                             android:background="#00000000"
-                            android:gravity="center"
-                            android:padding="0dp"
+                            android:scaleType="fitCenter"
+                            android:padding="10dp"
+                            android:tint="@color/app_text_primary"
                             android:layout_marginEnd="8dp"
                             android:elevation="10dp"
+                            android:contentDescription="@string/sidebar_open"
                             android:clickable="true"
                             android:focusable="true" />
 

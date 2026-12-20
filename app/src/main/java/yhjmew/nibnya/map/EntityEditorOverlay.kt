@@ -158,6 +158,21 @@ class EntityEditorOverlay(private val activity: MainActivity) {
 
         root?.visibility = View.VISIBLE
         render()
+
+        /*
+         * 空实体提示（2026-12-21）。
+         *
+         * 用户点「添加实体」建出来的是一个空 Compound，什么都不填的话
+         * 游戏会把它当成非法记录。直接告诉他下一步做什么，
+         * 比让他对着空列表发呆好。
+         */
+        if (data.size() == 0) {
+            FontAlertDialog.DlgBuilder(activity)
+                .setTitle(activity.getString(R.string.map_entity_empty_title))
+                .setMessage(activity.getString(R.string.map_entity_empty_msg))
+                .setPositiveButton(activity.getString(R.string.btn_ok), null)
+                .show()
+        }
     }
 
     fun close() {
