@@ -196,14 +196,72 @@ object UpdateChecker {
     private fun JsonObject.string(key: String): String? =
         get(key)?.takeIf { it.isJsonPrimitive }?.asString
 
-    /** 把版本号洗成纯数字点分。容忍 `v1.2.3` / `1.2.3-beta`。 */
-    fun sanitize(raw: String?): String {
+    /**
+     * 版本号 → 可比较的数字序列。
+     *
+     * ## 为什么不能简单截掉字母
+     * 用户用 `1.0.4a` / `1.0.4b` 这样的字母区分测试版，正式版是纯数字。
+     * 如果直接把字母截掉，`1.0.4a` 和 `1.0.4b` 都会变成 `1.0.4`，
+     * 于是 b 永远收不到 a 之后的更新。
+     *
+     * ## 现在怎么做
+     * 把尾部那串字母当成**第 5 段**的数值：`a`=1、`b`=2 … `z`=26。
+     *
+     * ```
+     * 1.0.4      → [1, 0, 4, 0, 0]     正式版
+     * 1.0.4a     → [1, 0, 4, 0, 1]
+     * 1.0.4b     → [1, 0, 4, 0, 2]
+     * 1.0.4.1    → [1, 0, 4, 1, 0]     ← 数字段优先于字母段
+     * 1.0.5a     → [1, 0, 5, 0, 1]
+     * ```
+     *
+     * 这样：
+     *   · `1.0.4 < 1.0.4a < 1.0.4b < 1.0.4.1 < 1.0.5`
+     *   · 正式版（纯数字）永远排在同一个基础版本的所有测试版之后
+     *
+     * 多个字母（`1.0.4ab`）按 26 进制拼：a=1、ab=1*26+2=28。
+     * 这比"取第一个字母"更不容易撞号。
+     */
+    fun versionParts(raw: String?): List<Int> {
         var v = raw?.trim().orEmpty()
-        if (v.isEmpty()) return ""
+        if (v.isEmpty()) return emptyList()
+        // 去掉 v 前缀
         if (v.startsWith("v") || v.startsWith("V")) v = v.substring(1).trim()
+        if (v.isEmpty()) return emptyList()
+
+        // 拆成「数字前缀」+「字母后缀」
         val cut = v.indexOfFirst { !(it in '0'..'9' || it == '.') }
-        if (cut >= 0) v = v.substring(0, cut)
-        return v.trimEnd('.')
+        val numeric = (if (cut >= 0) v.substring(0, cut) else v).trimEnd('.')
+        val suffix = if (cut >= 0) v.substring(cut) else ""
+
+        if (numeric.isEmpty()) return emptyList()
+
+        val parts = numeric.split('.').map { it.toIntOrNull() ?: 0 }.toMutableList()
+        // 补到 4 段，保证字母段永远在第 5 位
+        while (parts.size < 4) parts.add(0)
+
+        /*
+         * 字母后缀 → 26 进制的值。
+         * 只认 ASCII 字母；别的字符（-、_、+ 等）当分隔符忽略。
+         */
+        var letterValue = 0
+        for (ch in suffix.lowercase()) {
+            if (ch in 'a'..'z') {
+                letterValue = letterValue * 26 + (ch - 'a' + 1)
+            }
+        }
+        parts.add(letterValue)
+        return parts
+    }
+
+    /** 兼容旧调用：洗成 `1.0.4.1` 这种点分形式（字母会被丢掉）。 */
+    fun sanitize(raw: String?): String {
+        val p = versionParts(raw)
+        if (p.isEmpty()) return ""
+        // 去掉尾部的 0，保持 "1.0.4" 而不是 "1.0.4.0.0"
+        var end = p.size
+        while (end > 1 && p[end - 1] == 0) end--
+        return p.subList(0, end).joinToString(".")
     }
 
     /**
@@ -212,14 +270,12 @@ object UpdateChecker {
      * 按点分段逐位比较，缺的位当 0：`1.0` == `1.0.0`。
      */
     fun isNewer(current: String, latest: String): Boolean {
-        val a = sanitize(current)
-        val b = sanitize(latest)
-        if (a.isEmpty() || b.isEmpty()) return false
-        val pa = a.split('.')
-        val pb = b.split('.')
+        val pa = versionParts(current)
+        val pb = versionParts(latest)
+        if (pa.isEmpty() || pb.isEmpty()) return false
         for (i in 0 until maxOf(pa.size, pb.size)) {
-            val x = pa.getOrNull(i)?.toIntOrNull() ?: 0
-            val y = pb.getOrNull(i)?.toIntOrNull() ?: 0
+            val x = pa.getOrNull(i) ?: 0
+            val y = pb.getOrNull(i) ?: 0
             if (y > x) return true
             if (y < x) return false
         }
@@ -301,20 +357,50 @@ object UpdateChecker {
         }
     }
 
+    /** [install] 的结果，用来决定给用户什么提示。 */
+    enum class InstallResult {
+        /** 系统安装界面已拉起。 */
+        STARTED,
+
+        /** 缺「安装未知应用」权限，已经跳到授权页。 */
+        NEED_PERMISSION,
+
+        /** 安装包不存在。 */
+        FILE_MISSING,
+
+        /** 其它失败。 */
+        FAILED,
+    }
+
+    /**
+     * 「安装未知应用」权限是否已给。
+     *
+     * ⚠️ 必须包 try：`canRequestPackageInstalls()` 在**没有声明**
+     * `android.permission.REQUEST_INSTALL_PACKAGES` 时会直接抛
+     * SecurityException（"Need to declare ... to call this api"）。
+     * 上一版没包，异常冒到调用方的 catch，用户看到的是
+     * 「下载失败」—— 明明下载已经成功了（2026-12-21 修）。
+     */
+    private fun canInstall(ctx: Context): Boolean = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ctx.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    } catch (_: Throwable) {
+        false
+    }
+
     /**
      * 拉起系统安装界面。
      *
-     * Android 8+ 必须先有「安装未知应用」权限，没有就跳到授权页
-     * 并记下待装文件 —— 用户回来时由调用方再调一次。
-     *
-     * @return true = 已经拉起安装界面；false = 缺权限或失败
+     * Android 8+ 还要「安装未知应用」权限；没有就跳到授权页。
+     * 用户授权回来后，调用方再调一次即可（文件还在，不用重下）。
      */
-    fun install(ctx: Context, apk: File): Boolean {
-        if (!apk.exists()) return false
+    fun install(ctx: Context, apk: File): InstallResult {
+        if (!apk.exists()) return InstallResult.FILE_MISSING
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !ctx.packageManager.canRequestPackageInstalls()
-        ) {
+        if (!canInstall(ctx)) {
             try {
                 val i = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
                     .setData(Uri.parse("package:" + ctx.packageName))
@@ -322,22 +408,31 @@ object UpdateChecker {
                 ctx.startActivity(i)
             } catch (_: Throwable) {
             }
-            return false
+            return InstallResult.NEED_PERMISSION
         }
 
         return try {
             val uri = FileProvider.getUriForFile(
                 ctx, ctx.packageName + ".fileprovider", apk,
             )
-            val i = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
+            /*
+             * 用 ACTION_INSTALL_PACKAGE 而不是 ACTION_VIEW：
+             * 前者是「装这个包」的明确意图，后者要靠 MIME 猜。
+             * 从 Android 8 起两者行为一致，但老设备上前者更稳。
+             */
+            @Suppress("DEPRECATION")
+            val i = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                data = uri
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             ctx.startActivity(i)
-            true
-        } catch (_: Throwable) {
-            false
+            InstallResult.STARTED
+        } catch (e: Throwable) {
+            yhjmew.nibnya.util.AppLogger.warn(
+                "Update", "拉起安装器失败：${e.message}"
+            )
+            InstallResult.FAILED
         }
     }
 

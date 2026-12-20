@@ -587,6 +587,7 @@ Delete them as well?</string>
     <string name="update_failed">Update check failed</string>
     <string name="update_download_failed">Download failed</string>
     <string name="update_need_install_perm">"Install unknown apps" permission is required</string>
+    <string name="update_install_failed">Could not open the installer</string>
     <string name="update_check_now">Check for updates</string>
     <string name="update_auto_check">Check for updates at startup</string>
     <string name="update_auto_check_desc">Only notifies when a new version exists</string>

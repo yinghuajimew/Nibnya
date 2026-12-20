@@ -182,8 +182,22 @@ object UpdateUi {
                 }
                 withContext(Dispatchers.Main) {
                     if (pd.isShowing) pd.dismiss()
-                    if (!UpdateChecker.install(act, file)) {
-                        act.toast(act.getString(R.string.update_need_install_perm))
+                    /*
+                     * 按结果给不同提示（2026-12-21）。
+                     *
+                     * 原来只有成功/失败两态 —— 上一版缺
+                     * REQUEST_INSTALL_PACKAGES 时异常冒到下面那个
+                     * catch，用户看到「下载失败」，其实下载早就好了。
+                     * 现在把「缺权限」单独拿出来说清楚。
+                     */
+                    when (UpdateChecker.install(act, file)) {
+                        UpdateChecker.InstallResult.STARTED -> Unit
+                        UpdateChecker.InstallResult.NEED_PERMISSION ->
+                            act.toast(act.getString(R.string.update_need_install_perm))
+                        UpdateChecker.InstallResult.FILE_MISSING ->
+                            act.toast(act.getString(R.string.update_download_failed))
+                        UpdateChecker.InstallResult.FAILED ->
+                            act.toast(act.getString(R.string.update_install_failed))
                     }
                 }
             } catch (e: Throwable) {

@@ -588,6 +588,7 @@
     <string name="update_failed">检查更新失败</string>
     <string name="update_download_failed">下载失败</string>
     <string name="update_need_install_perm">需要「安装未知应用」权限才能继续</string>
+    <string name="update_install_failed">拉起安装界面失败</string>
     <string name="update_check_now">检查更新</string>
     <string name="update_auto_check">启动时自动检查更新</string>
     <string name="update_auto_check_desc">只在发现新版本时提示，不会打扰你</string>

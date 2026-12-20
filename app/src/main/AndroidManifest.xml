@@ -14,6 +14,19 @@
     -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!--
+      安装 APK（2026-12-21）。
+
+      ⚠️ 没有它的话 canRequestPackageInstalls() 会直接抛
+      SecurityException（"Need to declare android.permission.
+      REQUEST_INSTALL_PACKAGES to call this api"），
+      应用内安装更新就完全走不通。
+
+      注意它**不是**运行时权限：不需要 requestPermissions()，
+      用户在系统设置里给「安装未知应用」授权即可。
+    -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- Shizuku 权限 -->
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
