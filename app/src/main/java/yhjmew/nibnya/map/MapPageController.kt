@@ -2634,17 +2634,45 @@ class MapPageController(
     }
 
     /**
-     * 「添加实体」入口（2026-12-20）。
+     * 「添加实体」：在这个区块建一条**空**记录（2026-12-20）。
      *
-     * TODO 等用户确认语义：
-     *   · 是在这一格新建一只指定种类的实体？
-     *   · 还是把某个已有的实体搬过来？
-     * 「弹出玩家所长按后第一个图片的列表」—— 那正是
-     * EntityPickerDialog（图标 + 名称 + 勾选框），所以先按
-     * 「选种类 → 在这个区块生成」来做。
+     * 用户原话：「创建一个空的数据就像全局数据里面的那些旧版本没有的，
+     * 但是可以创建空的数据出来，但是所有东西只能让玩家自己去填写。
+     * 就相当于一个空位，然后由玩家自己长按根节点去添加」。
+     *
+     * 所以这里只写一个空 Compound，不填 identifier / Pos —— 填半个
+     * 假实体的后果是游戏把它当成未知实体直接删掉。
      */
     private fun addEntityHere(cx: Int, cz: Int) {
-        setStatus("addEntityHere: $cx, $cz")
+        val s = session ?: return
+        activity.lifecycleScope.launch {
+            val uid = withContext(Dispatchers.IO) {
+                try {
+                    s.addEmptyEntity(cx, cz, currentDim)
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            if (uid == null) {
+                setStatus(activity.getString(R.string.map_entity_add_failed))
+                return@launch
+            }
+
+            // 实体层重扫，让新记录出现在下一次长按列表里
+            val list = withContext(Dispatchers.IO) {
+                try { s.entities(currentDim) } catch (_: Throwable) { emptyList() }
+            }
+            mapView?.setEntities(list)
+
+            setStatus(activity.getString(R.string.map_entity_added))
+
+            /*
+             * 建完直接打开编辑器 —— 空记录在列表里显示成「?」，
+             * 让用户先去找它再点一次是多余的。这里直接进根节点，
+             * 他长按根节点就能开始加字段。
+             */
+            openEntityEditor(uid)
+        }
     }
 
     private fun openEntityEditor(uid: Long) {

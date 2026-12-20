@@ -1,6 +1,7 @@
 package yhjmew.nibnya.map
 
 import android.content.Context
+import com.google.gson.JsonObject
 import yhjmew.nibnya.db.PlayerDbManager
 import yhjmew.nibnya.util.AppLogger
 import yhjmew.nibnya.world.WorksDirs
@@ -1200,6 +1201,71 @@ class MapSession private constructor(
         // 实体的维度 / 区块归属由 digp 记录，本方法不碰它 ——
         // 改坐标不需要同步摘要，游戏自己会重建。
         return database().putRaw(actorKey(uid), raw)
+    }
+
+    /**
+     * 新建一条空实体（2026-12-20）。
+     *
+     * 用户原话：「创建一个空的数据就像全局数据里面的那些旧版本没有的，
+     * 但是可以创建空的数据出来，但是所有东西只能让玩家自己去填写。
+     * 就相当于一个空位，然后由玩家自己长按根节点去添加」。
+     *
+     * 所以这里**只写一个空 Compound**，不塞 identifier、Pos 或任何
+     * 猜测字段 —— 塞半个假实体的后果是游戏把它当成未知实体直接删掉，
+     * 用户填到一半就没了。
+     *
+     * 写入两处：
+     *   1. `actorprefix` + uid      —— 实体本体（空 NBT）
+     *   2. 对应区块的 digp 值追加 uid —— 否则下次扫描找不到它属于哪个区块
+     *
+     * @param cx 区块 x
+     * @param cz 区块 z
+     * @return 新 uid；失败返回 null
+     */
+    fun addEmptyEntity(cx: Int, cz: Int, dim: Int): Long? = try {
+        val db = database().rawDb()
+
+        // 生成一个没被占用的 uid（8 字节，随便取但不重复）
+        var uid = 0L
+        var tries = 0
+        while (tries < 64) {
+            uid = java.util.UUID.randomUUID().mostSignificantBits
+            if (db.get(actorKey(uid)) == null) break
+            tries++
+        }
+        if (tries >= 64) return null
+
+        // 空 NBT：一个什么都没有的 Compound
+        val raw = yhjmew.nibnya.nbt.BedrockParser.writeToBytes(JsonObject())
+        if (!database().putRaw(actorKey(uid), raw)) return null
+
+        // digp：把 uid 追加到该区块那条记录后面
+        val dk = digestKey(cx, cz, dim)
+        val old = db.get(dk)
+        val add = ByteArray(8)
+        for (i in 0 until 8) add[i] = ((uid ushr (8 * i)) and 0xFF).toByte()
+        val merged = if (old == null) add else old + add
+        if (!database().putRaw(dk, merged)) {
+            // 索引写失败就把本体也撤掉，别留一条孤儿
+            db.delete(actorKey(uid))
+            return null
+        }
+        uid
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** `"digp"` + x:i32 + z:i32 [+ dim:i32]，全部小端。 */
+    private fun digestKey(cx: Int, cz: Int, dim: Int): ByteArray {
+        val prefix = "digp".toByteArray(Charsets.UTF_8)
+        val size = if (dim == 0) 12 else 16
+        val k = ByteArray(size)
+        System.arraycopy(prefix, 0, k, 0, prefix.size)
+        val buf = java.nio.ByteBuffer.wrap(k).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        buf.putInt(4, cx)
+        buf.putInt(8, cz)
+        if (dim != 0) buf.putInt(12, dim)
+        return k
     }
 
     /**

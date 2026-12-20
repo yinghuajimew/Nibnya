@@ -1281,6 +1281,9 @@ ID：%3$s
     <string name="map_entity_delete_confirm">确定要删除这只实体吗？</string>
     <string name="map_entity_deleted">已删除</string>
     <string name="map_entity_delete_failed">删除失败</string>
+    <string name="map_entity_added">已创建空实体，长按根节点添加字段</string>
+    <string name="map_entity_add_failed">创建失败</string>
+    <string name="map_entity_unnamed">（未命名实体）</string>
     <string name="map_pending_player_only">玩家位置待保存</string>
     <string name="map_pending_spawn">重生点 → (%1$d, %2$d, %3$d)</string>
     <string name="map_keep_copies_label">保留地图工作副本</string>

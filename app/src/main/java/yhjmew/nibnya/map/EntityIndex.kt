@@ -175,8 +175,28 @@ class EntityIndex(private val db: LevelDb) {
      * 长按区块 →「编辑实体」用它。全量扫一遍再按区块过滤 ——
      * 摘要表本来就是全库扫的产物，没有更省的路。
      */
-    fun entitiesInChunk(cx: Int, cz: Int, dim: Int): List<Record> =
-        scanRecords(dim).filter { it.chunkX == cx && it.chunkZ == cz }
+    fun entitiesInChunk(cx: Int, cz: Int, dim: Int): List<Record> {
+        val all = scanRecords(dim)
+        val hit = all.filter { it.chunkX == cx && it.chunkZ == cz }
+        if (hit.isNotEmpty()) return hit
+
+        /*
+         * 兜底：空实体（2026-12-20）。
+         *
+         * 「添加实体」建的空壳没有 Pos，坐标读成 0,0,0，
+         * 区块归属由 digp 决定 —— 但如果 digp 还没写（新建的记录），
+         * chunkX/chunkZ 会按 floorDiv(0,16) 算成 0,0，
+         * 用户长按别的区块就永远看不到它。
+         *
+         * 这里把「没有任何内容的记录」在本维度全部收进来，
+         * 让用户至少能在某个区块里找到它并开始填字段。
+         */
+        return all.filter {
+            it.entity.typeId.isBlank() &&
+                Math.floorDiv(it.entity.x.toInt(), 16) == 0 &&
+                Math.floorDiv(it.entity.z.toInt(), 16) == 0
+        }
+    }
 
     /** 把一条 digp 的键/值并进 uid→(维度,区块) 表。 */
     private fun readDigestEntry(
@@ -217,21 +237,31 @@ class EntityIndex(private val db: LevelDb) {
         return v
     }
 
+    /**
+     * 解析一条实体 NBT。
+     *
+     * 允许「空壳」（2026-12-20）：用户点「添加实体」时建的是一条
+     * 什么都没有的记录，等着他自己长按根节点往里加字段。
+     *
+     * 这种记录没有 identifier / Pos，按老逻辑会被 return null 直接
+     * 丢掉 —— 结果就是「建了但列表里看不到」。
+     * 现在缺字段就给默认值：
+     *   · identifier 缺失 → 空串（列表显示成「»？」）
+     *   · Pos 缺失       → 0,0,0（排序时排在最后，见 entitiesInChunk）
+     */
     private fun parse(raw: ByteArray): MapEntity? = try {
         val json = BedrockParser.parseBytes(raw) ?: return null
 
-        val typeId = strOf(json.get("identifier")) ?: return null
-        val v = json.get("Pos")?.takeIf { it.isJsonObject }
-            ?.asJsonObject?.get("v") ?: return null
-        if (!v.isJsonArray) return null
-        val arr = v.asJsonArray
-        if (arr.size() < 3) return null
-        if (!arr[0].isJsonPrimitive || !arr[2].isJsonPrimitive) return null
+        val typeId = strOf(json.get("identifier")) ?: ""
+        val v = json.get("Pos")?.takeIf { it.isJsonObject }?.asJsonObject?.get("v")
+        val arr = if (v != null && v.isJsonArray) v.asJsonArray else null
+        val ok = arr != null && arr.size() >= 3 &&
+            arr[0].isJsonPrimitive && arr[2].isJsonPrimitive
 
         MapEntity(
-            x = arr[0].asDouble,
-            y = arr[1].takeIf { it.isJsonPrimitive }?.asDouble ?: 0.0,
-            z = arr[2].asDouble,
+            x = if (ok) arr!![0].asDouble else 0.0,
+            y = if (ok) (arr!![1].takeIf { it.isJsonPrimitive }?.asDouble ?: 0.0) else 0.0,
+            z = if (ok) arr!![2].asDouble else 0.0,
             typeId = typeId,
         )
     } catch (_: Throwable) {

@@ -209,7 +209,15 @@ object EntityNbtPickerDialog {
                 orientation = LinearLayout.VERTICAL
             }
             col.addView(TextView(ctx).apply {
-                text = EntityPickerDialog.entityName(rec.entity.typeId)
+                /*
+                 * 空实体没有 identifier，名字会是空串（2026-12-20）。
+                 * 显示成「（未命名实体）」，让用户知道这条是占位记录。
+                 */
+                text = if (rec.entity.typeId.isBlank()) {
+                    ctx.getString(yhjmew.nibnya.R.string.map_entity_unnamed)
+                } else {
+                    EntityPickerDialog.entityName(rec.entity.typeId)
+                }
                 textSize = 14f
                 setTextColor(textColor)
                 maxLines = 2
