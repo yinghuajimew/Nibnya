@@ -575,6 +575,21 @@ Delete them as well?</string>
     <string name="thread_count_auto">Auto</string>
     <string name="title_custom_thread_count">Custom thread count</string>
     <string name="msg_thread_count_invalid">Please enter a number between 1 and 10000</string>
+    <string name="update_title">Update available</string>
+    <string name="update_found_fmt">Current %1$s → new %2$s</string>
+    <string name="update_download">Download</string>
+    <string name="update_later">Later</string>
+    <string name="update_pick_source">Choose a download source</string>
+    <string name="update_downloading">Downloading update</string>
+    <string name="update_progress_fmt">%1$d%%  (%2$s / %3$s)</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_latest">You are on the latest version</string>
+    <string name="update_failed">Update check failed</string>
+    <string name="update_download_failed">Download failed</string>
+    <string name="update_need_install_perm">"Install unknown apps" permission is required</string>
+    <string name="update_check_now">Check for updates</string>
+    <string name="update_auto_check">Check for updates at startup</string>
+    <string name="update_auto_check_desc">Only notifies when a new version exists</string>
     <string name="welcome_title">Welcome to Nibnya</string>
     <string name="welcome_version">Version %1$s</string>
     <string name="welcome_body"><![CDATA[An apology first — this release took far longer than planned, nearly three months.<br><br>The reason is simple: the map half was rewritten from scratch. Terrain rendering, biome prediction, entity indexing and chunk editing could each be a feature on their own, yet they only work when they fit together. Two rewrites happened along the way (one for the map tile structure, one for the entity read/write path), so the date kept slipping.<br><br>The current build is usable: NBT editing on the home page, terrain on the map, teleporting the player, editing entities — all working. But this is not the end; more features are coming. Progress is posted in the group.<br><br><font color="#888888">— For issues, progress or the roadmap:</font><br><br>QQ group: <a href="https://qm.qq.com/cgi-bin/qm/qr?_wv=1027&amp;group_code=1077349003">Join (1077349003)</a><br>Bilibili: <a href="https://space.bilibili.com/648037057">Open</a><br>GitHub: <a href="https://github.com/yinghuajimew/Nibnya">Open</a><br>Discord: <a href="https://discord.gg/JpUMJYyxcE">Join</a><br>Telegram: <a href="https://t.me/Nibnya">Join</a><br><br><font color="#888888">Thanks to Yejdhi and the LeviMC members for the ideas.</font>]]></string>

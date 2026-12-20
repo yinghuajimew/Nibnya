@@ -1,0 +1,358 @@
+package yhjmew.nibnya.update
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInfo
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import androidx.core.content.FileProvider
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * 在线更新（2026-12-21）。
+ *
+ * ## 来源
+ * 参考 `C:\AI文件夹\oreui-packer` 的实现（那个项目已经跑熟了），
+ * 但不是照搬：
+ *   · 它是 Java + OkHttp + AppCompat，本项目没有这些依赖
+ *   · 它的更新源是写死的四条，本项目留给调用方决定
+ *
+ * ## 清单格式（update.json）
+ * ```json
+ * {
+ *   "version": "1.0.5",
+ *   "changelog": { "zh": "...", "en": "..." },
+ *   "downloadSources": [
+ *     { "name": "GitHub", "url": "https://.../app.apk", "region": "海外" }
+ *   ]
+ * }
+ * ```
+ * 只读这几个字段。`forceUpdate` / `minVersion` / `versionCode` 暂不处理 ——
+ * 用户明确要求「只做普通提示」，不做强制更新。
+ *
+ * ## 为什么用 HttpURLConnection 而不是 OkHttp
+ * 只有一个 GET 请求，犯不上为此引一个 2MB 的依赖。
+ * 项目里到处是 `java.net` + 协程，保持一致。
+ */
+object UpdateChecker {
+
+    /** 检查结果。 */
+    sealed class Result {
+        /** 有新版。 */
+        data class Available(
+            val version: String,
+            val changelog: String,
+            val sources: List<Source>,
+        ) : Result()
+
+        /** 已是最新。 */
+        object UpToDate : Result()
+
+        /** 检查失败（网络、解析、所有源都不通）。 */
+        data class Failed(val message: String) : Result()
+    }
+
+    /** 一个下载源。 */
+    data class Source(val name: String, val url: String, val region: String)
+
+    /**
+     * 清单地址列表，按顺序尝试，第一个成功就停。
+     *
+     * ## 顺序有讲究
+     * Cloudflare Pages 放第一条：国内外都能访问，大陆用户命中它最快。
+     * GitHub raw 放第二条兜底 —— raw.githubusercontent.com 在大陆
+     * 经常超时，放前面会让那边的用户每次启动都白等 8 秒。
+     *
+     * 两个源的 `update.json` 内容必须一致（同一个 docs/ 目录推上去）。
+     */
+    private val MANIFEST_URLS = arrayOf(
+        "https://nibnya.pages.dev/update.json",       // Cloudflare Pages（国内外）
+        "https://raw.githubusercontent.com/yinghuajimew/Nibnya/main/docs/update.json",
+    )
+
+    /** 单次请求超时。三个源都不通时最坏要等这么久 ×源数。 */
+    private const val TIMEOUT_MS = 8000
+
+    /** 当前版本名（`versionName`）。 */
+    fun currentVersion(ctx: Context): String = try {
+        @Suppress("DEPRECATION")
+        val info: PackageInfo = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+        info.versionName ?: "0"
+    } catch (_: Throwable) {
+        "0"
+    }
+
+    /**
+     * 检查更新。**必须在协程里调用** —— 内部用 [Dispatchers.IO]。
+     */
+    suspend fun check(ctx: Context): Result = withContext(Dispatchers.IO) {
+        var lastError = ""
+        for (url in MANIFEST_URLS) {
+            try {
+                val json = fetch(url) ?: continue
+                return@withContext parse(ctx, json)
+            } catch (e: Throwable) {
+                lastError = e.message ?: e.javaClass.simpleName
+                yhjmew.nibnya.util.AppLogger.warn(
+                    "Update", "更新源失败 $url：$lastError"
+                )
+            }
+        }
+        Result.Failed(lastError)
+    }
+
+    /**
+     * 拉一个 JSON 文本。
+     *
+     * `Accept-Encoding: identity` 是必须的：GitHub raw 会按 gzip 返回，
+     * 而 HttpURLConnection **不会**自动解压（它只在客户端显式声明 gzip
+     * 时才解），不写这一行拿到的就是乱码。
+     */
+    private fun fetch(url: String): String? {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = TIMEOUT_MS
+            readTimeout = TIMEOUT_MS
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "Nibnya-Android")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Accept-Encoding", "identity")
+            setRequestProperty("Cache-Control", "no-cache")
+        }
+        return try {
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                throw IllegalStateException("HTTP $code")
+            }
+            val text = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val trimmed = text.trim().removePrefix("\uFEFF")
+            if (!trimmed.startsWith("{")) {
+                throw IllegalStateException("不是 JSON")
+            }
+            trimmed
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** 解析清单并和当前版本比较。 */
+    private fun parse(ctx: Context, json: String): Result {
+        val root = JsonParser.parseString(json).asJsonObject
+
+        val latest = sanitize(root.string("version") ?: return Result.Failed("清单缺少 version"))
+        val current = sanitize(currentVersion(ctx))
+
+        if (!isNewer(current, latest)) return Result.UpToDate
+
+        // 更新日志：按应用自己的语言取，不是系统语言
+        val changelog = pickChangelog(ctx, root)
+
+        val sources = ArrayList<Source>()
+        root.getAsJsonArray("downloadSources")?.forEach { el ->
+            val o = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+            val url = o.string("url") ?: return@forEach
+            sources.add(
+                Source(
+                    name = o.string("name") ?: "镜像",
+                    url = url,
+                    region = o.string("region") ?: "",
+                )
+            )
+        }
+
+        return Result.Available(latest, changelog, sources)
+    }
+
+    private fun pickChangelog(ctx: Context, root: JsonObject): String {
+        val obj = root.get("changelog")
+        // 新格式：{"zh":"...","en":"..."}
+        if (obj != null && obj.isJsonObject) {
+            val o = obj.asJsonObject
+            val zh = o.string("zh")
+            val en = o.string("en")
+            return if (isChinese(ctx)) (zh ?: en ?: "") else (en ?: zh ?: "")
+        }
+        // 旧格式：直接一个字符串
+        return root.string("changelog") ?: ""
+    }
+
+    /** 应用自身的语言（不是系统语言）。 */
+    private fun isChinese(ctx: Context): Boolean = try {
+        val lang = ctx.getSharedPreferences("nbt_config", Context.MODE_PRIVATE)
+            .getString("app_language", null)
+            ?: if (java.util.Locale.getDefault().language.contains("zh")) "zh" else "en"
+        lang == "zh"
+    } catch (_: Throwable) {
+        java.util.Locale.getDefault().language.contains("zh")
+    }
+
+    private fun JsonObject.string(key: String): String? =
+        get(key)?.takeIf { it.isJsonPrimitive }?.asString
+
+    /** 把版本号洗成纯数字点分。容忍 `v1.2.3` / `1.2.3-beta`。 */
+    fun sanitize(raw: String?): String {
+        var v = raw?.trim().orEmpty()
+        if (v.isEmpty()) return ""
+        if (v.startsWith("v") || v.startsWith("V")) v = v.substring(1).trim()
+        val cut = v.indexOfFirst { !(it in '0'..'9' || it == '.') }
+        if (cut >= 0) v = v.substring(0, cut)
+        return v.trimEnd('.')
+    }
+
+    /**
+     * [latest] 是否比 [current] 新。
+     *
+     * 按点分段逐位比较，缺的位当 0：`1.0` == `1.0.0`。
+     */
+    fun isNewer(current: String, latest: String): Boolean {
+        val a = sanitize(current)
+        val b = sanitize(latest)
+        if (a.isEmpty() || b.isEmpty()) return false
+        val pa = a.split('.')
+        val pb = b.split('.')
+        for (i in 0 until maxOf(pa.size, pb.size)) {
+            val x = pa.getOrNull(i)?.toIntOrNull() ?: 0
+            val y = pb.getOrNull(i)?.toIntOrNull() ?: 0
+            if (y > x) return true
+            if (y < x) return false
+        }
+        return false
+    }
+
+    // ── 下载与安装 ────────────────────────────────────────────
+
+    /**
+     * 下载目录：`<外部私有目录>/Download/updates`。
+     *
+     * 放外部私有目录而不是公共 Download/：不需要存储权限，
+     * 卸载应用时系统会一起清掉，不会在用户手机里留垃圾。
+     */
+    fun downloadDir(ctx: Context): File {
+        val base = ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: File(ctx.filesDir, "downloads")
+        return File(base, "updates").apply { if (!exists()) mkdirs() }
+    }
+
+    /**
+     * 下载 APK。
+     *
+     * @param onProgress `(已下载字节, 总字节)`；总字节未知时为 -1
+     * @return 下载好的文件；失败抛异常
+     */
+    suspend fun download(
+        ctx: Context,
+        source: Source,
+        fileName: String,
+        onProgress: (Long, Long) -> Unit,
+    ): File = withContext(Dispatchers.IO) {
+        val conn = (URL(source.url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = TIMEOUT_MS
+            readTimeout = 60_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "Nibnya-Android")
+            setRequestProperty("Accept-Encoding", "identity")
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            val total = conn.contentLengthLong
+            val out = File(downloadDir(ctx), fileName)
+            val tmp = File(out.parentFile, out.name + ".part")
+
+            conn.inputStream.use { input ->
+                tmp.outputStream().use { output ->
+                    val buf = ByteArray(64 * 1024)
+                    var done = 0L
+                    var lastReport = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        output.write(buf, 0, n)
+                        done += n
+                        /*
+                         * 每 256KB 上报一次。每个 chunk 都发一次会让
+                         * 主线程被进度刷新淹没（64KB 的 chunk 一秒能来几百个）。
+                         */
+                        if (done - lastReport >= 256 * 1024) {
+                            lastReport = done
+                            onProgress(done, total)
+                        }
+                    }
+                    output.flush()
+                }
+            }
+            onProgress(tmp.length(), tmp.length())
+            if (out.exists()) out.delete()
+            if (!tmp.renameTo(out)) {
+                tmp.copyTo(out, overwrite = true)
+                tmp.delete()
+            }
+            out
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /**
+     * 拉起系统安装界面。
+     *
+     * Android 8+ 必须先有「安装未知应用」权限，没有就跳到授权页
+     * 并记下待装文件 —— 用户回来时由调用方再调一次。
+     *
+     * @return true = 已经拉起安装界面；false = 缺权限或失败
+     */
+    fun install(ctx: Context, apk: File): Boolean {
+        if (!apk.exists()) return false
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !ctx.packageManager.canRequestPackageInstalls()
+        ) {
+            try {
+                val i = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+                    .setData(Uri.parse("package:" + ctx.packageName))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                ctx.startActivity(i)
+            } catch (_: Throwable) {
+            }
+            return false
+        }
+
+        return try {
+            val uri = FileProvider.getUriForFile(
+                ctx, ctx.packageName + ".fileprovider", apk,
+            )
+            val i = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            ctx.startActivity(i)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /** 清理旧的安装包：只留比当前版本新的。 */
+    fun cleanup(ctx: Context) {
+        try {
+            val cur = currentVersion(ctx)
+            downloadDir(ctx).listFiles()?.forEach { f ->
+                val n = f.name
+                if (!n.startsWith("update_") || !n.endsWith(".apk")) return@forEach
+                // 文件名里带了版本：update_1.0.5.apk
+                val ver = n.removePrefix("update_").removeSuffix(".apk")
+                if (!isNewer(cur, ver) && ver != cur) f.delete()
+            }
+        } catch (_: Throwable) {
+        }
+    }
+}

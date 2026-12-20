@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>樱喵 NBT · Nibnya</title>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0 auto;
+    max-width: 44rem;
+    padding: 3rem 1.25rem 5rem;
+    font: 16px/1.75 -apple-system, BlinkMacSystemFont, "Segoe UI",
+          "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #222;
+    background: #fdfdfd;
+  }
+  @media (prefers-color-scheme: dark) {
+    body { color: #e6e6e6; background: #16181c; }
+    a { color: #6cb6ff; }
+    code { background: #24272d; }
+  }
+  h1 { font-size: 1.6rem; margin: 0 0 .25rem; letter-spacing: .01em; }
+  .sub { color: #777; margin: 0 0 2.5rem; font-size: .95rem; }
+  h2 { font-size: 1.05rem; margin: 2.5rem 0 .75rem; font-weight: 600; }
+  a { color: #0b62c4; }
+  ul { padding-left: 1.25rem; }
+  li { margin: .3rem 0; }
+  code { background: #f0f0f2; padding: .1em .35em; border-radius: 3px; font-size: .9em; }
+  footer { margin-top: 4rem; padding-top: 1.25rem; border-top: 1px solid #0001;
+           color: #888; font-size: .85rem; }
+</style>
+</head>
+<body>
+
+<h1>樱喵 NBT</h1>
+<p class="sub">Minecraft 基岩版存档编辑器 · Nibnya</p>
+
+<p>
+  一个面向 Minecraft 基岩版的存档编辑器。可以直接读写 <code>level.dat</code>
+  和存档里的 LevelDB，改 NBT、看地形、传送玩家、编辑实体。
+</p>
+
+<h2>主要功能</h2>
+<ul>
+  <li><strong>NBT 编辑</strong> —— 列表 / 树形两种视图，键名带中文说明，支持搜索与长按增删改</li>
+  <li><strong>地图</strong> —— 按存档实际数据渲染地形，可切换维度、查看群系、叠加实体</li>
+  <li><strong>传送与重生点</strong> —— 在地图上点选即可，支持单格 / 分区两种步长</li>
+  <li><strong>实体编辑</strong> —— 从地图就地打开，根节点可自由增删字段，也能新建空实体</li>
+  <li><strong>撤销 / 重做</strong> —— 玩家传送、重生点、编辑器改动都有</li>
+  <li><strong>备份</strong> —— 每次写盘前自动备份，可随时恢复历史版本</li>
+</ul>
+
+<h2>权限说明</h2>
+<p>
+  读写外部存档需要存储权限；写入游戏目录时建议配合 <strong>Shizuku</strong>
+  或 Root，否则只能通过系统的文件选择器逐个授权。
+</p>
+
+<h2>下载与反馈</h2>
+<ul>
+  <li>GitHub 仓库：<a href="https://github.com/yinghuajimew/Nibnya">github.com/yinghuajimew/Nibnya</a></li>
+  <li>QQ 交流群：<a href="https://qm.qq.com/cgi-bin/qm/qr?_wv=1027&amp;group_code=1077349003">1077349003</a></li>
+  <li>Discord：<a href="https://discord.gg/JpUMJYyxcE">discord.gg/JpUMJYyxcE</a></li>
+  <li>Telegram：<a href="https://t.me/Nibnya">t.me/Nibnya</a></li>
+  <li>B 站：<a href="https://space.bilibili.com/648037057">space.bilibili.com/648037057</a></li>
+</ul>
+
+<p>
+  版本清单（应用内自动更新读取这个文件）：
+  <a href="/update.json"><code>/update.json</code></a>
+</p>
+
+<footer>
+  樱喵 NBT 仍在持续开发中。遇到问题、想催进度或看后续计划，欢迎来群里说。
+</footer>
+
+</body>
+</html>

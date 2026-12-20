@@ -31,6 +31,8 @@ import rikka.shizuku.Shizuku
 import java.io.*
 import java.util.*
 import yhjmew.nibnya.editor.dialogs.*
+import yhjmew.nibnya.update.UpdateChecker
+import yhjmew.nibnya.update.UpdateUi
 import yhjmew.nibnya.editor.dialogs.formatBytesForAudit
 import yhjmew.nibnya.editor.EditorViewModel
 import yhjmew.nibnya.world.PackageResolver
@@ -104,6 +106,9 @@ class MainActivity : ComponentActivity() {
     // ============================================
     internal var isNightMode = false
     internal var isFullScreen = false
+
+    /** 启动时自动检查更新的开关（默认开）。 */
+    private val KEY_AUTO_UPDATE = "update_auto_check"
 
     /** 底部三格导航（主页 / 地图 / 其他）。在 initViews() 里创建。 */
     internal var bottomNav: BottomNavController? = null
@@ -640,6 +645,27 @@ class MainActivity : ComponentActivity() {
         if (WelcomeDialog.shouldShow(this)) {
             window?.decorView?.post { WelcomeDialog.show(this) }
         }
+
+        /*
+         * 启动时检查更新（2026-12-21）。
+         *
+         * 延后 2 秒：冷启动时主线程还有很多事（字体、配色、列表首帧），
+         * 立刻发网络请求会和它们抢 IO。2 秒后界面已经能操作了。
+         *
+         * 只有在设置里开着才查；没新版时完全静默，不打扰。
+         * 欢迎弹窗正在显示时也让一让 —— 两个弹窗叠在一起很乱。
+         */
+        window?.decorView?.postDelayed({
+            if (!isFinishing && !isDestroyed &&
+                prefs?.getBoolean(KEY_AUTO_UPDATE, true) == true &&
+                !WelcomeDialog.shouldShow(this)
+            ) {
+                UpdateChecker.cleanup(this)
+                UpdateUi.check(this, lifecycleScope, manual = false) { src, ver ->
+                    UpdateUi.downloadAndInstall(this, lifecycleScope, src, ver)
+                }
+            }
+        }, 2000L)
 
         worldVM.editorVM = editorVM
         mapVM.worldVM = worldVM

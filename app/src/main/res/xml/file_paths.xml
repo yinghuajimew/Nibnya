@@ -11,4 +11,10 @@
 <paths>
     <cache-path name="share" path="share/" />
     <external-path name="nibnya" path="Download/Nibnya/" />
+    <!--
+      在线更新下载的 APK（2026-12-21）。
+      位置是 <外部私有目录>/Download/updates —— getExternalFilesDir()
+      对应的就是 external-files-path 的根。
+    -->
+    <external-files-path name="updates" path="Download/updates/" />
 </paths>

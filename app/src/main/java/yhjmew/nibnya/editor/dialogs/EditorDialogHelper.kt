@@ -22,6 +22,7 @@ import android.widget.*
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.toColorInt
 import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
 import androidx.core.content.edit
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
@@ -47,6 +48,7 @@ import yhjmew.nibnya.util.DraftAutoSaver
 import yhjmew.nibnya.util.DraftStore
 import yhjmew.nibnya.util.TrashStore
 import yhjmew.nibnya.util.NbtClipboard
+import yhjmew.nibnya.update.UpdateUi
 import yhjmew.nibnya.util.NbtExporter
 import yhjmew.nibnya.util.PrivilegedExec
 
@@ -790,10 +792,35 @@ fun MainActivity.showAppInfoDialog() {
         it.text = Html.fromHtml(getString(R.string.msg_about_content_full).replace("\n", "<br>"))
         it.movementMethod = LinkMovementMethod.getInstance()
     }
+    /*
+     * 更新相关控件（2026-12-21），跟着「关于」一起展开。
+     *
+     * 放这里而不是单开一页：更新是低频操作，和「关于」同属
+     * 「这个应用本身」的范畴。用户找版本号时顺手就能看到。
+     */
+    val updateRow = dialogView.findViewById<android.view.View?>(R.id.layout_update_row)
+    val autoUpdateRow = dialogView.findViewById<android.view.View?>(R.id.layout_auto_update)
+    val btnCheckUpdate = dialogView.findViewById<TextView?>(R.id.btn_check_update)
+    val cbAutoUpdate = dialogView.findViewById<android.widget.CheckBox?>(R.id.cb_auto_update)
+
+    cbAutoUpdate?.isChecked = prefs?.getBoolean("update_auto_check", true) ?: true
+    cbAutoUpdate?.setOnCheckedChangeListener { _, checked ->
+        prefs?.edit()?.putBoolean("update_auto_check", checked)?.apply()
+    }
+    btnCheckUpdate?.setOnClickListener {
+        UpdateUi.check(this, lifecycleScope, manual = true) { src, ver ->
+            UpdateUi.downloadAndInstall(this, lifecycleScope, src, ver)
+        }
+    }
+
     aboutHeader?.setOnClickListener {
         aboutContent?.let {
             it.isVisible = !it.isVisible
             aboutExpand?.text = if (it.isVisible) "▲" else "▼"
+            // 更新控件跟着一起显隐
+            val v = if (it.isVisible) android.view.View.VISIBLE else android.view.View.GONE
+            updateRow?.visibility = v
+            autoUpdateRow?.visibility = v
             remeasure()
         }
     }
