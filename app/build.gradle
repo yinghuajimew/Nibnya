@@ -6,6 +6,34 @@ plugins {
 }
 
 android {
+
+    /*
+     * 正式密钥是否可以拿到（2026-12-21）。
+     *
+     * ⚠️ 两套环境变量名都要认：
+     *   · CI（release.yml）导出的是不带前缀的 KEYSTORE_PATH / KEY_ALIAS / …
+     *   · 本机的正式密钥存在用户级环境变量里，名字带 NIBNYA_ 前缀
+     *
+     * 原代码只读不带前缀的那套，本地因此一直拿不到正式密钥，
+     * release 静默回退到 debugmt.keystore —— 打出来的包和测试版同签名，
+     * 装到正式版上直接「签名冲突」。
+     */
+    def envOf = { String plain, String prefixed ->
+        def v = System.getenv(plain)
+        if (v != null && !v.trim().isEmpty()) return v.trim()
+        v = System.getenv(prefixed)
+        if (v != null && !v.trim().isEmpty()) return v.trim()
+        return null
+    }
+
+    def officialKeystoreDir = project.rootDir
+    def hasOfficial = {
+        def p = envOf("KEYSTORE_PATH", "NIBNYA_KEYSTORE_PATH")
+        if (!p) return false
+        def f = new File(p)
+        if (!f.isAbsolute()) f = new File(project.projectDir, p)
+        return f.exists()
+    }
     namespace 'yhjmew.nibnya'
     compileSdk 36
 
@@ -49,9 +77,9 @@ android {
         }
     }
 
-    // 【修正】签名配置块必须在 buildTypes 之前，且要有 signingConfigs { }
+    // 签名配置块必须在 buildTypes 之前
     signingConfigs {
-        // Debug 签名（AS自动生成）
+        // Debug 签名（AS 自动生成）—— 只在没有正式密钥时兜底
         debug {
             storeFile file('debugmt.keystore')
             storePassword 'android'
@@ -59,17 +87,34 @@ android {
             keyPassword 'android'
         }
 
+        /*
+         * 正式签名。
+         *
+         * ⚠️ 两套环境变量名都要认（2026-12-21 修）。
+         *
+         * 这台机器的正式密钥存在用户级环境变量里，名字带 NIBNYA_ 前缀
+         * （NIBNYA_KEYSTORE_PATH / NIBNYA_KEY_ALIAS /
+         *  NIBNYA_KEY_STORE_PASSWORD / NIBNYA_KEY_PASSWORD）；
+         * 而 CI 的 release.yml 导出的是不带前缀的那套
+         * （KEYSTORE_PATH / KEY_ALIAS / ...）。
+         *
+         * 原代码只读不带前缀的 —— 本地因此一直拿不到正式密钥，
+         * release 静默回退到 debugmt.keystore，打出来的包和测试版同签名，
+         * 装到正式版上直接「签名冲突」。
+         *
+         * 现在两套都试：先不带前缀（CI），再带前缀（本地）。
+         */
         release {
-        // 从环境变量读取，本地没有时安全跳过
-        def ksPath = System.getenv("KEYSTORE_PATH")
-        if (ksPath) {
-            storeFile file(ksPath)
-            storePassword System.getenv("KEY_STORE_PASSWORD")
-            keyAlias     System.getenv("KEY_ALIAS")
-            keyPassword  System.getenv("KEY_PASSWORD")
+            def ksPath = envOf("KEYSTORE_PATH", "NIBNYA_KEYSTORE_PATH")
+            if (ksPath) {
+                // 相对路径按 app/ 解析，绝对路径原样用
+                storeFile file(ksPath)
+                storePassword envOf("KEY_STORE_PASSWORD", "NIBNYA_KEY_STORE_PASSWORD")
+                keyAlias     envOf("KEY_ALIAS", "NIBNYA_KEY_ALIAS")
+                keyPassword  envOf("KEY_PASSWORD", "NIBNYA_KEY_PASSWORD")
+            }
         }
     }
-}
 
     // 构建类型配置
     buildTypes {
@@ -81,7 +126,7 @@ android {
             versionNameSuffix "-debug"
             // 与正式版同步：有正式密钥就用正式密钥（CI 上 debug/release 证书一致），
             // 本地没有 KEYSTORE_PATH 时回退仓库里的 debugmt.keystore，保证仍能编。
-            signingConfig System.getenv("KEYSTORE_PATH")
+            signingConfig hasOfficial()
                 ? signingConfigs.release
                 : signingConfigs.debug
         }
@@ -90,9 +135,9 @@ android {
             minifyEnabled false
             shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig System.getenv("KEYSTORE_PATH") 
-            ? signingConfigs.release 
-            : signingConfigs.debug
+            signingConfig hasOfficial()
+                ? signingConfigs.release
+                : signingConfigs.debug
         }
     }
 
