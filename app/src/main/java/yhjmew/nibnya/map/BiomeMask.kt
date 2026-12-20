@@ -88,8 +88,18 @@ class BiomeMask(
     var blocksPerPixel: Float = 0f
         private set
 
-    fun setHighlight(ids: Set<Int>?) {
+    /**
+     * 群系筛选是否「排除」（2026-12-20）。
+     *
+     * false（包含，默认）= 命中的群系**露出**，其余盖遮罩
+     * true （排除）      = 命中的群系**被盖住**，其余露出
+     */
+    @Volatile
+    private var exclude: Boolean = false
+
+    fun setHighlight(ids: Set<Int>?, excludeMode: Boolean = false) {
         highlight = if (ids.isNullOrEmpty()) null else ids
+        exclude = excludeMode
     }
 
     fun highlightIds(): Set<Int>? = highlight
@@ -200,8 +210,13 @@ class BiomeMask(
                 val seed = seedAt(bx, bzBase, seedGrid, left, top, gridScale, gridN)
 
                 if (saved < 0 && seed < 0) continue      // 两边都未知：不盖
-                // 两个来源取并集：只要有一边认为命中就露出
-                if (saved in hl || seed in hl) continue
+                /*
+                 * 两个来源取并集：只要有一边命中就算命中。
+                 * 包含模式（默认）：命中就露出（continue = 不盖遮罩）
+                 * 排除模式：命中就盖住（不 continue）
+                 */
+                val hit = saved in hl || seed in hl
+                if (if (exclude) !hit else hit) continue
 
                 pixels[ry * cols + rx] = (alpha and 0xFF) shl 24
                 painted = true

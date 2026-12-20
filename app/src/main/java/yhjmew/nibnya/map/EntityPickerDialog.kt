@@ -46,9 +46,16 @@ object EntityPickerDialog {
         ctx: Context,
         all: Map<String, Int>,
         selected: Set<String>,
-        onPreview: (Set<String>) -> Unit,
-        onDone: (Set<String>) -> Unit,
+        exclude: Boolean = false,
+        onPreview: (Set<String>, Boolean) -> Unit,
+        onDone: (Set<String>, Boolean) -> Unit,
     ) {
+        /*
+         * 包含 / 排除（2026-12-20）。语义同 BiomePickerDialog：
+         *   包含 = 勾选的才显示（原行为，默认）
+         *   排除 = 勾选的不显示
+         */
+        var excludeMode = exclude
         if (all.isEmpty()) {
             // 这个维度没有实体：说清楚，而不是弹一个空列表
             FontAlertDialog.DlgBuilder(ctx)
@@ -61,6 +68,12 @@ object EntityPickerDialog {
 
         val ids = all.keys.sorted()
         val chosen = HashSet(selected)
+
+        /*
+         * rebuild 定义在后面（要先有 grid/scroll 才能重建），
+         * 而「手动输入」的入口在它之前就挂好了 —— 用一个可变引用打通。
+         */
+        var rebuild: (String) -> Unit = {}
 
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -82,6 +95,63 @@ object EntityPickerDialog {
             ),
         )
 
+        /*
+         * 模式切换 + 手动输入入口（2026-12-20）。
+         *
+         * 「手动输入」放在这里而不是另开一个按钮：它和「包含/排除」
+         * 是同一类操作（都是「怎么挑实体」），挨着放用户不用找。
+         */
+        val modeRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(ctx, 6), 0, 0)
+        }
+        val tvMode = TextView(ctx).apply {
+            textSize = 13f
+            setPadding(dp(ctx, 10), dp(ctx, 6), dp(ctx, 10), dp(ctx, 6))
+        }
+        modeRow.addView(tvMode)
+
+        val tvManual = TextView(ctx).apply {
+            text = ctx.getString(yhjmew.nibnya.R.string.filter_manual_entity)
+            textSize = 13f
+            setPadding(dp(ctx, 10), dp(ctx, 6), dp(ctx, 10), dp(ctx, 6))
+            setOnClickListener {
+                ManualFilterDialog.show(
+                    ctx,
+                    yhjmew.nibnya.R.string.filter_manual_entity,
+                    yhjmew.nibnya.R.string.filter_manual_entity_hint,
+                ) { text ->
+                    val got = ManualFilterDialog.resolveEntities(text, all.keys)
+                    if (got.isEmpty()) {
+                        android.widget.Toast.makeText(
+                            ctx,
+                            ctx.getString(yhjmew.nibnya.R.string.filter_manual_none),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    } else {
+                        chosen.addAll(got)
+                        rebuild(search.text.toString())
+                        onPreview(HashSet(chosen), excludeMode)
+                    }
+                }
+            }
+        }
+        modeRow.addView(tvManual)
+        root.addView(modeRow)
+
+        fun refreshMode() {
+            tvMode.text = ctx.getString(
+                if (excludeMode) yhjmew.nibnya.R.string.filter_mode_exclude
+                else yhjmew.nibnya.R.string.filter_mode_include
+            )
+            onPreview(HashSet(chosen), excludeMode)
+        }
+        tvMode.setOnClickListener {
+            excludeMode = !excludeMode
+            refreshMode()
+        }
+
         // ── 列表（两列）──
         val scroll = ScrollView(ctx)
         val grid = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
@@ -94,7 +164,7 @@ object EntityPickerDialog {
             ).apply { topMargin = dp(ctx, 8) },
         )
 
-        fun rebuild(filter: String) {
+        rebuild = { filter ->
             // 记住滚动位置：每点一项都要重建列表，不还原会弹回顶部
             val keepY = scroll.scrollY
 
@@ -113,7 +183,7 @@ object EntityPickerDialog {
                 val idA = shown[i]
                 row.addView(
                     makeItem(ctx, idA, all[idA] ?: 0, chosen) {
-                        toggle(chosen, idA, onPreview)
+                        toggle(chosen, idA) { onPreview(it, excludeMode) }
                         rebuild(search.text.toString())
                     },
                     LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
@@ -122,7 +192,7 @@ object EntityPickerDialog {
                     val idB = shown[i + 1]
                     row.addView(
                         makeItem(ctx, idB, all[idB] ?: 0, chosen) {
-                            toggle(chosen, idB, onPreview)
+                            toggle(chosen, idB) { onPreview(it, excludeMode) }
                             rebuild(search.text.toString())
                         },
                         LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
@@ -161,16 +231,16 @@ object EntityPickerDialog {
             .setNeutralButton(ctx.getString(yhjmew.nibnya.R.string.entity_filter_all)) { d, _ ->
                 // 「全部」= 清空筛选 = 不过滤
                 chosen.clear()
-                onDone(emptySet())
+                onDone(emptySet(), excludeMode)
                 d.dismiss()
             }
             .setNegativeButton(ctx.getString(yhjmew.nibnya.R.string.btn_cancel)) { d, _ ->
-                onPreview(before)
+                onPreview(before, excludeMode)
                 d.dismiss()
             }
             .setPositiveButton(ctx.getString(yhjmew.nibnya.R.string.btn_ok)) { d, _ ->
                 // 全选等价于不过滤：不要留下「选了 156 项」这种没意义的状态
-                onDone(if (chosen.size >= all.size) emptySet() else HashSet(chosen))
+                onDone(if (chosen.size >= all.size) emptySet() else HashSet(chosen), excludeMode)
                 d.dismiss()
             }
             .show()

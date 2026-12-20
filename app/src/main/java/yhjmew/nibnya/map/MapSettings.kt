@@ -279,6 +279,28 @@ object MapSettings {
         prefs(ctx).edit().putBoolean("map_crosshair", on).apply()
     }
 
+    // ── 初始地图位置（2026-12-20，参考 BedrockMap）──
+
+    /** 打开地图时定位到哪。 */
+    const val ANCHOR_ORIGIN = 0      // 主世界坐标原点 (0,0)
+    const val ANCHOR_SPAWN = 1       // 世界出生点（SpawnX/Z）
+    const val ANCHOR_PLAYER = 2      // 本地玩家当前位置
+
+    /**
+     * 初始地图位置，默认**世界出生点**。
+     *
+     * BedrockMap 的「初始地图位置」有三个选项：主世界坐标原点 /
+     * 世界出生点 / 本地玩家。以前这里是写死的「出生点优先，
+     * 兜底包围盒中心」，用户没法改。
+     */
+    fun anchorMode(ctx: Context): Int =
+        prefs(ctx).getInt("anchor_mode", ANCHOR_SPAWN)
+            .coerceIn(ANCHOR_ORIGIN, ANCHOR_PLAYER)
+
+    fun setAnchorMode(ctx: Context, mode: Int) {
+        prefs(ctx).edit().putInt("anchor_mode", mode.coerceIn(ANCHOR_ORIGIN, ANCHOR_PLAYER)).apply()
+    }
+
     fun preloadRadius(ctx: Context): Int =
         prefs(ctx).getInt("preload_radius", PRELOAD_AUTO)
 

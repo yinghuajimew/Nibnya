@@ -32,9 +32,14 @@ object EntityNbtPickerDialog {
      * @param records 该区块里的实体（来自 [EntityIndex.entitiesInChunk]）
      * @param onPick  选中后的回调，参数是数据库里的 uid
      */
+    /**
+     * @param highlightedUid 准星正指着的那只实体（2026-12-20 加）。
+     *        有值时会在列表顶部单独显示一行「准星指向」，并把该行高亮。
+     */
     fun show(
         ctx: Context,
         records: List<EntityIndex.Record>,
+        highlightedUid: Long? = null,
         onPick: (Long) -> Unit,
     ) {
         if (records.isEmpty()) {
@@ -82,13 +87,36 @@ object EntityNbtPickerDialog {
 
         var dlg: android.app.AlertDialog? = null
 
-        records.sortedBy { it.uid }.forEach { rec ->
+        /*
+         * 准星指着的那只排最前（2026-12-20）。
+         *
+         * 用户原话：「把准星对准了某个生物……长按此区块后，那么这个被
+         * 十字准星指着的生物有一个类似的标记，就相当于被十字准星指着，
+         * 这样子就不用去看十字准心指着的方块位置」。
+         */
+        val sorted = records.sortedWith(
+            compareByDescending<EntityIndex.Record> { it.uid == highlightedUid }
+                .thenBy { it.uid }
+        )
+        sorted.forEach { rec ->
+            /*
+             * 准星指着的那只：加一层底色 + 顶部一行「准星指向」。
+             * 不用「标记」图形，避免和实体图标混在一起看不清。
+             */
+            val isTarget = highlightedUid != null && rec.uid == highlightedUid
+
             val row = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(4), dp(10), dp(4), dp(10))
                 isClickable = true
                 isFocusable = true
+                if (isTarget) {
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor((accent and 0x00FFFFFF) or (0x22 shl 24))
+                        cornerRadius = dp(6).toFloat()
+                    }
+                }
                 setOnClickListener {
                     dlg?.dismiss()
                     onPick(rec.uid)
@@ -131,6 +159,14 @@ object EntityNbtPickerDialog {
                 setTextColor(dimColor)
                 AppFont.apply(this)
             })
+            if (isTarget) {
+                col.addView(TextView(ctx).apply {
+                    text = ctx.getString(yhjmew.nibnya.R.string.map_crosshair_target)
+                    textSize = 11f
+                    setTextColor(accent)
+                    AppFont.apply(this)
+                })
+            }
             row.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
             // 右箭头：暗示「点进去」

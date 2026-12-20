@@ -228,6 +228,7 @@ fun MainActivity.showLongPressMenu(key: String?, itemData: JsonObject) {
 private fun MainActivity.handleListLongPress(w: Int, key: String?, itemData: JsonObject) {
     val parent = nbtAdapter?.data ?: return
     val nodeKey = key ?: return
+    editorVM.pushUndo()
     when (w) {
         0 -> showCopyExportDialog(itemData, nodeKey)
         1 -> {
@@ -530,6 +531,11 @@ fun MainActivity.showEditValueDialog(key: String, item: JsonObject, listElementI
     }
 
     builder.setPositiveButton(getString(R.string.btn_save)) { _, _ ->
+        /*
+         * 改数据之前先记一步快照（2026-12-20）。
+         * 撤销栈在 EditorViewModel 里，深度拷贝的是整个根对象。
+         */
+        editorVM.pushUndo()
         try {
             val value = input.text.toString().trim()
             when (type) {

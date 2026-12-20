@@ -1022,6 +1022,10 @@ If the game uses a non-standard location, use "Custom path" instead.</string>
     <string name="map_section_title">Map rendering</string>
     <string name="map_section_hint">Changes take effect after reopening the map page.</string>
     <string name="map_label_tile_cache">Tile cache</string>
+    <string name="map_label_anchor">Initial map position</string>
+    <string name="map_anchor_origin">Overworld origin</string>
+    <string name="map_anchor_spawn">World spawn point</string>
+    <string name="map_anchor_player">Local player</string>
     <string name="map_desc_tile_cache">Larger means less recomputation, at the cost of memory.</string>
     <string name="map_label_chunk_cache">Chunk cache</string>
     <string name="map_desc_chunk_cache">About 1.5 KB each; revisiting an area needs no re-parsing.</string>
@@ -1036,16 +1040,18 @@ If the game uses a non-standard location, use "Custom path" instead.</string>
     <string name="map_box_crosshair">Center crosshair</string>
     <string name="map_desc_crosshair">Shows a crosshair at the center of the map. When on, a long-press near the crosshair acts on the block the crosshair points at instead of where your finger landed. Off by default.</string>
     <string name="teleport_title">Jump to position</string>
+    <string name="teleport_unit_title">Step unit</string>
+    <string name="teleport_unit_single">Single layer</string>
+    <string name="teleport_unit_chunk">Chunk</string>
+    <string name="teleport_preview_real">Real pos: %1$d, %2$d, %3$d</string>
+    <string name="teleport_preview_chunk">Chunk pos: %1$d, %2$d, %3$d</string>
+    <string name="teleport_preview_scale">Overworld-Nether scale: (1:%1$d)</string>
     <string name="map_more_jump">Jump to position…</string>
     <string name="teleport_done">Jumped to %1$d, %2$d, %3$d</string>
     <string name="teleport_step_single">Single-step (±1)</string>
     <string name="teleport_to_nether">Nether pos</string>
     <string name="teleport_to_overworld">Overworld pos</string>
     <string name="teleport_player_pos">Player pos</string>
-    <string name="teleport_scale_hint">Overworld : Nether scale  8</string>
-    <string name="teleport_preview">Real pos: %1$d, %2$d, %3$d
-Chunk pos: %4$d, %5$d, %6$d
-Overworld-Nether scale: (1:%7$d)</string>
     <string name="unit_mb"> MB</string>
     <string name="unit_chunks"> chunks</string>
     <string name="unit_threads"> threads</string>
@@ -1238,7 +1244,6 @@ The file will be removed permanently.</string>
     <string name="map_save_running">Saving...</string>
     <string name="map_save_done">Saved</string>
     <string name="map_save_failed">Save failed, world unchanged</string>
-    <string name="map_undo">Undo</string>
     <string name="map_tp_target_set">Teleport target set to (%1$d, %2$d, %3$d)</string>
     <string name="audit_set_spawn">Set spawn point</string>
     <string name="map_menu_set_spawn">Set as spawn point</string>
@@ -1363,6 +1368,32 @@ The file will be removed permanently.</string>
     <string name="audit_chunk_delete">Chunk deleted</string>
     <string name="map_menu_chunk_editor">Chunk details</string>
     <string name="map_entity_edit_title">Edit entity</string>
+    <string name="map_crosshair_target">Crosshair target</string>
+    <string name="filter_mode_include">Include</string>
+    <string name="filter_mode_exclude">Exclude</string>
+    <string name="filter_manual_entity">Manual input</string>
+    <string name="filter_manual_entity_hint">Chinese name, English name or minecraft:chicken are all accepted.
+Both ASCII and full-width commas, as well as line breaks, work as separators.</string>
+    <string name="filter_manual_biome">Manual input</string>
+    <string name="filter_manual_biome_hint">Biome numeric ID or Chinese name.
+Both ASCII and full-width commas, as well as line breaks, work as separators.</string>
+    <string name="filter_manual_none">Nothing recognised</string>
+    <string name="map_undo">Undo</string>
+    <string name="map_redo">Redo</string>
+    <string name="map_undo_empty">Nothing to undo</string>
+    <string name="map_redo_empty">Nothing to redo</string>
+    <string name="map_undo_done">Undone</string>
+    <string name="map_redo_done">Redone</string>
+    <string name="map_undo_failed">Undo failed</string>
+    <string name="title_confirm_save">Confirm save</string>
+    <string name="btn_edit_undo">Undo</string>
+    <string name="btn_edit_redo">Redo</string>
+    <string name="toast_edit_undone">Undone</string>
+    <string name="toast_edit_redone">Redone</string>
+    <string name="toast_edit_undo_empty">Nothing to undo</string>
+    <string name="toast_edit_redo_empty">Nothing to redo</string>
+    <string name="msg_confirm_save_entity">Write this entity back to the working copy?</string>
+    <string name="msg_confirm_save_map">Save the changes to this world?</string>
     <string name="map_entity_edit_none">No saved entities in this chunk</string>
     <string name="map_menu_edit_entity">Edit entity</string>
     <string name="map_chunk_editor_title">Chunk (%1$d, %2$d)</string>

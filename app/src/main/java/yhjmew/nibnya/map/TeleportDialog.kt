@@ -9,36 +9,40 @@ import yhjmew.nibnya.R
 import yhjmew.nibnya.util.FontAlertDialog
 
 /**
- * 跳转坐标对话框（2026-12-20）。
+ * 跳转坐标对话框（2026-12-20，参考 NaroX 的 Jump to position）。
  *
- * ## 参考
- * NaroX 的「跳转坐标」（`Jump to position`）面板：
  * ```
- *    X   [-16]  44        [+16]
- *    Y   [-16] 320        [+16]
- *    Z   [-16] -55        [+16]
- *    单格增减              [开关]
- *    主世界:下界 坐标比例     8
- *    [下界坐标]   [主世界坐标]
- *    坐标预览
- *    真实坐标: (44, 320, -55)
- *    区块坐标: (2, 20, -4)
- *    主世界-下界比例: (1:8)
- *    [玩家坐标]   [取消]   [确定]
+ *    X   [-16]  -531       [+16]
+ *    Y   [-16]   320       [+16]
+ *    Z   [-16]  -929       [+16]
+ *    ☐ 单格增减（每次 ±1）
+ *    [下界坐标]  [主世界坐标]
+ *    真实坐标：-531, 320, -929
+ *    区块坐标：-34, 20, -59
+ *    主世界-下界比例：(1:8)
+ *    [玩家坐标]      [取消]  [确定]
  * ```
  *
- * 值得抄的四点：
- *   1. **每个轴一对 ±16 大按钮** —— 手指点 24dp 的小箭头很容易点空，
- *      48dp 的圆角块才按得准。步长可以切到 1。
- *   2. **主世界 ↔ 下界换算** —— 1:8 是游戏规则，用户经常要换算。
- *   3. **实时预览** —— 输入时就显示区块坐标，避免「少打一位跳到几千格外」。
- *   4. **玩家坐标** —— 一键把当前位置填进来。
+ * ## 2026-12-20 修的三处
+ * 1. **预览文本拆成三个 TextView**。原来是一个字符串里的换行，
+ *    `strings.xml` 存的是字面换行符，AAPT2 编译时把它压成空格 ——
+ *    显示出来就是一整行自动折行，不是三行。
+ * 2. **± 圆角的文字会跟着「单格增减」变**。原来 `axisRow` 里写死
+ *    `−16`/`+16`，勾选后点击确实只走 1 格（行为对），但按钮上还写着
+ *    `−16`（显示没跟上）。
+ * 3. **步长下拉**：单层 / 分区。默认「分区」（用户指定）。
  *
- * ## 我们这边原来缺什么
- * 地图页只能长按某点「在那里放传送标记」，没法直接输坐标。
- * 这个对话框补上。
+ * ## 「单格增减」与步长下拉的关系
+ * 各管各的（用户原话）：
+ *   · 复选框只决定「± 按钮按 1 还是按当前单位走」
+ *   · 下拉决定「当前单位是多少」（单层 = 1，分区 = 16）
+ * 两者不互相改写。
  */
 object TeleportDialog {
+
+    /** 步长单位。 */
+    private const val UNIT_SINGLE = 0
+    private const val UNIT_CHUNK = 1
 
     /**
      * @param initialX   初始 X（一般取视口中心）
@@ -60,8 +64,8 @@ object TeleportDialog {
         fun dp(v: Int): Int = (v * dm.density).toInt()
 
         /*
-         * refresh() 会被「换算」按钮和输入监听调用，而它依赖下面才创建的
-         * 预览文本框。用一个可变引用打通，避免把这些代码再挪一遍。
+         * refresh() 会被输入监听和换算按钮调用，而它依赖后面才创建的
+         * 三个预览 TextView。用一个可变引用打通。
          */
         var refresh: () -> Unit = {}
 
@@ -73,30 +77,114 @@ object TeleportDialog {
             setPadding(dp(16), dp(4), dp(16), dp(4))
         }
 
-        val etX = axisRow(ctx, root, "X", initialX)
-        val etY = axisRow(ctx, root, "Y", initialY)
-        val etZ = axisRow(ctx, root, "Z", initialZ)
+        // 三个轴的输入框 + 各自的 ± 圆角（存在 AxisRow 里，好统一改文字）
+        val rows = ArrayList<AxisRow>(3)
+        val etX = axisRow(ctx, root, "X", initialX, rows)
+        val etY = axisRow(ctx, root, "Y", initialY, rows)
+        val etZ = axisRow(ctx, root, "Z", initialZ, rows)
 
-        /* ── 单格增减 ──
-         * 勾上之后 ± 按钮每次只走 1 格，用来微调。
-         * NaroX 管这个叫「单格增减」，开关放在坐标下面。
+        /* ── 单格增减 + 步长下拉（同一行）──
+         * 复选框单独一行，下拉靠右 —— 两者各管各的，不做联动。
          */
+        val stepRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(2))
+        }
+
         val cbStepOne = android.widget.CheckBox(ctx).apply {
             text = ctx.getString(R.string.teleport_step_single)
             textSize = 13f
-            setPadding(0, dp(8), 0, dp(2))
         }
-        root.addView(cbStepOne)
+        stepRow.addView(cbStepOne, LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f,
+        ))
 
-        fun stepSize(): Int = if (cbStepOne.isChecked) 1 else 16
-
-        // ± 按钮的动作要能读到最新的步长，所以在这里统一挂
-        attachSteppers(ctx, root, etX, etY, etZ, ::stepSize)
-
-        /* ── 主世界 / 下界换算 ──
-         * 1:8 是硬规则：下界坐标 ×8 = 主世界坐标。
-         * 两个按钮的含义是「把当前输入当成 X 坐标，换算成另一种」。
+        /*
+         * 步长单位下拉。
+         *
+         * 用 TextView + 点击弹选择框，而不是 Spinner：
+         * 项目里 Spinner 的弹层背景被主题涂成粉色（用户反馈过），
+         * 这里不需要那种表现。一个两选项的选择框更轻。
          */
+        val tvUnit = TextView(ctx).apply {
+            textSize = 13f
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            setCompoundDrawablePadding(dp(4))
+        }
+        stepRow.addView(tvUnit)
+
+        root.addView(stepRow)
+
+        // 当前单位：默认「分区」（用户指定）
+        var unit = UNIT_CHUNK
+
+        /** 当前实际步长：勾了复选框就走 1，否则按单位。 */
+        fun stepSize(): Int = if (cbStepOne.isChecked) 1 else if (unit == UNIT_SINGLE) 1 else 16
+
+        /** 把三个轴的 ± 圆角文字刷新成当前步长。 */
+        fun refreshStepperText() {
+            val s = stepSize()
+            val label = if (s == 1) "1" else "16"
+            rows.forEach { r ->
+                r.minus.text = "−$label"
+                r.plus.text = "+$label"
+            }
+        }
+
+        fun refreshUnitLabel() {
+            tvUnit.text = ctx.getString(
+                if (unit == UNIT_SINGLE) R.string.teleport_unit_single
+                else R.string.teleport_unit_chunk
+            )
+            val arrow = androidx.core.content.ContextCompat
+                .getDrawable(ctx, R.drawable.ic_arrow_drop_down)?.mutate()?.apply {
+                    val px = dp(16)
+                    setBounds(0, 0, px, px)
+                }
+            tvUnit.setCompoundDrawablesRelative(null, null, arrow, null)
+        }
+
+        // ± 按钮的动作：每次点击重读 stepSize()，所以改动立刻生效
+        rows.forEach { r ->
+            r.axis.apply {
+                r.minus.setOnClickListener {
+                    val v = text.toString().trim().toIntOrNull() ?: 0
+                    setText((v - stepSize()).toString())
+                }
+                r.plus.setOnClickListener {
+                    val v = text.toString().trim().toIntOrNull() ?: 0
+                    setText((v + stepSize()).toString())
+                }
+            }
+            r.axis.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) { refresh() }
+            })
+        }
+
+        // 勾选 → 立刻把按钮文字切成 ±1（或切回 ±16）
+        cbStepOne.setOnCheckedChangeListener { _, _ -> refreshStepperText() }
+
+        // 点下拉 → 弹两个选项
+        tvUnit.setOnClickListener {
+            val opts = arrayOf(
+                ctx.getString(R.string.teleport_unit_single),
+                ctx.getString(R.string.teleport_unit_chunk),
+            )
+            FontAlertDialog.DlgBuilder(ctx)
+                .setTitle(R.string.teleport_unit_title)
+                .setSingleChoiceItems(opts, unit) { d, w ->
+                    unit = w
+                    refreshUnitLabel()
+                    refreshStepperText()
+                    d.dismiss()
+                }
+                .show()
+        }
+
+        /* ── 主世界 / 下界换算 ── */
         val scaleRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(10), 0, dp(2))
@@ -108,59 +196,51 @@ object TeleportDialog {
                 gravity = android.view.Gravity.CENTER
                 setPadding(dp(10), dp(8), dp(10), dp(8))
                 setOnClickListener {
-                    // 换算只作用于 X / Z —— Y 没有比例关系
-                    val x = intOf(etX, 0)
-                    val z = intOf(etZ, 0)
-                    val fx = if (toNether) x / 8 else x * 8
-                    val fz = if (toNether) z / 8 else z * 8
-                    etX.setText(fx.toString())
-                    etZ.setText(fz.toString())
+                    // 只作用于 X / Z —— Y 没有比例关系
+                    val x = intOf(etX, initialX)
+                    val z = intOf(etZ, initialZ)
+                    etX.setText(if (toNether) (x / 8).toString() else (x * 8).toString())
+                    etZ.setText(if (toNether) (z / 8).toString() else (z * 8).toString())
                     refresh()
                 }
             }
-        scaleRow.addView(
-            scaleBtn(R.string.teleport_to_nether, true),
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(6)
-            },
-        )
-        scaleRow.addView(
-            scaleBtn(R.string.teleport_to_overworld, false),
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
-        )
+        val btnNether = scaleBtn(R.string.teleport_to_nether, true)
+        val btnOver = scaleBtn(R.string.teleport_to_overworld, false)
+        scaleRow.addView(btnNether, LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f,
+        ).apply { marginEnd = dp(6) })
+        scaleRow.addView(btnOver, LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f,
+        ))
         root.addView(scaleRow)
 
-        /* ── 预览 ── */
-        val tvPreview = TextView(ctx).apply {
-            textSize = 12.5f
-            setPadding(0, dp(12), 0, 0)
-            setLineSpacing(0f, 1.15f)
-        }
-        root.addView(tvPreview)
+        /* ── 预览：三行独立 TextView（2026-12-20）──
+         * 不再用一个字符串塞换行 —— 那条路在 AAPT2 里会被压成空格。
+         */
+        val tvReal = previewLine(ctx, tvSpacingTop = dp(12))
+        val tvChunk = previewLine(ctx)
+        val tvScale = previewLine(ctx)
+        root.addView(tvReal)
+        root.addView(tvChunk)
+        root.addView(tvScale)
 
         refresh = {
             val x = intOf(etX, initialX)
             val y = intOf(etY, initialY)
             val z = intOf(etZ, initialZ)
-            tvPreview.text = ctx.getString(
-                R.string.teleport_preview,
-                x, y, z,
+            tvReal.text = ctx.getString(R.string.teleport_preview_real, x, y, z)
+            tvChunk.text = ctx.getString(
+                R.string.teleport_preview_chunk,
                 Math.floorDiv(x, 16), Math.floorDiv(y, 16), Math.floorDiv(z, 16),
-                8,
             )
+            tvScale.text = ctx.getString(R.string.teleport_preview_scale, 8)
         }
 
-        listOf(etX, etY, etZ).forEach { et ->
-            et.addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(s: android.text.Editable?) { refresh() }
-            })
-        }
+        refreshUnitLabel()
+        refreshStepperText()
 
         val scroll = ScrollView(ctx).apply {
             addView(root)
-            // 对话框在小屏上不能顶出屏幕
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 (dm.heightPixels * 0.62f).toInt(),
@@ -174,10 +254,7 @@ object TeleportDialog {
                 onJump(intOf(etX, initialX), intOf(etY, initialY), intOf(etZ, initialZ))
             }
             .setNegativeButton(ctx.getString(R.string.btn_cancel), null)
-            .setNeutralButton(
-                ctx.getString(R.string.teleport_player_pos),
-                null,
-            )
+            .setNeutralButton(ctx.getString(R.string.teleport_player_pos), null)
             .create()
 
         dlg.setOnShowListener {
@@ -202,18 +279,29 @@ object TeleportDialog {
         dlg.show()
     }
 
-    /**
-     * 一行坐标输入：`X [-16] [输入框] [+16]`。
-     *
-     * ± 按钮先做成普通 TextView 占位，动作在
-     * [attachSteppers] 里统一挂 —— 因为步长依赖下面那个复选框的勾选状态，
-     * 而复选框是在三个轴都建完之后才创建的。
-     */
+    /** 一行预览文本。 */
+    private fun previewLine(
+        ctx: Activity,
+        tvSpacingTop: Int = 0,
+    ): TextView = TextView(ctx).apply {
+        textSize = 12.5f
+        setPadding(0, tvSpacingTop, 0, 0)
+    }
+
+    /** 一个轴的三个控件，方便统一改 ± 文字。 */
+    private class AxisRow(
+        val axis: EditText,
+        val minus: TextView,
+        val plus: TextView,
+    )
+
+    /** 一行坐标输入：`X [-16] [输入框] [+16]`。 */
     private fun axisRow(
         ctx: Activity,
         parent: LinearLayout,
         label: String,
         initial: Int,
+        into: MutableList<AxisRow>,
     ): EditText {
         val dm = ctx.resources.displayMetrics
         fun dp(v: Int): Int = (v * dm.density).toInt()
@@ -229,16 +317,17 @@ object TeleportDialog {
             textSize = 12f
         }, LinearLayout.LayoutParams(dp(22), LinearLayout.LayoutParams.WRAP_CONTENT))
 
-        fun pill(text: String, tag: String): TextView =
-            TextView(ctx).apply {
-                this.text = text
-                this.tag = tag
-                textSize = 13f
-                gravity = android.view.Gravity.CENTER
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-            }
+        fun pill(t: String): TextView = TextView(ctx).apply {
+            text = t
+            textSize = 13f
+            gravity = android.view.Gravity.CENTER
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
 
-        row.addView(pill("−16", "minus"))
+        val minus = pill("−16")
+        val plus = pill("+16")
+        row.addView(minus)
+
         val et = EditText(ctx).apply {
             setText(initial.toString())
             textSize = 15f
@@ -248,43 +337,10 @@ object TeleportDialog {
             setPadding(dp(6), dp(4), dp(6), dp(4))
         }
         row.addView(et, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(pill("+16", "plus"))
+        row.addView(plus)
 
         parent.addView(row)
+        into.add(AxisRow(et, minus, plus))
         return et
-    }
-
-    /**
-     * 给三个轴的 ± 按钮挂上点击动作。
-     *
-     * 步长在每次点击时**重新读一次**（`step()`），
-     * 这样用户中途勾上「单格增减」立刻生效，不用关掉重开对话框。
-     */
-    private fun attachSteppers(
-        ctx: Activity,
-        root: LinearLayout,
-        etX: EditText,
-        etY: EditText,
-        etZ: EditText,
-        step: () -> Int,
-    ) {
-        val axes = listOf(etX, etY, etZ)
-        // 每行是 [label][minus][输入框][plus]，按顺序数
-        var rowIndex = 0
-        for (i in 0 until root.childCount) {
-            val child = root.getChildAt(i)
-            if (child !is LinearLayout || child.childCount != 4) continue
-            val et = axes.getOrNull(rowIndex) ?: break
-            rowIndex++
-            val minus = child.getChildAt(1) as? TextView ?: continue
-            val plus = child.getChildAt(3) as? TextView ?: continue
-
-            fun apply(delta: Int) {
-                val v = et.text.toString().trim().toIntOrNull() ?: 0
-                et.setText((v + delta).toString())
-            }
-            minus.setOnClickListener { apply(-step()) }
-            plus.setOnClickListener { apply(step()) }
-        }
     }
 }

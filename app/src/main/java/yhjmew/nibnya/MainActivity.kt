@@ -929,6 +929,27 @@ class MainActivity : ComponentActivity() {
             if (checkFolder(f)) worldVM.openPlayerData(this, f)
         }
         findViewById<Button?>(R.id.btn_parse)?.setOnClickListener { reparseLevelDat() }
+        /*
+         * 编辑撤销 / 重做（2026-12-20）。
+         * 用户原话：「就像图片裁切一样，有多二个撤销和重做编辑，
+         * 同时也能重新解析。摆放的样子：撤销 重做 重新解析」。
+         */
+        findViewById<Button?>(R.id.btn_edit_undo)?.setOnClickListener {
+            if (editorVM.undo()) {
+                refreshAdapter(editorVM.nbtData.value)
+                toast(getString(R.string.toast_edit_undone))
+            } else {
+                toast(getString(R.string.toast_edit_undo_empty))
+            }
+        }
+        findViewById<Button?>(R.id.btn_edit_redo)?.setOnClickListener {
+            if (editorVM.redo()) {
+                refreshAdapter(editorVM.nbtData.value)
+                toast(getString(R.string.toast_edit_redone))
+            } else {
+                toast(getString(R.string.toast_edit_redo_empty))
+            }
+        }
         findViewById<Button?>(R.id.btn_switch_path)?.setOnClickListener {
             // 换路径往往就是换到需要权限的位置，先说明再申请
             if (askAllFilesPermission(getString(R.string.msg_perm_needed_for_path))) showPathSelector()

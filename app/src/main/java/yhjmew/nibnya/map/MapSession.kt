@@ -1225,21 +1225,38 @@ class MapSession private constructor(
      *
      * @return 区块坐标；这个维度完全没有数据时返回 null
      */
-    fun anchorChunk(dim: Int = 0): Pair<Int, Int>? {
+    fun anchorChunk(dim: Int = 0, mode: Int = MapSettings.ANCHOR_SPAWN): Pair<Int, Int>? {
         /*
-         * 出生点只在主世界有意义（2026-12-18 改）。
+         * 三种锚点（2026-12-20 改成可配置，参考 BedrockMap）：
+         *   ANCHOR_ORIGIN  主世界坐标原点 (0,0)
+         *   ANCHOR_SPAWN   世界出生点（level.dat 的 SpawnX/Z）
+         *   ANCHOR_PLAYER  本地玩家当前位置
          *
-         * level.dat 里的 SpawnX/Z 是**主世界**的出生点。以前无论哪个
-         * 维度都先拿它，于是切到地狱/末地（以及对自定义维度更明显）
-         * 时，地图先被定位到主世界出生点对应的区块 —— 那里通常没有
-         * 该维度的数据，看起来像「维度是空的」。现在只有主世界走
-         * 出生点，其余维度一律用自己数据的包围盒中心。
+         * 出生点只在主世界有意义 —— level.dat 里的 SpawnX/Z 是主世界的。
+         * 其余维度一律用自己数据的包围盒中心（否则切到地狱时会定位到
+         * 主世界对应的区块，看起来像「维度是空的」）。
          */
-        if (dim == 0) {
-            spawnChunkOf(levelDatFile)?.let { return it }
+        when (mode) {
+            MapSettings.ANCHOR_ORIGIN -> {
+                // 原点对任何维度都成立，直接返回区块 (0,0)
+                if (dim == 0) return Pair(0, 0)
+            }
+            MapSettings.ANCHOR_PLAYER -> {
+                val p = playerPos
+                if (p != null && p.dimension == dim) {
+                    return Pair(
+                        Math.floorDiv(p.x.toInt(), 16),
+                        Math.floorDiv(p.z.toInt(), 16),
+                    )
+                }
+                // 玩家不在这个维度 → 回落到出生点/包围盒
+            }
+            else -> {
+                if (dim == 0) spawnChunkOf(levelDatFile)?.let { return it }
+            }
         }
         val bounds = ChunkIndex(database().rawDb()).scan(dim)
-        if (bounds.isEmpty) return null
+        if (bounds.isEmpty) return Pair(0, 0)
         return Pair(bounds.centerCx, bounds.centerCz)
     }
 

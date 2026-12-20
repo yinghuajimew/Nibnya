@@ -83,6 +83,41 @@
             android:background="@drawable/bg_map_pill" />
 
         <!--
+          撤销 / 重做（2026-12-20）。
+
+          用户原话：「在地图上修改的任何一步，比如说传送玩家或者是说
+          修改某一个实体，有一个撤销和重做」。
+
+          放顶栏而不是抽屉：它是对「刚刚那一步」的补救，应该随时够得着。
+          图标用 Material Symbols 的 undo / redo。
+        -->
+        <ImageButton
+            android:id="@+id/btn_map_undo"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:background="@null"
+            android:clickable="true"
+            android:focusable="true"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_undo"
+            android:tint="@color/c_map_text_dim"
+            android:contentDescription="@string/map_undo_empty" />
+
+        <ImageButton
+            android:id="@+id/btn_map_redo"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:background="@null"
+            android:clickable="true"
+            android:focusable="true"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_redo"
+            android:tint="@color/c_map_text_dim"
+            android:contentDescription="@string/map_redo_empty" />
+
+        <!--
           网格开关：图标按钮（2026-12-19 换成 Material Symbols）。
 
           原来用 ▦ 字符。中文字体里它是「全角方框」，比同字号的拉丁字符

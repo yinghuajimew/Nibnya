@@ -485,8 +485,12 @@ class MapView @JvmOverloads constructor(
         return mLeft <= vLeft && mTop <= vTop && mRight >= vRight && mBottom >= vBottom
     }
 
-    fun setBiomeFilter(ids: Set<Int>?) {
-        biomeMask?.setHighlight(ids)
+    /** 群系筛选是否「排除」（2026-12-20，见 [entityFilterExclude]）。 */
+    private var biomeFilterExclude: Boolean = false
+
+    fun setBiomeFilter(ids: Set<Int>?, exclude: Boolean = false) {
+        biomeFilterExclude = exclude
+        biomeMask?.setHighlight(ids, exclude)
         // 筛选变了，下一帧必须重算遮罩
         maskKey = -1
         maskBmp = null
@@ -544,12 +548,23 @@ class MapView @JvmOverloads constructor(
      */
     private var entityFilter: Set<String> = emptySet()
 
+    /**
+     * 实体筛选是「包含」还是「排除」（2026-12-20）。
+     *
+     * 用户原话：「黑色的意思是被勾选的就不展示，白色的意思是被勾选的
+     * 才展示」。后来把名字改成「包含 / 排除」：
+     *   · false（包含）= 集合里的才显示，默认
+     *   · true （排除）= 集合里的不显示
+     */
+    private var entityFilterExclude: Boolean = false
+
     /** 每种实体各有多少个（筛选菜单据此列）。 */
     fun entityTypeCounts(): Map<String, Int> =
         entities.groupingBy { it.typeId }.eachCount()
 
-    fun setEntityFilter(ids: Set<String>) {
+    fun setEntityFilter(ids: Set<String>, exclude: Boolean = false) {
         entityFilter = ids
+        entityFilterExclude = exclude
         invalidate()
     }
 
@@ -2358,8 +2373,16 @@ class MapView @JvmOverloads constructor(
 
         for (e in entities) {
             if (drawn >= 300) break
-            // 筛选：空集不筛（与群系筛选取同一个语义）
-            if (entityFilter.isNotEmpty() && e.typeId !in entityFilter) continue
+            /*
+             * 筛选：空集不筛（与群系筛选取同一个语义）。
+             * 2026-12-20 区分包含/排除：
+             *   包含 → 不在集合里的跳过
+             *   排除 → 在集合里的跳过
+             */
+            if (entityFilter.isNotEmpty()) {
+                val hit = e.typeId in entityFilter
+                if (if (entityFilterExclude) hit else !hit) continue
+            }
             val sx = px + ((e.x - centerX) / bpp).toFloat()
             val sy = py + ((e.z - centerZ) / bpp).toFloat()
             if (sx < -half || sx > width + half || sy < -half || sy > height + half) continue

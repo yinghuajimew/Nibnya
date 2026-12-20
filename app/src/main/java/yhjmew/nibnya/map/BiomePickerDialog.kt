@@ -41,13 +41,30 @@ object BiomePickerDialog {
     fun show(
         ctx: Context,
         selected: Set<Int>,
+        exclude: Boolean = false,
         alpha: Int = 0x8C,
         onAlphaPreview: (Int) -> Unit = {},
-        onPreview: (Set<Int>) -> Unit,
-        onDone: (Set<Int>) -> Unit,
+        onPreview: (Set<Int>, Boolean) -> Unit,
+        onDone: (Set<Int>, Boolean) -> Unit,
     ) {
+        /*
+         * 包含 / 排除（2026-12-20）。
+         *
+         * 用户原话：「群系跟实体，我希望可以在全部的旁边增加一个按钮，
+         * 就是黑白名单……白名单可以改成包含，黑名单改成排除」。
+         *
+         *   包含 = 勾选的才显示（原行为，默认）
+         *   排除 = 勾选的不显示
+         */
+        var excludeMode = exclude
         val ids = BiomeColors.ALL_IDS
         val chosen = HashSet(selected)
+
+        /*
+         * rebuild 定义在后面（要先有 grid/scroll 才能重建），
+         * 而「手动输入」的入口在它之前就挂好了 —— 用一个可变引用打通。
+         */
+        var rebuild: (String) -> Unit = {}
 
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -65,6 +82,59 @@ object BiomePickerDialog {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
         ))
+
+        /* 模式切换 + 手动输入入口（2026-12-20），同 EntityPickerDialog。 */
+        val modeRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, dp(ctx, 6), 0, 0)
+        }
+        val tvMode = TextView(ctx).apply {
+            textSize = 13f
+            setPadding(dp(ctx, 10), dp(ctx, 6), dp(ctx, 10), dp(ctx, 6))
+        }
+        modeRow.addView(tvMode)
+
+        val tvManual = TextView(ctx).apply {
+            text = ctx.getString(yhjmew.nibnya.R.string.filter_manual_biome)
+            textSize = 13f
+            setPadding(dp(ctx, 10), dp(ctx, 6), dp(ctx, 10), dp(ctx, 6))
+            setOnClickListener {
+                ManualFilterDialog.show(
+                    ctx,
+                    yhjmew.nibnya.R.string.filter_manual_biome,
+                    yhjmew.nibnya.R.string.filter_manual_biome_hint,
+                ) { text ->
+                    val got = ManualFilterDialog.resolveBiomes(text)
+                    if (got.isEmpty()) {
+                        android.widget.Toast.makeText(
+                            ctx,
+                            ctx.getString(yhjmew.nibnya.R.string.filter_manual_none),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    } else {
+                        chosen.addAll(got)
+                        rebuild(search.text.toString())
+                        onPreview(HashSet(chosen), excludeMode)
+                    }
+                }
+            }
+        }
+        modeRow.addView(tvManual)
+        root.addView(modeRow)
+
+        fun refreshMode() {
+            tvMode.text = ctx.getString(
+                if (excludeMode) yhjmew.nibnya.R.string.filter_mode_exclude
+                else yhjmew.nibnya.R.string.filter_mode_include
+            )
+            reapply(ctx, chosen, excludeMode, onPreview)
+        }
+        tvMode.setOnClickListener {
+            excludeMode = !excludeMode
+            refreshMode()
+        }
+        refreshMode()
 
         // ── 列表（两列）──
         val scroll = ScrollView(ctx)
@@ -115,7 +185,7 @@ object BiomePickerDialog {
         // 每行的两个槽位，重绘时复用
         var rowViews = ArrayList<View>()
 
-        fun rebuild(filter: String) {
+        rebuild = { filter ->
             /*
              * 记住滚动位置再重建（2026-12-12）。
              *
@@ -151,7 +221,7 @@ object BiomePickerDialog {
                 }
                 val idA = shown[i]
                 val a = makeItem(ctx, idA, chosen) {
-                    toggle(chosen, idA, onPreview)
+                    toggle(chosen, idA) { reapply(ctx, it, excludeMode, onPreview) }
                     rebuild(search.text.toString())
                 }
                 row.addView(a, LinearLayout.LayoutParams(0, dp(ctx, 40), 1f))
@@ -159,7 +229,7 @@ object BiomePickerDialog {
                 if (i + 1 < shown.size) {
                     val idB = shown[i + 1]
                     val b = makeItem(ctx, idB, chosen) {
-                        toggle(chosen, idB, onPreview)
+                        toggle(chosen, idB) { reapply(ctx, it, excludeMode, onPreview) }
                         rebuild(search.text.toString())
                     }
                     row.addView(b, LinearLayout.LayoutParams(0, dp(ctx, 40), 1f))
@@ -207,19 +277,29 @@ object BiomePickerDialog {
                  * 后者会得到一片灰图，没有意义。
                  */
                 chosen.clear()
-                onDone(emptySet())
+                onDone(emptySet(), excludeMode)
                 d.dismiss()
             }
             .setNegativeButton(ctx.getString(yhjmew.nibnya.R.string.btn_cancel)) { d, _ ->
                 // 取消：把预览恢复成打开前的状态
-                onPreview(before)
+                onPreview(before, excludeMode)
                 d.dismiss()
             }
             .setPositiveButton(ctx.getString(yhjmew.nibnya.R.string.btn_ok)) { d, _ ->
-                onDone(HashSet(chosen))
+                onDone(HashSet(chosen), excludeMode)
                 d.dismiss()
             }
             .show()
+    }
+
+    /** 把当前选择 + 模式一起交给外部预览。 */
+    private fun reapply(
+        ctx: android.content.Context,
+        chosen: Set<Int>,
+        exclude: Boolean,
+        onPreview: (Set<Int>, Boolean) -> Unit,
+    ) {
+        onPreview(chosen, exclude)
     }
 
     private fun toggle(chosen: MutableSet<Int>, id: Int, onPreview: (Set<Int>) -> Unit) {

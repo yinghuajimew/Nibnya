@@ -39,17 +39,21 @@
     android:visibility="gone">
 
     <!-- ── 顶栏 ── -->
+    <!--
+      顶栏（2026-12-20 与主页全屏统一）。
+      高度 50dp + elevation，和 layout_fullscreen_bar 对齐 ——
+      两处 4dp 的高度差在切换时会跳一下。
+    -->
     <LinearLayout
         android:id="@+id/layout_entity_editor_bar"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="50dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:paddingStart="4dp"
-        android:paddingEnd="6dp"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp"
-        android:background="@color/c_bar_top">
+        android:paddingEnd="4dp"
+        android:background="@color/c_bar_top"
+        android:elevation="4dp">
 
         <!-- 返回 -->
         <ImageButton
@@ -163,13 +167,22 @@
         android:visibility="gone" />
 
     <!-- ── 列表（与主页同一套 item 布局）── -->
+    <!--
+      列表（2026-12-20）：套上主页那层白底卡片 + 5dp 外边距。
+      用户原话：「生物编辑中间的最大范围可以进行拖动修改的那一块，
+      学现在的主页全屏编辑那样」。
+    -->
     <ListView
         android:id="@+id/lv_entity_editor"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:layout_margin="5dp"
+        android:layout_marginTop="5dp"
+        android:background="@color/app_surface"
         android:divider="@color/app_divider"
         android:dividerHeight="1dp"
+        android:padding="5dp"
         android:scrollbars="vertical" />
 
 </LinearLayout>

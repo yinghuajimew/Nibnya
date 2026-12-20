@@ -108,6 +108,18 @@ class EntityEditorOverlay(private val activity: MainActivity) {
 
         listView?.onItemClickListener =
             AdapterView.OnItemClickListener { _, _, pos, _ -> onItemClick(pos) }
+        /*
+         * 长按（2026-12-20 补）。
+         *
+         * 原来整个类没有长按监听 —— 根节点和子节点都长按不出菜单，
+         * 用户原话：「没有办法长按生物名字进行根节点编辑」「子节点也没有
+         * 办法进行长按编辑」。
+         */
+        listView?.onItemLongClickListener =
+            AdapterView.OnItemLongClickListener { _, _, pos, _ ->
+                onItemLongClick(pos)
+                true
+            }
 
         root?.visibility = View.GONE
     }
@@ -168,11 +180,20 @@ class EntityEditorOverlay(private val activity: MainActivity) {
 
     private fun render() {
         val data = current ?: return
+        /*
+         * 跟随主页的翻译模式（2026-12-20 修）。
+         *
+         * 原来这里没调 setViewMode，适配器永远停在默认的 MODE_RAW ——
+         * 用户在主页把视图切成「智能注释」后，进实体编辑还是只看到 key。
+         * 用户原话：「key 翻译不跟随主页设置而走」。
+         */
+        val mode = activity.editorVM.viewMode.value
         if (treeMode) {
-            treeAdapter = NbtTreeAdapter(activity, data)
+            treeAdapter = NbtTreeAdapter(activity, data).also { it.setViewMode(mode) }
             listView?.adapter = treeAdapter
         } else {
             listAdapter = NbtAdapter(activity, data).also {
+                it.setViewMode(mode)
                 it.setPathContext(keyStack.lastOrNull() ?: "")
             }
             listView?.adapter = listAdapter
@@ -223,6 +244,131 @@ class EntityEditorOverlay(private val activity: MainActivity) {
     }
 
     // ── 点击 ─────────────────────────────────────────────
+
+    /**
+     * 长按菜单（2026-12-20 补）。
+     *
+     * ## 为什么不复用主页的 showLongPressMenu
+     * 那个函数读 `editorVM.isTreeMode` / `nbtAdapter.data` /
+     * `editorVM.lastTreeClickPosition` —— 全是主页那一份状态。
+     * 在这里调用会改到主页的数据（正是用户之前担心的串味）。
+     *
+     * 所以本类自己实现一份，只操作自己的 `current` / `entityRoot`。
+     */
+    private fun onItemLongClick(pos: Int) {
+        val key: String
+        val item: JsonObject
+        val parent: JsonObject
+
+        if (treeMode) {
+            val ta = treeAdapter ?: return
+            val node = ta.getNode(pos) ?: return
+            val v = node.value as? JsonObject ?: return
+            key = node.key
+            item = v
+            // 树形模式下取父容器：这里简化成「当前显示层」，
+            // 因为树是从 current 展开的
+            parent = current ?: return
+        } else {
+            val la = listAdapter ?: return
+            key = la.getKey(pos)
+            val raw = la.data?.get(key) ?: return
+            item = activity.editorVM.wrapRawItem(raw)
+            parent = current ?: return
+        }
+
+        val ops = arrayOf(
+            activity.getString(R.string.menu_copy),
+            activity.getString(R.string.menu_delete),
+            activity.getString(R.string.menu_rename),
+            activity.getString(R.string.menu_add_child),
+        )
+        FontAlertDialog.DlgBuilder(activity)
+            .setTitle(activity.getString(R.string.title_manage, key))
+            .setItems(ops) { _, w ->
+                when (w) {
+                    0 -> copyNode(key, item)
+                    1 -> {
+                        parent.remove(key)
+                        refreshAfterEdit()
+                        showCostOf(activity.getString(R.string.toast_deleted))
+                    }
+                    2 -> renameNode(parent, key)
+                    3 -> addChildTo(parent, key, item)
+                }
+            }
+            .setNegativeButton(activity.getString(R.string.btn_cancel), null)
+            .show()
+    }
+
+    /** 复制这个节点到系统剪贴板（JSON 文本）。 */
+    private fun copyNode(key: String, item: JsonObject) {
+        val v = item.get("v") ?: item
+        val clip = (activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+            as android.content.ClipboardManager)
+        clip.setPrimaryClip(android.content.ClipData.newPlainText(key, v.toString()))
+        showCostOf(activity.getString(R.string.toast_key_copied, key))
+    }
+
+    /** 重命名一个字段。 */
+    private fun renameNode(parent: JsonObject, oldKey: String) {
+        val input = android.widget.EditText(activity).apply {
+            setText(oldKey)
+            setSingleLine(true)
+        }
+        FontAlertDialog.DlgBuilder(activity)
+            .setTitle(activity.getString(R.string.menu_rename))
+            .setView(input)
+            .setPositiveButton(activity.getString(R.string.btn_confirm)) { _, _ ->
+                val n = input.text.toString().trim()
+                if (n.isEmpty()) {
+                    showCostOf(activity.getString(R.string.toast_name_empty_or_exists))
+                    return@setPositiveButton
+                }
+                if (n != oldKey && parent.has(n)) {
+                    showCostOf(activity.getString(R.string.toast_name_exists))
+                    return@setPositiveButton
+                }
+                val v = parent.remove(oldKey)
+                if (v != null) parent.add(n, v)
+                refreshAfterEdit()
+            }
+            .setNegativeButton(activity.getString(R.string.btn_cancel), null)
+            .show()
+    }
+
+    /** 给容器加一个新子项（默认字符串）。 */
+    private fun addChildTo(parent: JsonObject, key: String, item: JsonObject) {
+        val target = when (item.get("t")?.asInt) {
+            10 -> item.getAsJsonObject("v")
+            else -> parent
+        }
+        val input = android.widget.EditText(activity).apply {
+            hint = activity.getString(R.string.hint_new_tag_name)
+            setSingleLine(true)
+        }
+        FontAlertDialog.DlgBuilder(activity)
+            .setTitle(activity.getString(R.string.menu_add_child))
+            .setView(input)
+            .setPositiveButton(activity.getString(R.string.btn_confirm)) { _, _ ->
+                val n = input.text.toString().trim()
+                if (n.isEmpty() || target.has(n)) {
+                    showCostOf(activity.getString(R.string.toast_name_empty_or_exists))
+                    return@setPositiveButton
+                }
+                target.addProperty(n, "")
+                refreshAfterEdit()
+            }
+            .setNegativeButton(activity.getString(R.string.btn_cancel), null)
+            .show()
+    }
+
+    /** 数据改过之后重建适配器，保持滚动位置。 */
+    private fun refreshAfterEdit() {
+        val keepPos = listView?.firstVisiblePosition ?: 0
+        if (treeMode) treeAdapter?.rebuild() else listAdapter?.refreshKeys()
+        listView?.post { listView?.setSelection(keepPos) }
+    }
 
     private fun onItemClick(pos: Int) {
         if (treeMode) {
@@ -317,19 +463,37 @@ class EntityEditorOverlay(private val activity: MainActivity) {
 
     // ── 保存 ─────────────────────────────────────────────
 
+    /**
+     * 保存（2026-12-20 加二次确认）。
+     *
+     * 用户原话：「在编辑实体上的保存和地图上的保存，多一个双重确认
+     * 是否要保存」。
+     *
+     * 保存是写 LevelDB，虽然工作副本可以重建，但用户改了半天点错一个
+     * 按钮就落盘了，还是问一句稳妥。
+     */
     private fun save() {
         flushFakeMaps()
         val data = entityRoot ?: return
         val cb = sink ?: return
-        val ok = try {
-            cb(data)
-        } catch (_: Throwable) {
-            false
-        }
-        showCostOf(
-            activity.getString(
-                if (ok) R.string.toast_entity_saved else R.string.toast_entity_save_failed
-            )
-        )
+
+        FontAlertDialog.DlgBuilder(activity)
+            .setTitle(activity.getString(R.string.title_confirm_save))
+            .setMessage(activity.getString(R.string.msg_confirm_save_entity))
+            .setPositiveButton(activity.getString(R.string.btn_save_now)) { _, _ ->
+                val ok = try {
+                    cb(data)
+                } catch (_: Throwable) {
+                    false
+                }
+                showCostOf(
+                    activity.getString(
+                        if (ok) R.string.toast_entity_saved
+                        else R.string.toast_entity_save_failed
+                    )
+                )
+            }
+            .setNegativeButton(activity.getString(R.string.btn_cancel), null)
+            .show()
     }
 }

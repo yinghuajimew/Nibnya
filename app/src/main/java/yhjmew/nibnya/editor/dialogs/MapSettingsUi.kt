@@ -220,6 +220,35 @@ object MapSettingsUi {
          * 用户要求：「默认是不开启十字功能」，所以 MapSettings 里的
          * 默认值是 false，这里只是把开关接到 UI 上。
          */
+        /*
+         * 初始地图位置（2026-12-20，参考 BedrockMap）。
+         *
+         * 三项：主世界坐标原点 / 世界出生点 / 本地玩家。
+         * 改动后要重开地图页才生效（session 打开时就定了锚点）。
+         */
+        root.findViewById<Spinner?>(R.id.sp_map_anchor)?.let { sp ->
+            val labels = listOf(
+                ctx.getString(R.string.map_anchor_origin),
+                ctx.getString(R.string.map_anchor_spawn),
+                ctx.getString(R.string.map_anchor_player),
+            )
+            sp.adapter = ArrayAdapter(
+                ctx, android.R.layout.simple_spinner_item, labels
+            ).also {
+                it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            }
+            sp.setSelection(MapSettings.anchorMode(ctx).coerceIn(0, labels.size - 1))
+            sp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(
+                    parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long,
+                ) {
+                    MapSettings.setAnchorMode(ctx, position)
+                    onChange()
+                }
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+            }
+        }
+
         bindCheck(
             root, R.id.cb_map_crosshair,
             MapSettings.crosshairEnabled(ctx)

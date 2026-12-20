@@ -129,18 +129,32 @@ class EntityIndex(private val db: LevelDb) {
         }
 
         /*
-         * 兜底：摘要表读到了，但一个都对不上。
+         * 兜底（2026-12-20 修 bug）。
          *
-         * 说明 uid 的编码方式和预期不同（不同版本写过不同的摘要键），
-         * 这时**宁可不过滤**也不能让整层图空着。
+         * 上一版是 `if (out.isEmpty()) 全量返回 all` —— 只要本维度一条都对上，
+         * 就把**所有维度**的实体全塞进来。后果：自定义维度（3、4…）里
+         * 能看到主世界的恶魂、下界的猪灵、末地的末影人。
+         * 用户截图里维度 3 那一堆东西就是这么来的。
+         *
+         * 摘要表编码对不上时确实不该让地图空着，但兜底也得**认维度**：
+         *   · 能查到 dim 的 → 只留 dim 相符的
+         *   · 查不到的     → 只在主世界兜底（拿不到维度信息时，
+         *                     主世界是最可能的归属）
          */
         val result = if (out.isEmpty() && all.isNotEmpty()) {
-            all.map { (uid, e) ->
+            all.mapNotNull { (uid, e) ->
+                val d = dimByUid[uid]
+                // 有摘要按摘要过滤；没摘要只在主世界收
+                if (d != null) {
+                    if (d.dim != dim) return@mapNotNull null
+                } else if (dim != 0) {
+                    return@mapNotNull null
+                }
                 Record(
                     uid = uid, entity = e,
-                    chunkX = Math.floorDiv(e.x.toInt(), 16),
-                    chunkZ = Math.floorDiv(e.z.toInt(), 16),
-                    dim = dim,
+                    chunkX = d?.cx ?: Math.floorDiv(e.x.toInt(), 16),
+                    chunkZ = d?.cz ?: Math.floorDiv(e.z.toInt(), 16),
+                    dim = d?.dim ?: dim,
                 )
             }
         } else {

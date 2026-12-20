@@ -234,6 +234,71 @@ class EditorViewModel : ViewModel() {
     internal fun setRawNbtData(json: JsonObject?) {
         _nbtData.value = json
     }
+    /* ── 编辑撤销 / 重做（2026-12-20）────────────────────────
+     *
+     * 用户原话：「就像图片裁切一样，多二个撤销和重做编辑」。
+     *
+     * ## 为什么编辑器可以存快照
+     * level.dat / 单个实体通常几十 KB 到几 MB，比地图那个 db 小几个
+     * 数量级。JSON 深拷贝一次完全可接受，而且实现比「反向操作」
+     * 简单得多 —— 编辑动作种类太多（改值、删键、加子项、重命名、
+     * 改 List 元素…），逐种写反向逻辑既啰嗦又容易漏。
+     *
+     * 栈上限 20 步：再多内存不划算，而且用户也不会撤到那么早。
+     */
+    private val undoSnapshots = ArrayDeque<String>()
+    private val redoSnapshots = ArrayDeque<String>()
+    private val MAX_UNDO = 20
+
+    /** 在**改数据之前**调用，记下当前状态。 */
+    fun pushUndo() {
+        val root = getRootData() ?: return
+        undoSnapshots.addLast(root.toString())
+        while (undoSnapshots.size > MAX_UNDO) undoSnapshots.removeFirst()
+        redoSnapshots.clear()
+    }
+
+    /**
+     * 撤销一步。
+     *
+     * @return true = 撤销成功（数据已还原）
+     */
+    fun undo(): Boolean {
+        val prev = undoSnapshots.removeLastOrNull() ?: return false
+        val cur = getRootData() ?: return false
+        redoSnapshots.addLast(cur.toString())
+        applySnapshot(prev)
+        return true
+    }
+
+    /** 重做一步。 */
+    fun redo(): Boolean {
+        val next = redoSnapshots.removeLastOrNull() ?: return false
+        val cur = getRootData() ?: return false
+        undoSnapshots.addLast(cur.toString())
+        applySnapshot(next)
+        return true
+    }
+
+    /** 把快照写回当前根对象（原地替换，保持引用不变）。 */
+    private fun applySnapshot(json: String) {
+        val obj = try {
+            com.google.gson.JsonParser.parseString(json).asJsonObject
+        } catch (_: Throwable) {
+            return
+        }
+        val root = getRootData() ?: return
+        // 原地清空再填充：外部还持有这个 root 的引用
+        val keys = root.keySet().toList()
+        keys.forEach { root.remove(it) }
+        obj.entrySet().forEach { root.add(it.key, it.value) }
+        _nbtData.value = root
+        navigationStack.clear()
+        pathStack.clear()
+        scrollPositionStack.clear()
+        updatePathTitle()
+    }
+
     fun getRootData(): JsonObject? {
         AppLogger.info("ListDebug", "getRootData 前: fakeMapStack=${fakeMapStack.size}, navStack=${navigationStack.size}, pathStack=${pathStack.size}")
         syncListFakeMapToSource()  // 保存前：将 List 假 Map 同步回源数组

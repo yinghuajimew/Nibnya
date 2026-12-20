@@ -30,7 +30,11 @@
                     android:orientation="vertical"
                     android:padding="16dp">
 
-                <!-- 全屏模式下的顶栏 (功能齐全版) -->
+                <!--
+                  全屏模式下的顶栏（2026-12-20 与实体编辑统一）。
+                  高度 50dp、左右 4dp、elevation 4dp —— 和
+                  layout_entity_editor_bar 完全一致，切换时不跳。
+                -->
                 <LinearLayout
                     android:id="@+id/layout_fullscreen_bar"
                     android:layout_width="match_parent"
@@ -376,21 +380,66 @@
                         </LinearLayout>
                     </LinearLayout>
 
-                    <!-- 4. 重新解析 (变扁) -->
-                    <Button
-                        android:id="@+id/btn_parse"
+                    <!--
+                      4. 撤销 | 重做 | 重新解析（2026-12-20）。
+                      用户原话：「就像图片裁切一样，有多二个撤销和重做编辑，
+                      同时也能重新解析。摆放的样子是这样的：
+                      撤销 重做 重新解析」。
+                      三个等宽灰按钮，颜色沿用「重新解析」原来的样式。
+                    -->
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="34dp"
-                        android:text="@string/btn_reparse"
-                        android:textAllCaps="false"
-                        android:textSize="12sp"
-                        android:backgroundTint="@color/c_btn_parse"
-                        android:textColor="#FFFFFF"
-                        android:layout_marginBottom="4dp"
-                        android:paddingStart="8dp"
-        android:paddingEnd="8dp"
-        android:paddingTop="0dp"
-        android:paddingBottom="0dp" />
+                        android:orientation="horizontal"
+                        android:layout_marginBottom="4dp">
+
+                        <Button
+                            android:id="@+id/btn_edit_undo"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_weight="1"
+                            android:text="@string/btn_edit_undo"
+                            android:textAllCaps="false"
+                            android:textSize="12sp"
+                            android:backgroundTint="@color/c_btn_parse"
+                            android:textColor="#FFFFFF"
+                            android:layout_marginEnd="3dp"
+                            android:paddingStart="6dp"
+                            android:paddingEnd="6dp"
+                            android:paddingTop="0dp"
+                            android:paddingBottom="0dp" />
+
+                        <Button
+                            android:id="@+id/btn_edit_redo"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_weight="1"
+                            android:text="@string/btn_edit_redo"
+                            android:textAllCaps="false"
+                            android:textSize="12sp"
+                            android:backgroundTint="@color/c_btn_parse"
+                            android:textColor="#FFFFFF"
+                            android:layout_marginEnd="3dp"
+                            android:paddingStart="6dp"
+                            android:paddingEnd="6dp"
+                            android:paddingTop="0dp"
+                            android:paddingBottom="0dp" />
+
+                        <Button
+                            android:id="@+id/btn_parse"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_weight="1.4"
+                            android:text="@string/btn_reparse"
+                            android:textAllCaps="false"
+                            android:textSize="12sp"
+                            android:backgroundTint="@color/c_btn_parse"
+                            android:textColor="#FFFFFF"
+                            android:paddingStart="6dp"
+                            android:paddingEnd="6dp"
+                            android:paddingTop="0dp"
+                            android:paddingBottom="0dp" />
+                    </LinearLayout>
 
                 </LinearLayout>
 

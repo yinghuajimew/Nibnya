@@ -67,6 +67,15 @@ class MapPageController(
 
     private val tvDrawerBlock: TextView? = activity.findViewById(R.id.tv_drawer_block)
     private val tvDrawerZoom: TextView? = activity.findViewById(R.id.tv_drawer_zoom)
+    private val tvAxisStepUnit: TextView? = activity.findViewById(R.id.tv_axis_step_unit)
+
+    /**
+     * 抽屉里 ± 按钮的步长单位（2026-12-20）。
+     *
+     * 0 = 单层（1 格），1 = 分区（16 格）。默认**分区**（用户指定）。
+     * 和跳转对话框里的「单格增减」复选框各管各的 —— 那个只作用于弹窗内。
+     */
+    private var axisUnit = 1
     private val tvDrawerCaret: android.widget.ImageView? = activity.findViewById(R.id.tv_drawer_caret)
     private val etX: android.widget.EditText? = activity.findViewById(R.id.et_axis_x)
     private val etY: android.widget.EditText? = activity.findViewById(R.id.et_axis_y)
@@ -90,6 +99,8 @@ class MapPageController(
     private val rowPending: android.view.View? = activity.findViewById(R.id.row_drawer_pending)
     private val tvPending: TextView? = activity.findViewById(R.id.tv_drawer_pending)
     private val btnUndo: TextView? = activity.findViewById(R.id.btn_drawer_undo)
+    private val btnMapUndo: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_undo)
+    private val btnMapRedo: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_redo)
 
     private var gridOn = false
     private var labelsOn = true
@@ -100,8 +111,14 @@ class MapPageController(
     /** 已选的群系 id；空 = 全部（2026-12-12）。 */
     private var biomeFilter: Set<Int> = emptySet()
 
+    /** 群系筛选是「排除」还是「包含」（2026-12-20）。 */
+    private var biomeFilterExclude: Boolean = false
+
     /** 已选的实体 id；空 = 全部（2026-12-18）。同样是会话内临时状态。 */
     private var entityFilter: Set<String> = emptySet()
+
+    /** 实体筛选是「排除」还是「包含」（2026-12-20）。 */
+    private var entityFilterExclude: Boolean = false
 
     /** 遮罩浓度（0..255）。默认 0x8C ≈ 55%，用户可在选择器里调。 */
     private var biomeMaskAlpha: Int = 0x8C
@@ -836,7 +853,7 @@ class MapPageController(
         bindAxis(etZ, 2)
 
         activity.findViewById<TextView?>(R.id.btn_axis_x_minus)
-            ?.setOnClickListener { stepAxis(0, -AXIS_STEP) }
+            ?.setOnClickListener { stepAxis(0, -axisStep()) }
         activity.findViewById<TextView?>(R.id.btn_axis_x_plus)
             ?.setOnClickListener { stepAxis(0, AXIS_STEP) }
         activity.findViewById<TextView?>(R.id.btn_axis_y_minus)
@@ -1054,6 +1071,31 @@ class MapPageController(
     /** 未保存的重生点改动：(x, y, z)；null = 没改。 */
     private var pendingSpawn: Triple<Int, Int, Int>? = null
 
+    /* ── 撤销 / 重做（2026-12-20）────────────────────────────
+     *
+     * 用户原话：「在地图上修改的任何一步，比如说传送玩家或者是说修改
+     * 某一个实体，有一个撤销和重做」。
+     *
+     * ## 为什么记「反向操作」而不是全量快照
+     * 一个存档的 db 有几十上百 MB，每步都存快照不现实。
+     * 而这里的写操作都是**可逆的定位类操作**：
+     *   · 传送玩家  → 记下传送前的 Pos，撤销就是传回去
+     *   · 设置重生点 → 记下原来的 SpawnX/Y/Z，撤销就是写回去
+     * 所以每步只记一个小对象。
+     */
+    private data class UndoStep(
+        val kind: Int,
+        val x: Int, val y: Int, val z: Int,
+        val dim: Int,
+    )
+
+    private val undoStack = ArrayDeque<UndoStep>()
+    private val redoStack = ArrayDeque<UndoStep>()
+
+    /** [UndoStep.kind] 的取值（2026-12-20）。 */
+    private val UNDO_PLAYER = 0
+    private val UNDO_SPAWN = 1
+
     /**
      * 当前维度真实存在的区块（已排序）。
      *
@@ -1099,6 +1141,17 @@ class MapPageController(
      * X / Z 是一整个区块；Y 用 16 是因为高度层通常按 sub-chunk 对齐
      * （-64 / 0 / 16 / 32 …）。要精确值就点数字直接输入。
      */
+    /** ± 按钮当前步长：单层 1 格，分区 16 格。 */
+    private fun axisStep(): Int = if (axisUnit == 0) 1 else 16
+
+    /** 把步长单位同步到下拉的文字上。 */
+    private fun applyAxisUnit() {
+        tvAxisStepUnit?.text = activity.getString(
+            if (axisUnit == 0) R.string.teleport_unit_single
+            else R.string.teleport_unit_chunk
+        )
+    }
+
     private fun stepAxis(axis: Int, delta: Int) {
         applyPending(
             when (axis) {
@@ -1303,16 +1356,17 @@ class MapPageController(
         BiomePickerDialog.show(
             activity,
             biomeFilter,
+            exclude = biomeFilterExclude,
             alpha = biomeMaskAlpha,
             onAlphaPreview = { a ->
                 biomeMaskAlpha = a
                 mapView?.setBiomeMaskAlpha(a)
             },
-            onPreview = { ids ->
-                // 实时预览：勾一下就立刻看到效果
-                mapView?.setBiomeFilter(ids)
+            onPreview = { ids, ex ->
+                // 实时预览：勾一下就立刻看到效果（模式切换也算）
+                mapView?.setBiomeFilter(ids, ex)
             },
-            onDone = { ids ->
+            onDone = { ids, ex ->
                 /*
                  * 只在本次会话内生效，不写 prefs（2026-12-12）。
                  *
@@ -1321,7 +1375,8 @@ class MapPageController(
                  * 「临时看一眼」的操作。Chunkbase 的高亮同理，刷新就没了。
                  */
                 biomeFilter = ids
-                mapView?.setBiomeFilter(ids)
+                biomeFilterExclude = ex
+                mapView?.setBiomeFilter(ids, ex)
                 mapView?.showBiomes = true
                 biomesOn = true
                 applyChips()
@@ -1348,13 +1403,15 @@ class MapPageController(
             activity,
             all = counts,
             selected = entityFilter,
-            onPreview = { ids ->
-                // 实时预览：勾一下立刻看到效果
-                mv.setEntityFilter(ids)
+            exclude = entityFilterExclude,
+            onPreview = { ids, ex ->
+                // 实时预览：勾一下（或切模式）立刻看到效果
+                mv.setEntityFilter(ids, ex)
             },
-            onDone = { ids ->
+            onDone = { ids, ex ->
                 entityFilter = ids
-                mv.setEntityFilter(ids)
+                entityFilterExclude = ex
+                mv.setEntityFilter(ids, ex)
                 // 筛了东西却把实体层关着，等于什么都没发生 —— 顺手打开
                 if (ids.isNotEmpty() && !entitiesOn) {
                     entitiesOn = true
@@ -1391,8 +1448,25 @@ class MapPageController(
             }
         }
         btnFit?.setOnClickListener { fitToData() }
-        btnSave?.setOnClickListener { savePending() }
+        /*
+         * 保存前问一次（2026-12-20）。
+         * 用户原话：「在编辑实体上的保存和地图上的保存，
+         * 多一个双重确认是否要保存」。
+         */
+        btnSave?.setOnClickListener {
+            if (pendingPos == null && pendingSpawn == null) return@setOnClickListener
+            FontAlertDialog.DlgBuilder(activity)
+                .setTitle(activity.getString(R.string.title_confirm_save))
+                .setMessage(activity.getString(R.string.msg_confirm_save_map))
+                .setPositiveButton(activity.getString(R.string.btn_save_now)) { _, _ ->
+                    savePending()
+                }
+                .setNegativeButton(activity.getString(R.string.btn_cancel), null)
+                .show()
+        }
         btnUndo?.setOnClickListener { clearPending() }
+        btnMapUndo?.setOnClickListener { undoLast() }
+        btnMapRedo?.setOnClickListener { redoLast() }
     }
 
     /** 定位按钮是否已指向玩家（决定显示 location_searching 还是 my_location）。 */
@@ -1563,12 +1637,41 @@ class MapPageController(
         val pos = pendingPos
         if (spawn == null && pos == null) return
 
+        /*
+         * 先记下「改动前」的状态，保存成功后压入撤销栈（2026-12-20）。
+         * 记录必须在写之前 —— 写完之后读到的就是新值了。
+         */
+        val beforePos = playerBase()?.let {
+            Triple(it.x.toInt(), it.y.toInt(), it.z.toInt())
+        }
+        val beforeSpawn = try {
+            s.spawnPoint()
+        } catch (_: Throwable) {
+            null
+        }
+
         btnSave?.isEnabled = false
         setStatus(activity.getString(R.string.map_save_running))
 
         fun done(ok: Boolean) {
             btnSave?.isEnabled = true
             if (ok) {
+                /*
+                 * 压入撤销栈（2026-12-20）。
+                 * 撤销/重做是互斥历史：有新操作就清空 redo。
+                 */
+                if (pos != null && beforePos != null) {
+                    undoStack.addLast(
+                        UndoStep(UNDO_PLAYER, beforePos.first, beforePos.second, beforePos.third, currentDim)
+                    )
+                    redoStack.clear()
+                }
+                if (spawn != null && beforeSpawn != null) {
+                    undoStack.addLast(
+                        UndoStep(UNDO_SPAWN, beforeSpawn.first, beforeSpawn.second, beforeSpawn.third, 0)
+                    )
+                    redoStack.clear()
+                }
                 if (spawn != null) pendingSpawn = null
                 if (pos != null) {
                     pendingPos = null
@@ -1609,6 +1712,77 @@ class MapPageController(
             ) { ok ->
                 if (ok) saveSpawnThenFinish() else done(false)
             }
+        }
+    }
+
+    // ── 撤销 / 重做（2026-12-20）──
+
+    /** 撤销最近一次地图写操作。 */
+    private fun undoLast() {
+        val step = undoStack.removeLastOrNull() ?: run {
+            setStatus(activity.getString(R.string.map_undo_empty))
+            return
+        }
+        applyUndoStep(step) { ok ->
+            if (ok) {
+                redoStack.addLast(step)
+                setStatus(activity.getString(R.string.map_undo_done))
+            } else {
+                // 写失败要放回去，否则这一步就永久丢了
+                undoStack.addLast(step)
+                setStatus(activity.getString(R.string.map_undo_failed))
+            }
+        }
+    }
+
+    /** 重做上一次被撤销的操作。 */
+    private fun redoLast() {
+        val step = redoStack.removeLastOrNull() ?: run {
+            setStatus(activity.getString(R.string.map_redo_empty))
+            return
+        }
+        applyUndoStep(step) { ok ->
+            if (ok) {
+                undoStack.addLast(step)
+                setStatus(activity.getString(R.string.map_redo_done))
+            } else {
+                redoStack.addLast(step)
+                setStatus(activity.getString(R.string.map_undo_failed))
+            }
+        }
+    }
+
+    /**
+     * 把一步操作写回去。
+     *
+     * ⚠️ 撤销的是**已落盘**的操作，所以这里直接写，不再进 pending ——
+     * 让用户再点一次保存才能撤销，等于撤销了还要二次确认，很别扭。
+     */
+    private fun applyUndoStep(step: UndoStep, onDone: (Boolean) -> Unit) {
+        val s = session ?: run { onDone(false); return }
+        when (step.kind) {
+            UNDO_PLAYER -> {
+                // 撤销传送 = 把玩家传回原位
+                vm.teleportPlayer(
+                    activity, s.worldFolder, step.x, step.y, step.z,
+                    sourceDbPath = s.workDir.absolutePath,
+                ) { ok ->
+                    if (ok) {
+                        s.setPlayerPos(step.x.toDouble(), step.z.toDouble(), step.y.toDouble(), currentDim)
+                        refreshAxisLabels()
+                        syncPlayerMarker()
+                    }
+                    onDone(ok)
+                }
+            }
+            UNDO_SPAWN -> {
+                val datPath = s.levelDatPath()
+                vm.writeSpawnPoint(
+                    activity, s.worldFolder, java.io.File(datPath),
+                    step.x, step.y, step.z,
+                ) { onDone(it) }
+            }
+            else -> onDone(false)
         }
     }
 
@@ -1838,13 +2012,18 @@ class MapPageController(
                 }
             }
         }
-        FontAlertDialog.DlgBuilder(act)
-            .setTitle(dimName(e.id))
-            .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
-                actions.getOrNull(which)?.second?.invoke()
-            }
-            .setNegativeButton(act.getString(R.string.btn_cancel), null)
-            .show()
+        /*
+         * 下拉气泡而不是居中弹窗（2026-12-20）。
+         *
+         * 用户原话：「关于在维度编辑也就是配置的时候，我认为这个菜单
+         * 应该是下拉式那种菜单，而不是作为弹窗展示」。
+         *
+         * 和 ⋮ 菜单同一种形态：贴着触发按钮弹出，没有标题、没有取消按钮，
+         * 点外面就关。
+         */
+        showDropdownMenu(tvDim, actions.map { it.first }) { which ->
+            actions.getOrNull(which)?.second?.invoke()
+        }
     }
 
     /**
@@ -2294,10 +2473,35 @@ class MapPageController(
                 setStatus(activity.getString(R.string.map_entity_edit_none))
                 return@launch
             }
+            /*
+             * 准星指着的那只（2026-12-20）。
+             *
+             * 只有开了准星才有意义：用户把十字对着一只生物，长按那个区块，
+             * 列表里把这只排最前并标出来，不用自己算十字对着哪一格。
+             *
+             * 判据：水平距离 ≤ 2 格。实体站在准星那一格附近就算命中 ——
+             * 1 格太严（准星对着脚和对着头会差一格）。
+             */
+            var targetUid: Long? = null
+            val mv = mapView
+            if (mv != null && mv.showCrosshair) {
+                val (cbx, cbz) = mv.crosshairBlock()
+                var best = 5.0   // 2 格内，取最近
+                records.forEach { r ->
+                    val dx = r.entity.x - cbx
+                    val dz = r.entity.z - cbz
+                    val d = kotlin.math.hypot(dx, dz)
+                    if (d <= best) {
+                        best = d
+                        targetUid = r.uid
+                    }
+                }
+            }
+
             if (records.size == 1) {
                 openEntityEditor(records[0].uid)
             } else {
-                EntityNbtPickerDialog.show(activity, records) { uid ->
+                EntityNbtPickerDialog.show(activity, records, targetUid) { uid ->
                     openEntityEditor(uid)
                 }
             }
@@ -2417,7 +2621,7 @@ class MapPageController(
                     s.setDimension(dim)
                     s.trimBiomeMasks(dim)
                     val mask = runCatching { s.biomeMask(dim) }.getOrNull()
-                    val anchor = s.anchorChunk(dim)
+                    val anchor = s.anchorChunk(dim, MapSettings.anchorMode(activity))
                         ?: s.seedSourceOrNull()?.spawnPoint()?.let {
                             Pair(floorDiv(it.first, 16), floorDiv(it.second, 16))
                         }
@@ -2460,8 +2664,8 @@ class MapPageController(
                      * 不再在这里调 biomeMask()（会开库）。
                      */
                     mapView?.setBiomeMask(dimMask)
-                    mapView?.setBiomeFilter(biomeFilter)
-                    mapView?.setEntityFilter(entityFilter)
+                    mapView?.setBiomeFilter(biomeFilter, biomeFilterExclude)
+                    mapView?.setEntityFilter(entityFilter, entityFilterExclude)
                     mapView?.setBiomeMaskAlpha(biomeMaskAlpha)
                     mapView?.clearVisited()
                     mapView?.clearSlimeCache()
@@ -3561,7 +3765,7 @@ class MapPageController(
                      */
                     s.refreshPlayerPos()
 
-                    val anchor = s.anchorChunk(currentDim)
+                    val anchor = s.anchorChunk(currentDim, MapSettings.anchorMode(activity))
                         // 这个维度一个区块都没有时，用种子层的出生点兜底 ——
                         // 否则切到下界/末地会直接「没有数据」
                         ?: seedSrc?.spawnPoint()?.let {
@@ -3642,8 +3846,8 @@ class MapPageController(
                      * 不能在这里调 biomeMask()：首次会打开 LevelDB，卡主线程。
                      */
                     mapView?.setBiomeMask(prebuiltMask)
-                    mapView?.setBiomeFilter(biomeFilter)
-                    mapView?.setEntityFilter(entityFilter)
+                    mapView?.setBiomeFilter(biomeFilter, biomeFilterExclude)
+                    mapView?.setEntityFilter(entityFilter, entityFilterExclude)
                     mapView?.setBiomeMaskAlpha(biomeMaskAlpha)
                     mapView?.clearVisited()
                     mapView?.clearSlimeCache()
