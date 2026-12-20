@@ -142,54 +142,18 @@ jobs:
           ls -l "$OUT"
 
 
-      # ── 签名指纹校验（2026-12-21）──
+      # 签名由**打包者在本地上传**，CI 不在这里校验指纹（2026-12-21）。
       #
-      # 这一步是「验证绿勾」的保险：
-      #   · 正式密钥可用时，包必须由正式证书签名，否则直接失败
-      #   · 回退到测试密钥时，不失败（是预期内的兜底），但在摘要里记一条
+      # 用户明确：更信任「打包者本地上传、并且自己验证过」的绿勾，
+      # 而不是 CI 现编现验的结果。CI 的职责只是把流程跑通，
+      # 正式产物由本地 assembleRelease + apksigner 验证后手动上传
+      # 到 Release 与 docs/。
       #
-      # 正式证书指纹（SHA-256）：
+      # 本地验证命令：
+      #   apksigner verify --print-certs -v app-release.apk
+      # 正式证书 SHA-256：
       #   EF:DC:FA:62:32:C8:39:B5:99:46:19:F9:7D:99:0B:5C:91:A5:E5:82:
       #   8A:9A:34:F4:E6:AD:70:57:9B:DB:26:40
-      - name: Verify APK signature
-        env:
-          OFFICIAL: ${{ steps.keystore.outputs.official }}
-        run: |
-          set -euo pipefail
-          APK="${{ steps.apk.outputs.file }}"
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
-          echo "apksigner: $APKSIGNER"
-          # 单行管道：续行符后只要有一个空格就会断掉，别用多行
-          CERT=$("$APKSIGNER" verify --print-certs "$APK" | grep -i "SHA-256 digest" | head -n 1 | sed 's/.*digest: //' | tr 'A-F' 'a-f')
-          echo "APK: $APK"
-          echo "cert SHA-256: $CERT"
-
-          EXPECTED="efdcfa6232c839b5994619f97d990b5c91a5e5828a9a34f4e6ad70579bdb2640"
-
-          if [ "$CERT" = "$EXPECTED" ]; then
-            echo "✅ Signed with the OFFICIAL certificate."
-            echo "### ✅ APK 使用正式证书签名 / Signed with the official certificate" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-
-          if [ "$OFFICIAL" = "true" ]; then
-            # 正式密钥明明解码出来了，包却不是正式签名 —— 一定哪里错了
-            echo "::error::Official keystore was decoded, but the APK is signed by $CERT instead of $EXPECTED."
-            echo "### ❌ 正式密钥已就绪，但 APK 不是正式签名" >> "$GITHUB_STEP_SUMMARY"
-            echo "" >> "$GITHUB_STEP_SUMMARY"
-            echo "实际指纹：\`$CERT\`" >> "$GITHUB_STEP_SUMMARY"
-            echo "预期指纹：\`$EXPECTED\`" >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-
-          # 兜底路径：测试密钥签名，只告警
-          echo "::warning::APK signed with a fallback key ($CERT) — not the official certificate."
-          {
-            echo "### ⚠️ APK 使用测试证书签名 / Signed with a fallback certificate"
-            echo ""
-            echo "实际指纹：\`$CERT\`"
-            echo "预期指纹：\`$EXPECTED\`"
-          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Create release
         if: github.repository == 'yinghuajimew/Nibnya'
