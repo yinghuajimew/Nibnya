@@ -1438,7 +1438,7 @@ fun MainActivity.showAppInfoDialog() {
                     // 对话框自身跟着变（徽章圆底 / 顶部渐变）
                     ColorApplier.applyToDialogView(
                         dialogView, p, ColorScheme.isNight(this),
-                        R.id.badge_settings_circle, R.id.badge_about_circle,
+                        R.id.badge_settings_circle, R.id.badge_about_circle, R.id.badge_help_circle,
                     )
                     // 主页立刻刷成新颜色 —— 不用关对话框就能看到效果
                     // ⚠️ 之前漏了这行：改完要关掉对话框重进才生效（2026-11-02）
@@ -1474,7 +1474,7 @@ fun MainActivity.showAppInfoDialog() {
             // 打开对话框时先按用户配色刷一遍（徽章圆底 / 顶部渐变）
             ColorApplier.applyToDialogView(
                 dialogView, p, ColorScheme.isNight(this),
-                R.id.badge_settings_circle, R.id.badge_about_circle,
+                R.id.badge_settings_circle, R.id.badge_about_circle, R.id.badge_help_circle,
             )
         }
     }

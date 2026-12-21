@@ -79,6 +79,12 @@
     <color name="c_badge_settings">#2196F3</color>
     <!-- 关于图标圆底 · 设置弹窗 · 绿色圆 -->
     <color name="c_badge_about">#4CAF50</color>
+    <!--
+      帮助徽章（2026-12-21）。
+      原来和「关于」共用同一个绿色，两个圆点挨在一起分不出来。
+      改成琥珀橙 —— 和设置的蓝、关于的绿都能一眼区分。
+    -->
+    <color name="c_badge_help">#FF9800</color>
     <!-- 弹窗绿色头部 · 设置弹窗 · 顶部大色块 -->
     <color name="c_header_green">#4CAF50</color>
     <color name="c_header_green_dark">#2E7D32</color>

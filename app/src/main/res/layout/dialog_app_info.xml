@@ -2408,7 +2408,7 @@
                 android:id="@+id/badge_help_circle"
                 android:layout_width="24dp"
                 android:layout_height="24dp"
-                android:background="@drawable/bg_circle_about">
+                android:background="@drawable/bg_circle_help">
 
                 <ImageView
                     android:layout_width="16dp"

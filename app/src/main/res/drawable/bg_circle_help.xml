@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 帮助徽章底（2026-12-21）。颜色走色槽，运行时由 ColorScheme 覆盖 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="@color/c_badge_help" />
+</shape>

@@ -112,6 +112,7 @@ object ColorSlots {
         slot(ctx, "c_header_green_dark", R.string.color_group_dialog, R.string.color_name_header_green_dark),
         slot(ctx, "c_badge_settings",    R.string.color_group_dialog, R.string.color_name_badge_settings),
         slot(ctx, "c_badge_about",       R.string.color_group_dialog, R.string.color_name_badge_about),
+        slot(ctx, "c_badge_help",        R.string.color_group_dialog, R.string.color_name_badge_help),
 
         // ── 设置页文字按钮 / 标签栏 ──
         // 这三项之前被误删过一次，现恢复：

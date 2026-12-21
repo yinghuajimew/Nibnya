@@ -185,6 +185,55 @@ object ButtonStyles {
         btn.isSingleLine = false
     }
 
+    /**
+     * 用**指定颜色**把按钮画成实心块，不走记忆色（2026-12-21）。
+     *
+     * ## 与 [apply] 的区别
+     * [apply] 的 KIND_SOLID 靠 [originalColors] 里记下的「原始 tint」上色。
+     * 那个值取决于**第一次 apply 时**按钮的状态 —— 顺序一变、或者某个
+     * 按钮先被别处改过背景，读到的就可能不是预期颜色。
+     *
+     * 实测遇到的情况：撤销 / 重做 / 重新解析在 XML 里属性完全一样，
+     * 强制简洁样式下却是两个不同的灰（一个 #9E9E9E、一个走 FALLBACK
+     * #888888），并排放在一起明显不一样。
+     *
+     * 这个方法直接吃一个颜色，同一组按钮传同一个值就永远一致。
+     *
+     * 其余处理（涟漪、去 tint、去阴影、内边距）与 [apply] 完全一致。
+     */
+    fun applyFixedColor(btn: Button, color: Int) {
+        val ctx = btn.context
+        val density = ctx.resources.displayMetrics.density
+
+        val shape = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(color)
+            cornerRadius = SOLID_CORNER_DP * density
+        }
+
+        // 同 apply()：必须包 RippleDrawable，否则按下毫无反馈
+        btn.background = RippleDrawable(
+            ColorStateList.valueOf(0x40FFFFFF),
+            shape,
+            null,
+        )
+
+        // 留着 tint 会把我们画的形状再染一遍
+        btn.backgroundTintList = null
+
+        btn.stateListAnimator = null
+        btn.elevation = 0f
+
+        /*
+         * 内边距/高度**不动**。
+         *
+         * apply() 里会 setPadding(h, 4dp, h, 4dp) 和 minHeight=48dp，
+         * 那是给主页那些自适应高度的彩色按钮用的。
+         * 这三个按钮在 main.xml 里是**固定 34dp 高**的一行，
+         * 套上 48dp 的最小高度反而会把这一行撑开、和上下的按钮错位。
+         */
+    }
+
     /** 给按钮打上样式标记。 */
     fun mark(btn: View, kind: String) {
         btn.setTag(TAG_KEY, kind)

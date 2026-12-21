@@ -925,6 +925,7 @@ ID：%3$s
     <string name="color_name_header_green_dark">弹窗头部渐变 · 终点</string>
     <string name="color_name_badge_settings">设置图标圆底</string>
     <string name="color_name_badge_about">关于图标圆底</string>
+    <string name="color_name_badge_help">「帮助」图标圆底</string>
     <string name="color_simple_mode">简单模式</string>
     <string name="color_simple_mode_desc">只显示最常调整的几项</string>
     <string name="color_day_palette">日间配色</string>

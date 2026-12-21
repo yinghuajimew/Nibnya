@@ -923,6 +923,7 @@ Make sure the path belongs to an installed app.</string>
     <string name="color_name_header_green_dark">Dialog header gradient · end</string>
     <string name="color_name_badge_settings">Settings badge circle</string>
     <string name="color_name_badge_about">About badge circle</string>
+    <string name="color_name_badge_help">"Help" icon circle</string>
     <string name="color_simple_mode">Simple mode</string>
     <string name="color_simple_mode_desc">Show only the most frequently adjusted items</string>
     <string name="color_day_palette">Day colors</string>

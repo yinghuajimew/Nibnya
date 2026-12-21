@@ -180,6 +180,7 @@ object ColorApplier {
         night: Boolean,
         settingsBadgeRes: Int,
         aboutBadgeRes: Int,
+        helpBadgeRes: Int,
     ) {
         val ctx = root.context
         val slots = ColorSlots.build(ctx).associateBy { it.key }
@@ -221,6 +222,23 @@ object ColorApplier {
                 } else {
                     androidx.core.content.ContextCompat.getDrawable(
                         ctx, R.drawable.bg_circle_about,
+                    )
+                }
+            }
+        }
+
+        // ── 帮助徽章（2026-12-21）──
+        // 与关于用同一套写法，只是色槽和 drawable 换成 help 的
+        slots["c_badge_help"]?.let { slot ->
+            root.findViewById<View?>(helpBadgeRes)?.let { v ->
+                v.background = if (ColorScheme.isModified(prefs, slot, night)) {
+                    GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(ColorScheme.value(prefs, slot, night))
+                    }
+                } else {
+                    androidx.core.content.ContextCompat.getDrawable(
+                        ctx, R.drawable.bg_circle_help,
                     )
                 }
             }

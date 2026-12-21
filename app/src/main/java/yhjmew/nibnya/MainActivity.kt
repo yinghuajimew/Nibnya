@@ -1076,7 +1076,31 @@ class MainActivity : ComponentActivity() {
          * 只在用户开了「强制简洁样式」时才接管；关闭时完全不动，
          * 保持跟随主题。
          */
+        /*
+         * 撤销 / 重做 / 重新解析（2026-12-21 重做）。
+         *
+         * 用户原话：「重做和撤销这两个按钮在强制样式的情况下，
+         * 看起来格格不入，不像重新加载那样」。
+         *
+         * ## 为什么会不一致
+         * 三者在 main.xml 里属性完全相同（同样 34dp、同样
+         * backgroundTint=@color/c_btn_parse、同样白字）。但强制简洁
+         * 样式走的是 `rememberOriginalColor()` —— 它在**第一次 apply 时**
+         * 去读按钮当时的 backgroundTintList。
+         *
+         * btn_parse 存在于旧版本，可能先被别处 apply 过、tint 已被清空，
+         * 于是它读到 null → 走 FALLBACK_SOLID（#888888）；
+         * 撤销 / 重做是后加的，读到的是真实的 #9E9E9E。
+         * 两个灰凑在一起，视觉上就差一截。
+         *
+         * ## 现在
+         * 这三个按钮**不靠记忆色**，直接指定同一个颜色（走实测的
+         * c_btn_parse）。无论 theme / 顺序怎么变，三者永远一致。
+         */
         if (ButtonStyles.isForcePlain(this)) {
+            val parseTint = androidx.core.content.ContextCompat
+                .getColor(this, R.color.c_btn_parse)
+
             listOf(
                 R.id.btn_clear_cache,
                 R.id.btn_switch_path,
@@ -1084,21 +1108,22 @@ class MainActivity : ComponentActivity() {
                 R.id.btn_save,
                 R.id.btn_edit_player,
                 R.id.btn_backup_history,
-                R.id.btn_parse,
                 R.id.btn_go_fullscreen,
-                /*
-                 * 撤销 / 重做（2026-12-20 补）。
-                 *
-                 * 用户截图反馈：开了「强制简洁按钮样式」之后，这两个按钮
-                 * 变成白底灰字 —— 因为它们的 backgroundTint 被主题吃掉，
-                 * 而它们又不在这个列表里，没人给它们画背景。
-                 */
-                R.id.btn_edit_undo,
-                R.id.btn_edit_redo,
             ).forEach { id ->
                 findViewById<Button?>(id)?.let { b ->
                     ButtonStyles.rememberOriginalColor(b)
                     ButtonStyles.apply(b, ButtonStyles.KIND_SOLID)
+                }
+            }
+
+            // 这一组强制同色 —— 见上面的注释
+            listOf(
+                R.id.btn_edit_undo,
+                R.id.btn_edit_redo,
+                R.id.btn_parse,
+            ).forEach { id ->
+                findViewById<Button?>(id)?.let { b ->
+                    ButtonStyles.applyFixedColor(b, parseTint)
                 }
             }
         }

@@ -227,6 +227,12 @@ object ColorThemes {
             "c_header_green_dark" to darken(h, 0.18f),
             "c_badge_settings" to p,
             "c_badge_about" to ok,
+            /*
+             * 帮助徽章（2026-12-21）。
+             * 和「关于」的绿色拉开距离：用主色的暖调变体，
+             * 和「切换夜间」那个文字链接是同一套取色思路。
+             */
+            "c_badge_help" to warmVariant(p),
             // 设置页两个文字按钮
             // 「切换语言」跟主色；「切换夜间」用主色的暖调变体，
             // 两者都随主题走，也都能在逐项微调里单独改。
