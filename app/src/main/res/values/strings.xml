@@ -835,6 +835,8 @@ Source %5$d×%6$d → %7$d×%8$d each</string>
     <string name="default_puzzle_box_prefix">Puzzle art</string>
     <string name="btn_custom">Custom</string>
     <string name="msg_no_world_icon">No preview\n(no last-frame image)</string>
+    <string name="world_kind_level_only">settings only</string>
+    <string name="world_kind_db_only">chunks only</string>
     <string name="toast_seed_copied">Seed copied</string>
     <string name="toast_perm_all_granted">Permissions: Shizuku OK, All files access granted ✓</string>
     <string name="toast_perm_shizuku_only">Permissions: Shizuku OK, but All files access is missing</string>

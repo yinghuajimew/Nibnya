@@ -105,8 +105,44 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         val isMcWorld: Boolean = false,
 
         /** mcworld 文件的绝对路径（[isMcWorld] 为 true 时才有意义）。 */
-        val mcWorldPath: String = ""
+        val mcWorldPath: String = "",
+
+        /**
+         * 存档完整度（2026-12-22）。
+         *
+         * 用户原话：
+         * 「存档如果只有 level.dat 没有 db 的文件夹，那就只能修改世界」
+         * 「存档如果只有 db 没有 level.dat 的文件，那就只能修改除世界其他的东西」
+         * 「可以正常被识别到，但是得在选择存档的时候标记出来，
+         *  直接放在文件夹名称的后面」。
+         *
+         * 以前这类残缺存档**直接不进列表**（scanWorlds 里要求两者都存在），
+         * 用户只能看到「这里什么都没有」。现在放进来并标清楚它能做什么。
+         */
+        val kind: WorldKind = WorldKind.COMPLETE,
+
+        /**
+         * 存档版本号（如 "1.21.70"）；读不到时为空串。
+         *
+         * 来源是 level.dat 的 **MinimumCompatibleClientVersion**
+         * （int 数组 [major, minor, patch, build, revision]）——
+         * 与 BedrockMap 的 level_dat.cpp 一致，取前三位显示。
+         * 没有 level.dat（只有 db）时当然也读不到，显示为空。
+         */
+        val version: String = ""
     )
+
+    /** 存档完整度。 */
+    enum class WorldKind {
+        /** level.dat + db 都在，什么都能改。 */
+        COMPLETE,
+
+        /** 只有 level.dat，没有 db —— 只能改世界设定，不能改方块/实体/玩家。 */
+        LEVEL_ONLY,
+
+        /** 只有 db，没有 level.dat —— 只能改区块数据，不能改世界设定。 */
+        DB_ONLY,
+    }
 
     data class CacheItem(
         val file: File,
@@ -762,15 +798,27 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                         val fullPath = if (root.endsWith("/")) "$root$name/" else "$root/$name/"
                         if (!looksLikeWorld(fullPath)) continue
                         val realName = getWorldRealName(context, name, root) ?: "Unknown"
+                        /*
+                         * 这里也要判完整度、读版本（2026-12-22）。
+                         * 否则「显示所有」模式下这两项永远是默认值，
+                         * 残缺存档没有标记、版本号一列全空。
+                         */
+                        val rootSlash = if (root.endsWith("/")) root else "$root/"
+                        val worldDir = File(fullPath)
+                        val kind = detectKind(worldDir, rootSlash, name) ?: continue
+                        val version = if (kind != WorldKind.DB_ONLY) readWorldVersion(worldDir) else ""
+
                         merged.add(
                             WorldItem(
                                 folderName = name,
                                 displayName = realName,
-                                lastModified = levelDatTime(File(fullPath)),
-                                iconPath = worldIconPath(File(fullPath)),
-                                basePath = if (root.endsWith("/")) root else "$root/",
+                                lastModified = levelDatTime(worldDir),
+                                iconPath = worldIconPath(worldDir),
+                                basePath = rootSlash,
                                 rootLabel = label,
                                 ownerPackage = ownerPkg.orEmpty(),
+                                kind = kind,
+                                version = version,
                             )
                         )
                     }
@@ -1227,18 +1275,119 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         return out
     }
 
-    /** 判断一个目录是不是有效存档（有 level.dat 和 db） */
+    /**
+     * 判断一个目录是不是存档（2026-12-22 放宽）。
+     *
+     * 以前要求 level.dat 和 db **都存在**。现在只要有一个就认 ——
+     * 用户明确说了这类残缺存档也要能被识别、只是能力不同：
+     *   「存档如果只有 level.dat 没有 db 的文件夹，那就只能修改世界」
+     *   「存档如果只有 db 没有 level.dat 的文件，那就只能修改除世界其他的东西」
+     *
+     * 具体能做什么由 [detectKind] 判定，这里只回答「是不是存档」。
+     */
     private fun looksLikeWorld(worldPath: String): Boolean {
         val level = File(worldPath, "level.dat")
         val db = File(worldPath, "db")
-        if (level.exists() && db.exists()) return true
+        if (level.exists() || db.exists()) return true
         if (!canReadRestrictedDirs()) return false
         return try {
             val c1 = runShizukuCmd(arrayOf("sh", "-c", "ls \"${level.absolutePath}\"")).waitFor()
+            if (c1 == 0) return true
             val c2 = runShizukuCmd(arrayOf("sh", "-c", "ls -d \"${db.absolutePath}\"")).waitFor()
-            c1 == 0 && c2 == 0
+            c2 == 0
         } catch (_: Exception) {
             false
+        }
+    }
+
+    /**
+     * 判定存档完整度（2026-12-22）。
+     *
+     * 三种情况都算「可识别的存档」，只是能做的事不同：
+     *   COMPLETE    level.dat + db   → 全部功能
+     *   LEVEL_ONLY  只有 level.dat   → 只能改世界设定
+     *   DB_ONLY     只有 db          → 只能改区块数据
+     * 两者都没有 → 不是存档，返回 null。
+     *
+     * 权限受限的路径（Android/data、/data/...）用 File.exists() 判断
+     * 会恒为 false，所以这里单独走一次提权探测。
+     */
+    private fun detectKind(dir: File, basePath: String, folderName: String): WorldKind? {
+        val level = File(dir, "level.dat")
+        val db = File(dir, "db")
+
+        var hasLevel = level.exists()
+        var hasDb = db.exists()
+
+        if (!hasLevel || !hasDb) {
+            // 可能只是当前模式读不到 —— 走一次提权探测补齐
+            val root = "$basePath$folderName"
+            val out = execProbeReadOnly(
+                "ls \"$root/level.dat\" 2>/dev/null >/dev/null && echo L; " +
+                "ls -d \"$root/db\" 2>/dev/null >/dev/null && echo D"
+            ).orEmpty()
+            if (out.contains("L")) hasLevel = true
+            if (out.contains("D")) hasDb = true
+        }
+
+        return when {
+            hasLevel && hasDb -> WorldKind.COMPLETE
+            hasLevel -> WorldKind.LEVEL_ONLY
+            hasDb -> WorldKind.DB_ONLY
+            else -> null
+        }
+    }
+
+    /**
+     * 读存档版本号（2026-12-22）。
+     *
+     * ## 字段来源
+     * `MinimumCompatibleClientVersion` —— int 数组，和 BedrockMap 一致：
+     *   bedrock-level/src/level_dat.cpp:107
+     *     auto* ver_tag = root_->get("MinimumCompatibleClientVersion");
+     *   bedrock-level/src/level_dat.cpp:34
+     *     拼成 "1.21.70.0.0"
+     *
+     * ## 为什么不能无脑取前三位
+     * 实测真实存档发现数据不一定规整：
+     *   sample1 → [1, 21, 40, 0, 0]          正常
+     *   sample2 → [123, 21, 70, 0, 0, 3161]  首元素是 123，长度还是 6
+     *
+     * 后者显然是被第三方工具写过或这个存档本身特殊。无脑取前三位会得到
+     * 「123.21.70」这种谁都不认识的东西。
+     *
+     * 所以加一层校验：**首元素必须是 1**（Minecraft 基岩版的版本号一直是
+     * 1.x.y，没见过别的开头）。不是 1 就说明这个数组不是我们预期的格式，
+     * 宁可显示空、也不要显示一个假版本号误导用户。
+     *
+     * ## 显示成几段
+     * 前三位。后两位（build / revision）几乎总是 0，
+     * 拼出来只是「1.21.70.0.0」这种噪音。
+     */
+    private fun readWorldVersion(dir: File): String {
+        return try {
+            val levelDat = File(dir, "level.dat")
+            if (!levelDat.exists()) return ""
+
+            val root = yhjmew.nibnya.nbt.BedrockParser.parse(levelDat.absolutePath) ?: return ""
+
+            root.get("MinimumCompatibleClientVersion")
+                ?.takeIf { it.isJsonArray }?.asJsonArray
+                ?.let { arr ->
+                    if (arr.size() >= 3) {
+                        val a = arr[0].asInt
+                        val b = arr[1].asInt
+                        val c = arr[2].asInt
+                        // 基岩版一直是 1.x.y；首元素不是 1 说明数组格式不对
+                        if (a == 1 && b in 0..99 && c in 0..999) {
+                            return "1.$b.$c"
+                        }
+                    }
+                }
+
+            ""
+        } catch (_: Throwable) {
+            ""
         }
     }
 
@@ -1295,30 +1444,47 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                 val result = mutableListOf<WorldItem>()
                 for (name in rawFolders) {
                     val fullPath = rootPath + name
-                    val checkLevel = File(fullPath, "level.dat")
-                    val checkDb = File(fullPath, "db")
-                    var isValid = false
+                    val dir = File(fullPath)
 
-                    if (checkLevel.exists() && checkDb.exists()) {
-                        isValid = true
-                    } else {
-                        // 一次调用确认两者，且走三条通道而非只按模式（2026-12-17）
-                        val t2 = execProbeReadOnly(
-                            "ls \"${checkLevel.absolutePath}\" 2>/dev/null >/dev/null && " +
-                            "ls -d \"${checkDb.absolutePath}\" 2>/dev/null >/dev/null && echo YES"
+                    /*
+                     * 残缺存档也收进来（2026-12-22）。
+                     *
+                     * 用户原话：
+                     *   「存档如果只有 level.dat 没有 db 的文件夹，那就只能修改世界」
+                     *   「存档如果只有 db 没有 level.dat 的文件，那就只能修改除世界其他的东西」
+                     *   「可以正常被识别到，但是得在选择存档的时候标记出来」
+                     *
+                     * 以前这里要求两者都存在才 add，于是这类存档在列表里
+                     * 完全看不见 —— 用户以为是路径选错或者存档坏了。
+                     * 现在只要**有一个**就收，用 kind 标明能改什么。
+                     */
+                    val kind = detectKind(dir, rootPath, name) ?: continue
+
+                    /*
+                     * 传 rootPath 而不是默认的 _currentPath.value（2026-12-17）。
+                     * 后者在扫描开始前可能已被规范化改写，或还停留在上一条路径；
+                     * 名字读错根目录就是整列 "Unknown"。
+                     */
+                    val realName = getWorldRealName(context, name, rootPath) ?: "Unknown"
+
+                    /*
+                     * 版本号只在有 level.dat 时读（DB_ONLY 根本没这个文件）。
+                     * 解析 level.dat 是纯 IO + NBT 解析，几十个存档串行跑会卡，
+                     * 所以放在 IO 协程里（scanWorlds 本身就在 Dispatchers.IO）。
+                     */
+                    val version = if (kind != WorldKind.DB_ONLY) readWorldVersion(dir) else ""
+
+                    result.add(
+                        WorldItem(
+                            folderName = name,
+                            displayName = realName,
+                            lastModified = levelDatTime(dir),
+                            iconPath = worldIconPath(dir),
+                            basePath = rootPath,
+                            kind = kind,
+                            version = version,
                         )
-                        if (t2?.contains("YES") == true) isValid = true
-                    }
-
-                    if (isValid) {
-                        /*
-                         * 传 rootPath 而不是默认的 _currentPath.value（2026-12-17）。
-                         * 后者在扫描开始前可能已被规范化改写，或还停留在上一条路径；
-                         * 名字读错根目录就是整列 "Unknown"。
-                         */
-                        val realName = getWorldRealName(context, name, rootPath) ?: "Unknown"
-                        result.add(WorldItem(name, realName, levelDatTime(File(fullPath)), worldIconPath(File(fullPath))))
-                    }
+                    )
                 }
 
                 /*

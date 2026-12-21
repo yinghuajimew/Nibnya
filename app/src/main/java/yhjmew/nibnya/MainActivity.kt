@@ -2741,6 +2741,8 @@ class MainActivity : ComponentActivity() {
                 val tvNone = v.findViewById<android.widget.TextView?>(R.id.tv_world_icon_none)
                 val tvTitle = v.findViewById<android.widget.TextView?>(R.id.tv_world_title)
                 val tvFolder = v.findViewById<android.widget.TextView?>(R.id.tv_world_folder)
+                val tvVersion = v.findViewById<android.widget.TextView?>(R.id.tv_world_version)
+                val tvKind = v.findViewById<android.widget.TextView?>(R.id.tv_world_kind)
                 val tvTime = v.findViewById<android.widget.TextView?>(R.id.tv_world_time)
                 val tvPkg = v.findViewById<android.widget.TextView?>(R.id.tv_world_pkg)
 
@@ -2752,8 +2754,50 @@ class MainActivity : ComponentActivity() {
                 val titleText = w.displayName?.takeIf { it.isNotBlank() } ?: w.folderName
                 tvTitle?.text = if (label.isBlank()) titleText else "$titleText  ·  $label"
                 tvFolder?.text = w.folderName
-                tvFolder?.visibility = if (w.displayName.isNullOrBlank() || w.displayName == w.folderName)
-                    android.view.View.GONE else android.view.View.VISIBLE
+
+                /*
+                 * 版本号放在文件夹名**前面**并高亮（2026-12-22）。
+                 *
+                 * 用户原话：「它是能直接一加载就能识别出所有存档的不同版本，
+                 * 我的建议是直接把版本放在文件夹名称前面，就像这样
+                 * 1.21.70 bKmge63tth=，可以给版本高亮，
+                 * 也就是灰色改成正常的」。
+                 *
+                 * tv_world_version 的颜色是 app_text_primary（正常文字色），
+                 * 而文件夹那行是 tertiary（灰）—— 视觉上版本更醒目。
+                 *
+                 * ⚠️ 这里**不隐藏** tvFolder：它的作用是显示文件夹 ID，
+                 *    和版本/标记是三个独立信息。上一版会根据「名字是否等于
+                 *    文件夹名」把它藏掉，现在既然要和版本并排，就一直显示。
+                 */
+                tvVersion?.apply {
+                    val ver = w.version
+                    text = ver
+                    visibility = if (ver.isBlank()) android.view.View.GONE
+                                 else android.view.View.VISIBLE
+                }
+                tvFolder?.visibility = android.view.View.VISIBLE
+
+                /*
+                 * 残缺存档的标记放在文件夹名**后面**（2026-12-22）。
+                 *
+                 * 用户原话：「可以正常被识别到，但是得在选择存档的时候
+                 * 标记出来，直接放在文件夹名称的后面」。
+                 *
+                 * 只有真正残缺时才显示 —— 完整存档多一个标签是噪音。
+                 */
+                tvKind?.apply {
+                    val label = when (w.kind) {
+                        yhjmew.nibnya.world.WorldViewModel.WorldKind.COMPLETE -> ""
+                        yhjmew.nibnya.world.WorldViewModel.WorldKind.LEVEL_ONLY ->
+                            getString(R.string.world_kind_level_only)
+                        yhjmew.nibnya.world.WorldViewModel.WorldKind.DB_ONLY ->
+                            getString(R.string.world_kind_db_only)
+                    }
+                    text = label
+                    visibility = if (label.isBlank()) android.view.View.GONE
+                                 else android.view.View.VISIBLE
+                }
                 /*
                  * 时间行补上「多久之前」（2026-12-06）。
                  *

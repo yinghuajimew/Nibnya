@@ -59,16 +59,53 @@
             android:maxLines="3"
             android:ellipsize="end" />
 
-        <!-- ② 文件夹 ID：一行，超出时中间省略（尾部 = 号要能看到） -->
-        <TextView
-            android:id="@+id/tv_world_folder"
+        <!--
+          ② 文件夹 ID 行（2026-12-22 改）。
+
+          用户要求两件事都放在这一行上：
+            · 版本号在**前面**并高亮：「1.21.70 bKmge63tth=」
+            · 残缺存档的标记在**后面**：「vcZRoMEe45U= · 仅世界设定」
+
+          所以拆成三个 TextView 横排：
+            版本（可隐藏） + 文件夹（占满剩余宽度，中间省略） + 标记（可隐藏）
+        -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="11sp"
-            android:textColor="@color/app_text_tertiary"
-            android:layout_marginTop="2dp"
-            android:maxLines="1"
-            android:ellipsize="middle" />
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="2dp">
+
+            <TextView
+                android:id="@+id/tv_world_version"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textSize="11sp"
+                android:textColor="@color/app_text_primary"
+                android:layout_marginEnd="6dp"
+                android:maxLines="1"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tv_world_folder"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textSize="11sp"
+                android:textColor="@color/app_text_tertiary"
+                android:maxLines="1"
+                android:ellipsize="middle" />
+
+            <TextView
+                android:id="@+id/tv_world_kind"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textSize="10sp"
+                android:textColor="@color/c_btn_map"
+                android:layout_marginStart="6dp"
+                android:maxLines="1"
+                android:visibility="gone" />
+        </LinearLayout>
 
         <!--
           ③ 所属安装（多开时才显示，2026-12-03）。
