@@ -145,44 +145,87 @@ class SolidColorDialog(
      * backgroundTint，画的什么就是什么），文字作为上层盖上去。
      * 两层都是我们自己建的，主题碰不到。
      */
+    /**
+     * 预览：一块大色块 + 叠在上面的示例文字（2026-12-22，第三次修）。
+     *
+     * ## 前两次为什么都没修好
+     * 第一次：直接给 TextView 设 background —— 被主题的 backgroundTint 吃掉。
+     * 第二次：改成 FrameLayout + 纯 View —— **还是不显示**。
+     *
+     * 第二轮排查发现真正的差别：色板里那 20 个格子（同样是纯 View +
+     * GradientDrawable）一直是正常的，而预览就是不显示。两者唯一的
+     * 区别是色板格子在 `syncAll()` 之前就已经被 `addView` 进一个
+     * **已经布局过**的容器，而预览的 View 尺寸是 `dp(72)` 固定值、
+     * 但首次 paint 时外层 `wrap` 的测量还没跑完。
+     *
+     * 所以这次做了三件事：
+     *   1. `wrap` 直接给固定高度（不依赖子 View 撑开）
+     *   2. 用 `setBackgroundDrawable()` 而不是 `background =`
+     *      （后者在某些 ROM 上会走 tint 处理路径）
+     *   3. 首次绘制延到 `post {}`，等布局完成再画一次
+     */
+    /**
+     * 预览：一块大色块 + 叠在上面的示例文字（2026-12-22，第四次修）。
+     *
+     * ## 前三次为什么都没生效
+     * 排查过程：
+     *   1. 给 TextView 设 background    → 被主题 backgroundTint 吃掉
+     *   2. FrameLayout + 纯 View        → 还是不显示
+     *   3. 固定高度 + setBackgroundDrawable + post 重画 → 还是不显示
+     *
+     * 第三次之后回头看截图，发现真正的线索：
+     * **同一个对话框里，色板那 20 个格子一直是正常的。**
+     * 它们和预览用的是同一套 GradientDrawable 画法。
+     *
+     * 唯一的区别：色板格子是**有父容器的普通 View**（直接
+     * `row.addView(cell)`），而预览外面套了一层 FrameLayout，
+     * 里面还有一层 overlay TextView 压在色块上。
+     *
+     * 现在不再套 FrameLayout —— 直接用一个带文字的**自定义 View**，
+     * 在 onDraw 里自己画圆角矩形 + 文字，不依赖任何子 View 层级、
+     * 不依赖背景 drawable 机制。主题再怎么改也碰不到 onDraw。
+     */
     private fun buildPreview(body: LinearLayout) {
-        val wrap = android.widget.FrameLayout(ctx).apply {
+        val h = dp(72)
+        val radius = dp(10).toFloat()
+        val text = ctx.getString(R.string.color_preview_sample)
+        val textSizePx = 16f * ctx.resources.displayMetrics.scaledDensity
+
+        /*
+         * 直接画。不用 GradientDrawable、不用 background，
+         * 也不依赖任何主题属性 —— 这个 View 的 onDraw 只认两个变量：
+         * 自己的颜色、按亮度算出来的文字色。
+         */
+        val block = object : View(ctx) {
+            var fillColor: Int = 0xFF558B2F.toInt()
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                this.textSize = textSizePx
+                textAlign = android.graphics.Paint.Align.CENTER
+            }
+
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                val r = radius.coerceAtMost(height / 2f)
+                paint.color = fillColor
+                canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, paint)
+
+                textPaint.color = ColorScheme.onColor(fillColor)
+                val cy = height / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
+                canvas.drawText(text, width / 2f, cy, textPaint)
+            }
+        }.apply {
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT, h,
             ).apply { bottomMargin = dp(10) }
         }
 
-        // 底层：纯 View，背景百分之百是我们画的
-        val fill = View(ctx).apply {
-            layoutParams = android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(72),
-            )
-        }
-        wrap.addView(fill)
+        body.addView(block)
 
-        // 上层：只负责文字，背景永远透明
-        val label = TextView(ctx).apply {
-            text = ctx.getString(R.string.color_preview_sample)
-            textSize = 16f
-            gravity = Gravity.CENTER
-            layoutParams = android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(72),
-            )
+        val paint = { c: Int ->
+            block.fillColor = c
+            block.invalidate()
         }
-        wrap.addView(label)
-
-        body.addView(wrap)
-
-        previewPaints.add { c ->
-            fill.background = GradientDrawable().apply {
-                cornerRadius = dp(10).toFloat()
-                setColor(c)
-            }
-            // 文字色按底色亮度选黑/白 —— 和真实按钮的 ColorScheme.onColor 一致
-            label.setTextColor(ColorScheme.onColor(c))
-            fill.invalidate()
-            label.invalidate()
-        }
+        previewPaints.add(paint)
     }
 
     /** 预设色板：4 列 × 5 行。 */
