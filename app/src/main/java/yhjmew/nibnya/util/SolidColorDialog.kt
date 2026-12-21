@@ -107,88 +107,45 @@ class SolidColorDialog(
             .show()
     }
 
-    /** 预览：浅色底 + 深色底各一段，各放一个示例按钮。 */
+    /**
+     * 预览：**一个**大按钮，直接填充用户正在调的颜色（2026-12-22）。
+     *
+     * ## 为什么改成一块
+     * 原来做了「浅底 / 深底」两条，每条各放一个示例按钮，靠描边让用户
+     * 看出边界。用户反馈：
+     * 「把展示按钮改成一个，我的想法是让这个按钮展示用户对应的颜色，
+     *  而不是说用描边那种奇怪的方式去展示，不然的话用户要么没仔细
+     *  注意到，或者是说大部分人都不会去注意到边缘有颜色」。
+     *
+     * 描边确实是个"要凑近看"的方案。现在改成整块就是那个颜色 ——
+     * 面积够大，一眼就知道选的是什么色，不需要任何辅助线。
+     *
+     * ## 为什么还保留文字
+     * 按钮上要显示它会用到的文字色（[ColorScheme.onColor] 按底色亮度
+     * 选黑或白）。这模拟的正是真实按钮：用户选深蓝，看到的是白字；
+     * 选浅黄，看到的是黑字。只放一块纯色反而看不出"字会不会糊"。
+     */
     private fun buildPreview(body: LinearLayout) {
-        body.addView(previewStrip(light = true))
-        body.addView(previewStrip(light = false))
-    }
-
-    private fun previewStrip(light: Boolean): View {
-        val bg = if (light) 0xFFF5F5F5.toInt() else 0xFF1B1B1B.toInt()
-        val fg = if (light) 0xFF222222.toInt() else 0xFFEAEAEA.toInt()
-
-        val row = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(8).toFloat()
-                setColor(bg)
-            }
+        val big = TextView(ctx).apply {
+            text = ctx.getString(R.string.color_preview_sample)
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(18), dp(16), dp(18))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(6) }
+            ).apply { bottomMargin = dp(10) }
         }
 
-        /*
-         * 示例按钮做成「容器 View + 里面一个 TextView」。
-         *
-         * 直接给 TextView 换 background 不够稳：TextView 自身有
-         * backgroundTint / 主题的 buttonStyle 影响，某些 ROM 上背景
-         * 会被系统画的形状盖住，表现就是「点了红色但预览还是白的」。
-         *
-         * 改成外层是无 tint 的普通 View（GradientDrawable 一定生效），
-         * 文字放里面居中 —— 结构上和真实按钮一致，也更好控制尺寸。
-         */
-        val pill = android.widget.FrameLayout(ctx).apply {
-            setPadding(dp(2), dp(2), dp(2), dp(2))
-            minimumWidth = dp(96)
-            minimumHeight = dp(38)
-        }
-        val sample = TextView(ctx).apply {
-            text = ctx.getString(R.string.color_preview_sample)
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            layoutParams = android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            )
-        }
-        pill.addView(sample)
-        val hint = TextView(ctx).apply {
-            text = ctx.getString(R.string.color_preview_text)
-            textSize = 12f
-            setTextColor(fg)
-            setPadding(dp(12), 0, 0, 0)
-        }
-        row.addView(pill)
-        row.addView(hint, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        body.addView(big)
 
-        /*
-         * 重绘函数接收颜色参数，不读成员变量 ——
-         * 两条预览条各自闭包自己的控件，互不影响。
-         */
         previewPaints.add { c ->
-            /*
-             * ⚠️ 必须每次都新建 GradientDrawable 并显式 invalidate（2026-12-22）。
-             *
-             * 用户反馈：「上方的那两个颜色展示，我在进行调整颜色的时候
-             * 并不会随之改变出对应的颜色，比如说我选择红色不会染成红色」。
-             *
-             * 原因是 TextView 的背景换了但内容（文字）没变，某些 ROM 下
-             * 只调 invalidateDrawable 不会重绘整块 —— 肉眼看就是没反应。
-             * 强制 invalidate() 一次，保证下一次绘制一定带上新背景。
-             */
-            pill.background = GradientDrawable().apply {
-                cornerRadius = dp(7).toFloat()
+            big.background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
                 setColor(c)
             }
-            sample.setTextColor(ColorScheme.onColor(c))
-            pill.invalidate()
-            sample.invalidate()
+            big.setTextColor(ColorScheme.onColor(c))
+            big.invalidate()
         }
-        return row
     }
 
     /** 预设色板：4 列 × 5 行。 */
