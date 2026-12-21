@@ -1320,8 +1320,16 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
         var hasDb = db.exists()
 
         if (!hasLevel || !hasDb) {
-            // 可能只是当前模式读不到 —— 走一次提权探测补齐
-            val root = "$basePath$folderName"
+            /*
+             * 可能只是当前模式读不到 —— 走一次提权探测补齐。
+             *
+             * basePath / folderName 都为空时（「当前路径本身就是存档」那个
+             * 分支），直接用 dir 的绝对路径，别拼出空串。
+             */
+            val root = when {
+                basePath.isBlank() && folderName.isBlank() -> dir.absolutePath
+                else -> "$basePath$folderName".trimEnd('/')
+            }
             val out = execProbeReadOnly(
                 "ls \"$root/level.dat\" 2>/dev/null >/dev/null && echo L; " +
                 "ls -d \"$root/db\" 2>/dev/null >/dev/null && echo D"
@@ -1371,19 +1379,41 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
 
             val root = yhjmew.nibnya.nbt.BedrockParser.parse(levelDat.absolutePath) ?: return ""
 
-            root.get("MinimumCompatibleClientVersion")
-                ?.takeIf { it.isJsonArray }?.asJsonArray
-                ?.let { arr ->
-                    if (arr.size() >= 3) {
-                        val a = arr[0].asInt
-                        val b = arr[1].asInt
-                        val c = arr[2].asInt
-                        // 基岩版一直是 1.x.y；首元素不是 1 说明数组格式不对
-                        if (a == 1 && b in 0..99 && c in 0..999) {
-                            return "1.$b.$c"
-                        }
+            /*
+             * ⚠️ 关键：BedrockParser 返回的每个字段都是 {t: 类型, v: 值} 包装，
+             *    不是裸值。所以要取两层：
+             *      root["MinimumCompatibleClientVersion"] = {"t":9, "v":[...]}
+             *                                                    ↑ 这里才是数组
+             *
+             * 之前直接对它 .isJsonArray 判断，永远是 false ——
+             * 版本号一直显示不出来就是这个原因。
+             */
+            val tagEl = root.get("MinimumCompatibleClientVersion")
+            val arr = tagEl
+                ?.takeIf { it.isJsonObject }
+                ?.asJsonObject
+                ?.get("v")
+                ?.takeIf { it.isJsonArray }
+                ?.asJsonArray
+            if (arr != null && arr.size() >= 3) {
+                // 数组元素同样是包装对象，也要拆一层
+                fun intAt(i: Int): Int? {
+                    val e = arr.get(i)
+                    return when {
+                        e.isJsonPrimitive -> e.asInt
+                        e.isJsonObject -> e.asJsonObject.get("v")
+                            ?.takeIf { it.isJsonPrimitive }?.asInt
+                        else -> null
                     }
                 }
+                val a = intAt(0)
+                val b = intAt(1)
+                val c = intAt(2)
+                // 基岩版一直是 1.x.y；首元素不是 1 说明数组格式不对
+                if (a == 1 && b != null && c != null && b in 0..99 && c in 0..999) {
+                    return "1.$b.$c"
+                }
+            }
 
             ""
         } catch (_: Throwable) {
@@ -1405,13 +1435,21 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                 val dir = File(rootPath)
                 val rawFolders = mutableListOf<String>()
 
-                // === 新增：检查当前路径本身是否就是一个世界文件夹 ===
-                val checkLevel = File(dir, "level.dat")
-                val checkDb = File(dir, "db")
-                if (checkLevel.exists() && checkDb.exists()) {
-                    // 当前路径本身就是世界文件夹，直接加载
+                // === 检查当前路径本身是否就是一个世界文件夹 ===
+                // 残缺的也算（2026-12-22）：只有 level.dat 或只有 db 也要能进来，
+                // 只是 kind 会标明它能做什么。
+                val selfKind = detectKind(dir, "", "")
+                if (selfKind != null) {
                     val realName = getWorldRealNameByDir(dir) ?: "Unknown"
-                    val item = WorldItem(dir.name, realName, levelDatTime(dir), worldIconPath(dir))
+                    val selfVersion = if (selfKind != WorldKind.DB_ONLY) readWorldVersion(dir) else ""
+                    val item = WorldItem(
+                        folderName = dir.name,
+                        displayName = realName,
+                        lastModified = levelDatTime(dir),
+                        iconPath = worldIconPath(dir),
+                        kind = selfKind,
+                        version = selfVersion,
+                    )
                     _worldList.value = listOf(item)
                     _scanResultChannel.trySend(ScanResult(listOf(item)))
                     _isLoading.value = false
