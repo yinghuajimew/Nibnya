@@ -1380,6 +1380,25 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
             val root = yhjmew.nibnya.nbt.BedrockParser.parse(levelDat.absolutePath) ?: return ""
 
             /*
+             * 诊断日志（2026-12-22）。
+             *
+             * 用户反馈版本号一直不显示。这条日志把实际读到的东西打印出来：
+             *   · 解析出多少个顶层字段（0 = parse 失败 / 文件读不到）
+             *   · MinimumCompatibleClientVersion 的实际结构长什么样
+             * 排查完可以删，成本只有一行字符串拼接。
+             */
+            try {
+                val keys = root.keySet().take(8).joinToString(",")
+                val verEl = root.get("MinimumCompatibleClientVersion")
+                yhjmew.nibnya.util.AppLogger.warn(
+                    "WorldVersion",
+                    "${dir.name}: ${root.size()} keys [$keys] " +
+                    "ver=${verEl?.toString()?.take(120) ?: "null"}"
+                )
+            } catch (_: Throwable) {
+            }
+
+            /*
              * ⚠️ 关键：BedrockParser 返回的每个字段都是 {t: 类型, v: 值} 包装，
              *    不是裸值。所以要取两层：
              *      root["MinimumCompatibleClientVersion"] = {"t":9, "v":[...]}
