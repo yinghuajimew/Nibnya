@@ -32,7 +32,7 @@ English · [简体中文](./README.zh-CN.md) · [Change log](./CHANGELOG.md)
 
 > [!WARNING]
 > I know there will be problems, but I still have to apologize<br/>
-> **This application code is written by deepseek v4**<br/>
+> **This application code is written by deepseek v4.1 flash**<br/>
 
 > [!TIP]
 > Do you want to participate in this, add application functions, modify functions, etc.<br/>
@@ -44,9 +44,9 @@ English · [简体中文](./README.zh-CN.md) · [Change log](./CHANGELOG.md)
 #### directory listing
 
 - [🌸 Project Introduction](#-Project-Introduction)
-- [🖼️ App Screenshot](#-App-Screenshot)
+- [🖼️ App screenshots](#-app-screenshots)
 - [🚀 Get started quickly](#-Get-started-quickly)
-- [📄 Update Log](#-Update-Log)
+- [📄 Change log](#-change-log)
 - [👥 Thank you list](#-Thank-you-list)
 - [📜 Open source agreement](#-Open-source-agreement)
 
@@ -118,8 +118,55 @@ Introduction and usage tutorial：
 > Obtaining all file permissions is for the download directory to read and write to the old directory and the private directory.
 
 ## 📄 Change log
+<details open>
+<summary><kbd>This release (1.0.5a test build)</kbd></summary>
+
+#### Added
+
+- [x] **Map**: terrain is rendered from the actual world data, with tiles generated on demand so you can pan anywhere; biomes and entities are separate layers, and entity icons differ by type
+- [x] **Include / exclude filters** for both biomes and entities
+- [x] **Manual filter input** accepting Chinese names, English names or numeric IDs — case, spaces and hyphens are ignored: `末地` / `The End` / `the_end` / `minecraft:the_end` all work
+- [x] **Teleport the player and set the spawn point** by tapping the map or typing coordinates; each axis has ± buttons with a step of **single block (1)** or **chunk (16)**
+- [x] **Undo / redo** covering both actions; a failed write puts the step back on the stack
+- [x] **Crosshair** (off by default): aim at a mob, long-press that chunk, and the entity list pins it with a "crosshair target" label
+- [x] **Initial map position**: world origin / world spawn / local player
+- [x] **Custom dimensions**: name and height range for dimension ids 3, 4…; dimension actions moved to a dropdown bubble
+- [x] **In-place full-screen entity editor** opened straight from the map
+- [x] **Full root-node operations**: add TAG (12 types) / paste / copy-export / replace whole root / clear
+- [x] **Delete and create entities**: long-press a row to delete (including the `digp` index entry), or create an empty entity and fill in the fields yourself
+- [x] **A single entity still opens the list**, and **empty chunks let you create one**
+- [x] **Home: undo / redo / reparse** — undo works on editor changes (JSON snapshots, 20 steps)
+- [x] **First-launch welcome note** explaining the delay and the roadmap, with QQ group / Bilibili / GitHub / Discord / Telegram links
+- [x] **Online update checking**: automatic at startup (can be disabled) or manual from Settings; supports multiple download sources and letter-suffixed test versions
+
+#### Improved
+
+- [x] Long tree-mode keys are no longer truncated (`ConfirmedPlatformLockedContent` and friends wrap to two lines)
+- [x] The full-screen top bar and list margins now match the entity editor, with no leftover 16dp gap
+- [x] All 31 icons follow the day/night theme instead of hardcoded black/white
+- [x] Biome (67) and entity (143) names completed in both Chinese and English
+- [x] Only Chinese and English resources are packaged; `resources.arsc` drops from 495 KB to 225 KB
+- [x] The drawer readout and the top bar share one data source (viewport centre)
+
+#### Fixed
+
+- [x] **Entities from other dimensions leaking into custom dimensions** — the fallback returned every dimension unconditionally
+- [x] **Teleport dialog preview collapsed into one wrapped line** — real newlines get flattened by AAPT2
+- [x] **±16 still printed after enabling single-block stepping**
+- [x] **The "chunk" step dropdown could not be tapped** — the listener was missing
+- [x] **Chunk menu stayed open after tapping an item**
+- [x] **Tapping the entity title hit the dimension switcher instead** — events fell through to the map bar
+- [x] **Editing entities in an empty chunk gave no feedback**
+- [x] **Buttons lost their background under "force plain button style"**
+- [x] **Undo / redo visible before a world was selected**
+- [x] **Installing an update failed with `Need to declare REQUEST_INSTALL_PACKAGES`** — the permission was missing and the exception surfaced as "download failed"
+- [x] **English names containing spaces (`the end`) were not recognised**
+- [x] **`1.0.4a` and `1.0.4b` compared as the same version**
+
+</details>
+
 <details>
-<summary><kbd>This release (1.0.4 stable)</kbd></summary>
+<summary><kbd>Previous (1.0.4 stable)</kbd></summary>
 
 #### Added
 
@@ -180,11 +227,16 @@ Introduction and usage tutorial：
 <details open>
 <summary><kbd>To do</kbd></summary>
 
+- [x] Auto-update (landed in 1.0.5a: checked at startup or manually from Settings, with multiple download sources)
 - [ ] Low memory on large worlds (the app can be killed by the system)
-- [ ] Auto-update
 - [ ] UI polish
 - [ ] Backup policy (stop backing up on every save; time-based / opt-in / manual)
 - [ ] Map plane view and editing (view / modify / move chunks)
+- [ ] Map: predict biomes from the seed (currently only those stored in the world are used)
+- [ ] Map: page the entity icons / render performance with many entities
+- [ ] Map: paginate teleport destinations and excluded blocks
+- [ ] Entities: Chinese names for modded and newer entities (143 so far)
+- [ ] Entities: a newly created empty entity only appears after restarting the game
 - [ ] Multiple worlds open at once (the same world must not be opened twice)
 - [ ] Blocktopograph-style theme
 - [ ] Preset templates (player / village / map)
@@ -253,7 +305,7 @@ This project uses **[AGPL 3.0](https://www.gnu.org/licenses/agpl-3.0)** protocol
 
 <!-- 这里是底部的链接定义-->
 
-[version-shield]: https://img.shields.io/badge/Version-v1.0.4-369eff?style=flat-square&labelColor=black
+[version-shield]: https://img.shields.io/badge/Version-v1.0.5a-369eff?style=flat-square&labelColor=black
 [version-link]: https://github.com/yinghuajimew/Nibnya/releases
 
 [android-shield]: https://img.shields.io/badge/Android-6.0%2B-3ddc84?style=flat-square&labelColor=black&logo=android&logoColor=white
