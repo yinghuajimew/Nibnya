@@ -44,3 +44,11 @@ app/nibnya.keystore
 nibnya.keystore
 *.p12
 *.jks
+
+# 本地核对 CI 产物时临时下载的目录（2026-12-21）
+#
+# `gh run download --dir _ci_check` 会把 APK 落到这里。
+# 有一次没注意，整个目录被 git add -A 带进了仓库 ——
+# 一个 5MB 的二进制包，本不该出现在源码历史里。
+_ci_check/
+
