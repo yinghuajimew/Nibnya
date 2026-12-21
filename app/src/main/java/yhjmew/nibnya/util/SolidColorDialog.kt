@@ -125,26 +125,63 @@ class SolidColorDialog(
      * 选黑或白）。这模拟的正是真实按钮：用户选深蓝，看到的是白字；
      * 选浅黄，看到的是黑字。只放一块纯色反而看不出"字会不会糊"。
      */
+    /**
+     * 预览：一块大色板 + 叠在上面的示例文字（2026-12-22）。
+     *
+     * ## 为什么不能直接给 TextView 设 background
+     * 用户反馈：「不管我怎么点击预览，但是按钮的颜色依旧被系统
+     * 也就是用户设置的手机第三方主题给带走了」。
+     *
+     * 截图里文字是白的（setTextColor 生效了）、HEX 也是对的，
+     * 但整块背景是透明的 —— 说明 GradientDrawable 根本没画出来。
+     *
+     * 原因：TextView 会参与主题的 `backgroundTint`。第三方主题把
+     * TextView 的默认背景 tint 成某个颜色时，**我们 setBackground
+     * 设的那个 drawable 会被 tint 覆盖**，而 tint 的颜色恰好和
+     * 对话框背景一致，肉眼看就是"没背景"。
+     *
+     * ## 现在
+     * 用 FrameLayout 当容器，底层放一个**纯 View**（View 不参与
+     * backgroundTint，画的什么就是什么），文字作为上层盖上去。
+     * 两层都是我们自己建的，主题碰不到。
+     */
     private fun buildPreview(body: LinearLayout) {
-        val big = TextView(ctx).apply {
-            text = ctx.getString(R.string.color_preview_sample)
-            textSize = 16f
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(18), dp(16), dp(18))
+        val wrap = android.widget.FrameLayout(ctx).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { bottomMargin = dp(10) }
         }
 
-        body.addView(big)
+        // 底层：纯 View，背景百分之百是我们画的
+        val fill = View(ctx).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(72),
+            )
+        }
+        wrap.addView(fill)
+
+        // 上层：只负责文字，背景永远透明
+        val label = TextView(ctx).apply {
+            text = ctx.getString(R.string.color_preview_sample)
+            textSize = 16f
+            gravity = Gravity.CENTER
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(72),
+            )
+        }
+        wrap.addView(label)
+
+        body.addView(wrap)
 
         previewPaints.add { c ->
-            big.background = GradientDrawable().apply {
+            fill.background = GradientDrawable().apply {
                 cornerRadius = dp(10).toFloat()
                 setColor(c)
             }
-            big.setTextColor(ColorScheme.onColor(c))
-            big.invalidate()
+            // 文字色按底色亮度选黑/白 —— 和真实按钮的 ColorScheme.onColor 一致
+            label.setTextColor(ColorScheme.onColor(c))
+            fill.invalidate()
+            label.invalidate()
         }
     }
 
