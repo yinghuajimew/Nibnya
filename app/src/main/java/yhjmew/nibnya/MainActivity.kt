@@ -850,6 +850,28 @@ class MainActivity : ComponentActivity() {
                 val vis = if (show) android.view.View.VISIBLE else android.view.View.GONE
                 findViewById<Button?>(R.id.btn_edit_undo)?.visibility = vis
                 findViewById<Button?>(R.id.btn_edit_redo)?.visibility = vis
+
+                /*
+                 * 空状态下「重新解析」不能独占整行（2026-12-21）。
+                 *
+                 * 三个按钮原本是 weight 1 / 1 / 1.4 平分一行。
+                 * 撤销和重做被 GONE 之后，剩下的重新解析会吃掉全部权重，
+                 * 变成一条横贯屏幕的灰条 —— 用户截图反馈
+                 * 「撤销和重做那两个按钮消失了，只剩重新解析了」。
+                 *
+                 * 没有撤销/重做时，把重新解析还原成等宽（weight=1），
+                 * 它就和上面那些按钮一样宽，不再突兀。
+                 */
+                findViewById<Button?>(R.id.btn_parse)?.let { b ->
+                    val lp = b.layoutParams
+                    val want = if (show) 1.4f else 1f
+                    if (lp is android.widget.LinearLayout.LayoutParams &&
+                        lp.weight != want
+                    ) {
+                        lp.weight = want
+                        b.layoutParams = lp
+                    }
+                }
             }
         }
 

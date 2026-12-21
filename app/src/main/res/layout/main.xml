@@ -402,6 +402,7 @@
                       三个等宽灰按钮，颜色沿用「重新解析」原来的样式。
                     -->
                     <LinearLayout
+                        android:id="@+id/layout_undo_row"
                         android:layout_width="match_parent"
                         android:layout_height="34dp"
                         android:orientation="horizontal"
