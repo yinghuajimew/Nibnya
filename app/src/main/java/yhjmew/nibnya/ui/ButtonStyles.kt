@@ -197,10 +197,40 @@ object ButtonStyles {
          *   · `maxLines` 放回 Int.MAX_VALUE，宁可换行也不裁字
          *   · 上下各留 4dp，防止文字顶到形状边缘
          */
+        /*
+         * 内边距与高度（2026-12-22 第三次修）。
+         *
+         * 用户反馈：「这四个按钮的字，在强制简洁样式下怎么感觉有点往上呢？
+         * 不是很居中的样子」。
+         *
+         * 根因：这里原来无条件 `minHeight = 48dp`，但主页那两行按钮在
+         * main.xml 里是**固定 42dp**。minHeight 比实际高度还大时，
+         * Button 内部按 48dp 分配内容区、控件本身却只有 42dp ——
+         * 多出来的 6dp 被裁掉，文字看起来就整体上移了。
+         *
+         * 现在：
+         *   · minHeight 只在「按钮没有固定高度」时才设（wrap_content 场景，
+         *     比如设置页里那些自适应按钮）
+         *   · 有固定高度的按钮保持原样，不强行拉高
+         *   · 垂直 padding 归零 —— 高度固定时靠 gravity 居中就够了，
+         *     额外的 4dp 上下留白反而破坏垂直居中
+         */
         val padH = if (isSolid) btn.paddingLeft else (16 * density).toInt()
-        val padV = (4 * density).toInt()
-        btn.setPadding(padH, padV, padH, padV)
-        btn.minHeight = (48 * density).toInt()
+        val hasFixedHeight = btn.layoutParams?.height != null &&
+                btn.layoutParams.height >= 0 &&
+                btn.layoutParams.height != android.view.ViewGroup.LayoutParams.WRAP_CONTENT &&
+                btn.layoutParams.height != android.view.ViewGroup.LayoutParams.MATCH_PARENT
+
+        if (hasFixedHeight) {
+            // 高度已由布局定死：左右留白，上下归零，交给 gravity 居中
+            btn.setPadding(padH, 0, padH, 0)
+            btn.gravity = android.view.Gravity.CENTER
+        } else {
+            val padV = (4 * density).toInt()
+            btn.setPadding(padH, padV, padH, padV)
+            btn.minHeight = (48 * density).toInt()
+        }
+
         btn.maxLines = Int.MAX_VALUE
         btn.isSingleLine = false
     }
