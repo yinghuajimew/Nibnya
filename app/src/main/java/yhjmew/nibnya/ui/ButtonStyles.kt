@@ -100,15 +100,35 @@ object ButtonStyles {
     private val originalColors = java.util.WeakHashMap<View, Int>()
 
     /** 记住这个按钮的原色（在主线程、首次设置样式前调用）。 */
+    /**
+     * 记住按钮该用的颜色。
+     *
+     * ⚠️ **每次都要重新读**，不能因为缓存里有了就直接 return（2026-12-22）。
+     *
+     * 用户反馈：「当我从默认颜色切换到纯色的时候，主页并不会那几个按钮
+     * 随着纯色去实时更改，反过来从纯色选择回默认色主页那几个按钮就不会
+     * 实时更改回来」。
+     *
+     * 根因就在原来的 `if (originalColors.containsKey(b)) return`：
+     * 换色之后按钮的 backgroundTint 已经是新颜色了，但缓存里还是旧值，
+     * 而且永远不会更新 —— 于是重画出来的还是换色前的颜色。
+     *
+     * 更麻烦的是：ColorApplier 每次换色都会重新 setBackgroundTintList，
+     * 而 apply() 又会把 tint 清空。所以「读一次缓存用到底」这条路本身
+     * 就是错的 —— 必须每次都从当前 tint 重新取。
+     */
     fun rememberOriginalColor(btn: View) {
         val b = btn as? Button ?: return
-        if (originalColors.containsKey(b)) return
         val tint = b.backgroundTintList
         if (tint != null) {
             originalColors[b] = tint.defaultColor
-        } else {
-            // 没有 tint 的彩色按钮（比如直接设 background 的）读 drawable 颜色太不可靠，
-            // 统一走兜底。目前 main.xml 的彩色按钮**都有** tint，走不到这里。
+        } else if (!originalColors.containsKey(b)) {
+            /*
+             * 读不到 tint（已经被 apply() 清空过）且缓存里也没有 ——
+             * 说明这个按钮从来就没有 tint，走兜底灰。
+             * 注意这里是「缓存为空才兜底」，缓存有值就保留，
+             * 不然第二次调用会把已知颜色冲掉。
+             */
             originalColors[b] = FALLBACK_SOLID
         }
     }
@@ -201,14 +221,14 @@ object ButtonStyles {
      *
      * 其余处理（涟漪、去 tint、去阴影、内边距）与 [apply] 完全一致。
      */
-    fun applyFixedColor(btn: Button, color: Int) {
+    fun applyFixedColor(btn: Button, color: Int, cornerDp: Float = SOLID_CORNER_DP) {
         val ctx = btn.context
         val density = ctx.resources.displayMetrics.density
 
         val shape = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             setColor(color)
-            cornerRadius = SOLID_CORNER_DP * density
+            cornerRadius = cornerDp * density
         }
 
         // 同 apply()：必须包 RippleDrawable，否则按下毫无反馈
@@ -232,6 +252,33 @@ object ButtonStyles {
          * 这三个按钮在 main.xml 里是**固定 34dp 高**的一行，
          * 套上 48dp 的最小高度反而会把这一行撑开、和上下的按钮错位。
          */
+    }
+
+    /**
+     * 换配色后，用**色槽的当前值**重画这些按钮的背景（2026-12-22）。
+     *
+     * ## 为什么需要它
+     * 用户反馈：「当我从默认颜色切换到纯色的时候，主页并不会那几个按钮
+     * 随着纯色去实时更改，反过来从纯色选择回默认色主页那几个按钮就不会
+     * 实时更改回来」。
+     *
+     * [apply] 是靠 [rememberOriginalColor] 记下的 tint 上色的，但
+     * `apply()` 自己会把 `backgroundTintList` 清空（因为留着会把我们
+     * 画的形状再染一遍）。清空之后：
+     *   · ColorApplier 后续换色只能改 tint —— 而 tint 已经被清掉了
+     *   · ButtonStyles 再读 tint 也读不到新颜色
+     * 两边都失效，按钮就永远停在第一次 apply 时的颜色。
+     *
+     * 这个方法绕开 tint：颜色直接由调用方从 ColorScheme 取（那是配色
+     * 的唯一真源），按 viewId → 色槽 key 的对应关系逐个重画。
+     *
+     * @param pairs `(按钮 id, 当前应使用的 ARGB)` 列表
+     */
+    fun reapplyColors(pairs: List<Pair<android.view.View, Int>>) {
+        pairs.forEach { (v, color) ->
+            val btn = v as? Button ?: return@forEach
+            applyFixedColor(btn, color)
+        }
     }
 
     /** 给按钮打上样式标记。 */

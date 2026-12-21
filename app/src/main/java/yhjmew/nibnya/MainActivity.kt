@@ -4327,23 +4327,37 @@ class MainActivity : ComponentActivity() {
     internal fun applyPlainButtonStyles() {
         if (!ButtonStyles.isForcePlain(this)) return
 
-        val parseTint = androidx.core.content.ContextCompat
-            .getColor(this, R.color.c_btn_parse)
+        val p = prefs ?: return
+        val night = yhjmew.nibnya.util.ColorScheme.isNight(this)
+        val slots = yhjmew.nibnya.util.ColorSlots.build(this).associateBy { it.key }
+        fun colorOf(key: String, fallback: Int): Int {
+            val slot = slots[key] ?: return androidx.core.content.ContextCompat.getColor(this, fallback)
+            return yhjmew.nibnya.util.ColorScheme.value(p, slot, night)
+        }
 
+        /*
+         * 这些按钮的真源是 ColorScheme（色槽当前值），不是按钮上的
+         * backgroundTint —— 后者被 apply() 清空过，读出来永远是旧值。
+         */
         listOf(
-            R.id.btn_clear_cache,
-            R.id.btn_switch_path,
-            R.id.btn_copy,
-            R.id.btn_save,
-            R.id.btn_edit_player,
-            R.id.btn_backup_history,
-            R.id.btn_go_fullscreen,
-        ).forEach { id ->
+            R.id.btn_clear_cache to "c_btn_clear_cache",
+            R.id.btn_switch_path to "c_btn_switch_path",
+            R.id.btn_copy to "c_btn_copy",
+            R.id.btn_save to "c_btn_save",
+            R.id.btn_edit_player to "c_btn_edit_player",
+            R.id.btn_backup_history to "c_btn_backup",
+            R.id.btn_go_fullscreen to "c_btn_fullscreen",
+        ).forEach { (id, key) ->
             findViewById<Button?>(id)?.let { b ->
-                ButtonStyles.rememberOriginalColor(b)
-                ButtonStyles.apply(b, ButtonStyles.KIND_SOLID)
+                val c = colorOf(key, R.color.c_btn_copy)
+                // 圆角跟 ColorApplier 保持一致（8dp），否则强制样式下
+                // 切主题会看到按钮从 8dp 变 2dp、形状跟着跳一下
+                ButtonStyles.applyFixedColor(b, c, cornerDp = 8f)
+                b.setTextColor(yhjmew.nibnya.util.ColorScheme.onColor(c))
             }
         }
+
+        val parseTint = colorOf("c_btn_parse", R.color.c_btn_parse)
 
         /*
          * 撤销 / 重做 / 重新解析强制同色。
