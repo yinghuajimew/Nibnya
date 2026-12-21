@@ -924,6 +924,16 @@ Make sure the path belongs to an installed app.</string>
     <string name="color_name_badge_settings">Settings badge circle</string>
     <string name="color_name_badge_about">About badge circle</string>
     <string name="color_name_badge_help">"Help" icon circle</string>
+    <string name="color_custom_title">Custom colour</string>
+    <string name="color_custom">Custom</string>
+    <string name="color_preset_palette">Palette</string>
+    <string name="color_hue">Hue (H)</string>
+    <string name="color_saturation">Saturation (S)</string>
+    <string name="color_brightness">Brightness (V)</string>
+    <string name="color_hex">Hex</string>
+    <string name="color_use">Use</string>
+    <string name="color_preview_sample">Button</string>
+    <string name="color_preview_text">Text and background contrast</string>
     <string name="color_simple_mode">Simple mode</string>
     <string name="color_simple_mode_desc">Show only the most frequently adjusted items</string>
     <string name="color_day_palette">Day colors</string>

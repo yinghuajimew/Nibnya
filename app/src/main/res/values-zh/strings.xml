@@ -926,6 +926,16 @@ ID：%3$s
     <string name="color_name_badge_settings">设置图标圆底</string>
     <string name="color_name_badge_about">关于图标圆底</string>
     <string name="color_name_badge_help">「帮助」图标圆底</string>
+    <string name="color_custom_title">自定义颜色</string>
+    <string name="color_custom">自定义</string>
+    <string name="color_preset_palette">常用色板</string>
+    <string name="color_hue">色相 (H)</string>
+    <string name="color_saturation">饱和度 (S)</string>
+    <string name="color_brightness">明度 (V)</string>
+    <string name="color_hex">十六进制 / HEX</string>
+    <string name="color_use">使用</string>
+    <string name="color_preview_sample">示例按钮</string>
+    <string name="color_preview_text">文字与背景的对比效果</string>
     <string name="color_simple_mode">简单模式</string>
     <string name="color_simple_mode_desc">只显示最常调整的几项</string>
     <string name="color_day_palette">日间配色</string>

@@ -110,6 +110,9 @@ class MainActivity : ComponentActivity() {
     /** 启动时自动检查更新的开关（默认开）。 */
     private val KEY_AUTO_UPDATE = "update_auto_check"
 
+    /** 首次启动的默认配色是否已经套过（只写一次）。 */
+    private val KEY_FIRST_THEME_DONE = "first_launch_theme_done"
+
     /** 底部三格导航（主页 / 地图 / 其他）。在 initViews() 里创建。 */
     internal var bottomNav: BottomNavController? = null
 
@@ -630,6 +633,20 @@ class MainActivity : ComponentActivity() {
              */
             AppLogger.warn("Font", "字体 Factory 安装失败：${e.message}")
         }
+
+        /*
+         * 首次启动默认套用「纯青柠」主题（2026-12-21）。
+         *
+         * ⚠️ 必须在 setContentView **之前**做。
+         *    颜色是在 inflate / ColorApplier 那一刻从 prefs 读出来的，
+         *    布局建好之后再改 prefs，这一屏已经是旧色了 ——
+         *    只能等下次 recreate 才生效，用户会看到「第一次打开是默认绿、
+         *    第二次才是青柠」这种怪现象。
+         *
+         * 只在真·首次启动时写一次，之后完全尊重用户自己的选择
+         * （包括他主动切回「默认颜色」）。
+         */
+        applyFirstLaunchTheme()
 
         setContentView(R.layout.main)
         initViews()
@@ -4306,6 +4323,44 @@ class MainActivity : ComponentActivity() {
     // ============================================
     // 全屏 & 主题
     // ============================================
+    /**
+     * 首次启动把配色设成「纯青柠」（2026-12-21）。
+     *
+     * 用户要求：「把软件第一次启动的时候，颜色设置为纯色的青柠色」。
+     *
+     * 判断用独立的标记 FIRST_LAUNCH_THEME_DONE，而不是复用
+     * WelcomeDialog 的 welcome_shown_v1 —— 两者语义不同（一个管弹窗、
+     * 一个管配色），绑在一起以后想单独调其中一个就会被另一个卡住。
+     *
+     * 已经是「自定义」模式（说明用户配过色）时直接跳过。
+     */
+    private fun applyFirstLaunchTheme() {
+        val p = prefs ?: return
+        val done = p.getBoolean(KEY_FIRST_THEME_DONE, false)
+        if (done) return
+
+        try {
+            // 用户已经有自己的配色 → 不动他
+            if (yhjmew.nibnya.util.ColorScheme.mode(p) ==
+                yhjmew.nibnya.util.ColorScheme.MODE_DEFAULT
+            ) {
+                val slots = yhjmew.nibnya.util.ColorSlots.build(this)
+                val lime = yhjmew.nibnya.util.ColorThemes.findById("solid_lime")
+                if (lime != null) {
+                    val colors = yhjmew.nibnya.util.ColorThemes.buildSolid(
+                        lime,
+                        yhjmew.nibnya.util.ColorScheme.isNight(this),
+                    )
+                    yhjmew.nibnya.util.ColorScheme.applyTheme(p, slots, colors)
+                }
+            }
+        } catch (e: Throwable) {
+            // 配色失败不能拦住启动
+            AppLogger.warn("Theme", "首次启动配色失败：${e.message}")
+        }
+        p.edit().putBoolean(KEY_FIRST_THEME_DONE, true).apply()
+    }
+
     internal fun toggleFullScreen(enable: Boolean) {
         isFullScreen = enable
 

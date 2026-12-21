@@ -1,6 +1,7 @@
 package yhjmew.nibnya.editor.dialogs
 
 import yhjmew.nibnya.util.FontAlertDialog
+import yhjmew.nibnya.util.SolidColorDialog
 import yhjmew.nibnya.util.AppFont
 import android.app.AlertDialog
 import android.content.Context
@@ -365,6 +366,31 @@ object ColorSettingsUi {
              * 每组前加一个小标题 —— 这次是因为真的分了三类，
              * 不标出来用户不知道「纯绿」和「森林绿」差在哪。
              */
+            /** 和 [addGroup] 一样，但把建好的网格返回出来。 */
+            fun addGroup2(
+                titleRes: Int,
+                themeList: List<ColorThemes.Theme>,
+                startIndex: Int,
+                columns: Int = 2,
+            ): android.widget.GridLayout {
+                themeBody.addView(subLabel(ctx, ctx.getString(titleRes), dim, top = dp(ctx, 8)))
+                val g = android.widget.GridLayout(ctx).apply {
+                    columnCount = columns
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    )
+                }
+                themeList.forEachIndexed { i, theme ->
+                    g.addView(themeCell(
+                        ctx, prefs, slots, theme, isNight, accent, dim,
+                        startIndex + i, columns,
+                    ) { onChange() })
+                }
+                themeBody.addView(g)
+                return g
+            }
+
             fun addGroup(
                 titleRes: Int,
                 themeList: List<ColorThemes.Theme>,
@@ -410,7 +436,28 @@ object ColorSettingsUi {
              * 纯色的格子只有「一个圆点 + 名字」，横着看比内置主题那排
              * 五个色块窄得多，两列会空出一大片。三列刚好填满。
              */
-            next = addGroup(R.string.color_theme_group_solid, ColorThemes.SOLID_THEMES, next, columns = 3)
+            /*
+             * 纯色组（3 列）。addGroup2 额外把建好的 GridLayout 返回出来，
+             * 让「自定义」那一格能追加到同一个网格里 —— 否则它会另起
+             * 一行、和上面的纯色格对不齐。
+             */
+            val solidGrid = addGroup2(
+                R.string.color_theme_group_solid, ColorThemes.SOLID_THEMES, next, columns = 3,
+            )
+            next += ColorThemes.SOLID_THEMES.size
+            /*
+             * 「自定义」永远排在纯色组的最后一个（2026-12-21）。
+             *
+             * 用户原话：「这个自定义调整就追加到纯色的最后一个，
+             * 也就是永远放在最后面」。
+             *
+             * 它和上面的预设纯色是同一类东西，只是颜色由用户自己定。
+             * 不属于 SOLID_THEMES 常量表 —— 颜色值存在 prefs 里。
+             */
+            addCustomCell(
+                ctx, prefs, slots, isNight, accent, dim, next, solidGrid,
+            ) { onChange(); rebuildThemes() }
+            next += 1
             addGroup(
                 R.string.color_theme_group_builtin,
                 listOf(ColorThemes.DEFAULT) + ColorThemes.THEMES,
@@ -472,6 +519,85 @@ object ColorSettingsUi {
      * ```
      * 正在使用的主题：名字加粗变色，右侧补一个小勾。
      */
+    /**
+     * 纯色组末尾的「自定义」格（2026-12-21）。
+     *
+     * 外观和其他纯色格一致：一个圆点 + 名字，只是圆点显示的是
+     * 用户上次调好的颜色。点开调色面板，确定后立刻套用并重建列表
+     * （重建是为了让「正在使用」的高亮跳到这一格）。
+     */
+    private fun addCustomCell(
+        ctx: Context,
+        prefs: SharedPreferences,
+        slots: List<ColorScheme.Slot>,
+        isNight: Boolean,
+        accent: Int,
+        dim: Int,
+        index: Int,
+        solidGrid: android.widget.GridLayout,
+        onApplied: () -> Unit,
+    ) {
+        val cur = ColorThemes.customSolid(prefs)
+        val isCurrent = ColorScheme.currentTheme(prefs) == ColorThemes.CUSTOM_SOLID_ID
+
+        val cellBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(ctx, 10).toFloat()
+            if (isCurrent) {
+                setColor(withAlpha(accent, 0x22))
+                setStroke(dp(ctx, 1), withAlpha(accent, 0x66))
+            } else {
+                setColor(withAlpha(ctx.getColor(R.color.app_text_primary), 0x0A))
+            }
+        }
+
+        val cell = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(ctx, 4), dp(ctx, 9), dp(ctx, 4), dp(ctx, 9))
+            isClickable = true
+            background = cellBg
+            layoutParams = android.widget.GridLayout.LayoutParams().apply {
+                width = 0
+                height = ViewGroup.LayoutParams.WRAP_CONTENT
+                columnSpec = android.widget.GridLayout.spec(index % 3, 1f)
+                rowSpec = android.widget.GridLayout.spec(index / 3)
+            }
+        }
+
+        // 圆点：直接显示用户选的那个色
+        cell.addView(View(ctx).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(cur)
+                setStroke(dp(ctx, 1), 0x33000000)
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(ctx, 15), dp(ctx, 15))
+        })
+
+        val name = TextView(ctx).apply {
+            text = ctx.getString(R.string.color_custom)
+            textSize = 12f
+            setPadding(0, dp(ctx, 5), 0, 0)
+            setTextColor(if (isCurrent) accent else ContextCompat.getColor(ctx, R.color.app_text_primary))
+            setTypeface(AppFont.styledOf(ctx, if (isCurrent) Typeface.BOLD else Typeface.NORMAL))
+        }
+        cell.addView(name)
+
+        cell.setOnClickListener {
+            SolidColorDialog(ctx, ColorThemes.customSolid(prefs)) { picked ->
+                val hex = String.format("#%06X", picked and 0xFFFFFF)
+                val colors = ColorThemes.buildSolidHex(hex, dark = ColorScheme.isNight(ctx))
+                ColorScheme.applyTheme(prefs, slots, colors, night = isNight)
+                ColorThemes.setCustomSolid(prefs, picked and 0xFFFFFF)
+                ColorScheme.setCurrentTheme(prefs, ColorThemes.CUSTOM_SOLID_ID)
+                onApplied()
+            }.show()
+        }
+
+        solidGrid.addView(cell)
+    }
+
     private fun themeCell(
         ctx: Context,
         prefs: SharedPreferences,

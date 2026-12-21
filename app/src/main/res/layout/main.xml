@@ -578,9 +578,15 @@
                 </LinearLayout>
 
                 <!--
-                  4. 主列表（2026-12-21：与生物编辑统一成 5dp 四边）
-                  全屏时 page_home 的 padding 归零，这里自己留 5dp；
-                  非全屏时 page_home 是 16dp，这里也留 5dp —— 两边一致。
+                  4. 主列表（2026-12-21 第二次调）。
+
+                  用户原话：「这个框可以稍微再大一点，就正好对齐按钮」。
+
+                  原来这里 layout_margin="5dp"，左右各往里缩 5dp，
+                  而上面那些按钮是 match_parent、贴着 page_home 的
+                  16dp padding —— 于是列表比按钮窄一圈，看着不齐。
+
+                  现在左右归零（与按钮同宽），只保留上下 5dp 做间隔。
                 -->
                 <ListView
                     android:id="@+id/lv_nbt_list"
@@ -591,7 +597,8 @@
                     android:divider="#EEEEEE"
                     android:dividerHeight="1dp"
                     android:padding="5dp"
-                    android:layout_margin="5dp" />
+                    android:layout_marginTop="5dp"
+                    android:layout_marginBottom="5dp" />
 
                 </LinearLayout>
 

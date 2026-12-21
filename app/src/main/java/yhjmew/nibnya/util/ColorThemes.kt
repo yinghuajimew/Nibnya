@@ -103,6 +103,53 @@ object ColorThemes {
         Theme("solid_black",  "纯黑",  "Solid Black",  "#212121", "#212121", "#212121", "#212121", "#212121"),
     )
 
+    // ── 自定义纯色（2026-12-21）────────────────────────────────
+
+    /**
+     * 用户自己调的纯色。
+     *
+     * 和预设纯色的唯一区别：颜色值存在 prefs 里，不在这个常量表里。
+     * 所以它**没有** Theme 对象可用 —— 面板点「使用」时直接把颜色
+     * 交给 [buildSolidHex]，由那里生成同一套色槽。
+     *
+     * 放在纯色组的**最后一格**（用户要求：「这个自定义调整就追加到
+     * 纯色的最后一个，也就是永远放在最后面」）。
+     */
+    const val CUSTOM_SOLID_ID = "solid_custom"
+
+    /** prefs 里存自定义色的键。 */
+    const val PREF_CUSTOM_SOLID = "color_custom_solid"
+
+    /** 没调过时的默认值：和「纯青柠」一致。 */
+    const val DEFAULT_CUSTOM_SOLID = "#558B2F"
+
+    /** 读用户自定义的纯色；没有就返回默认值。 */
+    fun customSolid(prefs: android.content.SharedPreferences): Int = try {
+        prefs.getInt(PREF_CUSTOM_SOLID, android.graphics.Color.parseColor(DEFAULT_CUSTOM_SOLID))
+    } catch (_: Throwable) {
+        android.graphics.Color.parseColor(DEFAULT_CUSTOM_SOLID)
+    }
+
+    /** 写用户自定义的纯色。 */
+    fun setCustomSolid(prefs: android.content.SharedPreferences, color: Int) {
+        prefs.edit().putInt(PREF_CUSTOM_SOLID, color).apply()
+    }
+
+    /**
+     * 用任意一个颜色生成整套「纯色」色槽。
+     *
+     * 抽出来是因为有两个入口都要用：预设主题（[buildSolid]，吃 Theme）
+     * 和自定义面板（这里，吃 Int）。两者必须产出**完全相同**的一组键，
+     * 否则切换过去之后界面会有一半是新色、一半是旧色。
+     */
+    fun buildSolidHex(colorHex: String, dark: Boolean = false): Map<String, Int> =
+        buildSolid(
+            Theme(
+                CUSTOM_SOLID_ID, "", "", colorHex, colorHex, colorHex, colorHex, colorHex,
+            ),
+            dark,
+        )
+
     // ── 主题清单 ────────────────────────────────────────────
 
     val THEMES = listOf(

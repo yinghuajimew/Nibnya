@@ -114,7 +114,7 @@ Introduction and usage tutorial：
 > [!TIP]
 > Make sure you **know the basics of [Shizuku](https://github.com/RikkaApps/Shizuku)** — the app requests
 > permission on launch. Otherwise you will be **unable to access Android/data** Minecraft files.<br/>
-> **Supports Android 6.0 and above** (Android 6+)<br/>
+> **Supports Android 6+** (6.0 and above)<br/>
 > Obtaining all file permissions is for the download directory to read and write to the old directory and the private directory.
 
 ## 📄 Change log
