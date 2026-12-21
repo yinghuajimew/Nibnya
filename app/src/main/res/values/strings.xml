@@ -560,6 +560,10 @@ Delete them as well?</string>
     <!-- ============================================ -->
     <!-- Miscellaneous -->
     <!-- ============================================ -->
+    <string name="help_title">Help</string>
+    <string name="help_placeholder">Help content is still being written.
+
+Usage notes, FAQ and troubleshooting steps will go here.</string>
     <string name="about_header">About</string>
     <string name="settings_header">Settings</string>
     <!-- 设置分类标签栏 -->

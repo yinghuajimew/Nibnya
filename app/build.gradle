@@ -5,6 +5,51 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+/*
+ * ── 版本号追加提交哈希（2026-12-21）─────────────────────────
+ *
+ * 用户要求：「1.0.5a+69a1bbd」——这样点开侧边栏就知道这个包是哪次提交打的。
+ *
+ * 取的是**当前源码树**的 HEAD：
+ *   · 本地构建：C:\nibnya-build 由 robocopy 从源仓库整目录同步（含 .git），
+ *     所以 `git rev-parse` 拿到的就是源仓库的提交，不会错位。
+ *   · CI：checkout 出来的就是被触发的那个 tag / 提交。
+ *
+ * 三种情况：
+ *   工作区有未提交改动 → 用 HEAD 的哈希再加 "-dirty"
+ *   git 不可用 / 不是仓库 → 用 "nogit"，绝不编造一个假哈希
+ *   环境变量 NIBNYA_BUILD_HASH 已设 → 优先用它（方便手动指定）
+ *
+ * ⚠️ versionName 会变成 "1.0.5a+69a1bbd"。Android 的 versionName
+ *    本来就允许任意字符串，不影响安装；但**在线更新的版本比较**
+ *    必须能吃掉这个后缀 —— UpdateChecker.versionParts() 只读到
+ *    "+" 之前，所以 "1.0.5a+69a1bbd" 会被当成 "1.0.5a" 比较。
+ */
+def gitCommitHash = {
+    def override = System.getenv("NIBNYA_BUILD_HASH")
+    if (override != null && !override.trim().isEmpty()) {
+        return override.trim()
+    }
+    try {
+        def stdout = new ByteArrayOutputStream()
+        def p = ["git", "rev-parse", "--short=7", "HEAD"].execute(
+                null, project.rootDir)
+        p.waitForProcessOutput(stdout, new ByteArrayOutputStream())
+        def hash = stdout.toString("UTF-8").trim()
+        if (hash.isEmpty()) return "nogit"
+
+        // 有未提交改动时标出来，免得把「改了没提交」的包当成某个提交
+        def st = new ByteArrayOutputStream()
+        def p2 = ["git", "status", "--porcelain"].execute(
+                null, project.rootDir)
+        p2.waitForProcessOutput(st, new ByteArrayOutputStream())
+        if (!st.toString("UTF-8").trim().isEmpty()) hash += "-dirty"
+        return hash
+    } catch (Throwable ignored) {
+        return "nogit"
+    }
+}()
+
 android {
 
     /*
@@ -42,7 +87,11 @@ android {
         minSdk 23
         targetSdk 28
         versionCode 7
-        versionName "1.0.5a"
+        /*
+         * 版本号 + 提交哈希：1.0.5a+69a1bbd
+         * 侧边栏 / 设置弹窗读的都是运行时的 versionName，所以会自动带上。
+         */
+        versionName "1.0.5a+" + gitCommitHash
 
         // 种子地形引擎（cubiomes）只编这两个 ABI。
         // x86/x86_64 不编：模拟器上没人看地图，编了会让 so 体积翻倍。

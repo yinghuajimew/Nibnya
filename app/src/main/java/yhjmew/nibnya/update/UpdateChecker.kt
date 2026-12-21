@@ -221,6 +221,9 @@ object UpdateChecker {
      *
      * 多个字母（`1.0.4ab`）按 26 进制拼：a=1、ab=1*26+2=28。
      * 这比"取第一个字母"更不容易撞号。
+     *
+     * `+` 之后是构建元数据（提交哈希），比较时整个丢掉：
+     * `1.0.5a+a0a606e` 与 `1.0.5a` 视为同一版本。
      */
     fun versionParts(raw: String?): List<Int> {
         var v = raw?.trim().orEmpty()
@@ -228,6 +231,23 @@ object UpdateChecker {
         // 去掉 v 前缀
         if (v.startsWith("v") || v.startsWith("V")) v = v.substring(1).trim()
         if (v.isEmpty()) return emptyList()
+
+        /*
+         * ⚠️ 先砍掉构建元数据（2026-12-21）。
+         *
+         * 版本号现在会带提交哈希：`1.0.5a+a0a606e` / `1.0.5a+a0a606e-dirty`
+         * （见 app/build.gradle 的 gitCommitHash）。如果直接往下走，
+         * `+` 之后那串十六进制里的字母会被当成字母后缀一起算：
+         *
+         *   1.0.5a          → [1,0,5,0,1]
+         *   1.0.5a+a0a606e  → [1,0,5,0,18283]   ← 错
+         *
+         * 后果是同一个版本号的两个包互相认为对方更新，在线更新直接失效。
+         * 按 semver 的约定，`+` 之后是 build metadata，**比较时一律忽略**；
+         * 它只用于展示（侧边栏 / 设置弹窗里看是哪个提交打的包）。
+         */
+        val plus = v.indexOf('+')
+        if (plus >= 0) v = v.substring(0, plus)
 
         // 拆成「数字前缀」+「字母后缀」
         val cut = v.indexOfFirst { !(it in '0'..'9' || it == '.') }

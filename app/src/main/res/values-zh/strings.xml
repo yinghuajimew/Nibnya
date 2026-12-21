@@ -561,6 +561,10 @@
     <!-- ============================================ -->
     <!-- Miscellaneous -->
     <!-- ============================================ -->
+    <string name="help_title">帮助</string>
+    <string name="help_placeholder">帮助内容还在整理中。
+
+用法、常见问题、出错怎么排查，之后会补在这里。</string>
     <string name="about_header">关于</string>
     <string name="settings_header">设置</string>
     <!-- 设置分类标签栏 -->

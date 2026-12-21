@@ -43,10 +43,15 @@
                 android:textSize="20sp"
                 android:textStyle="bold" />
 
+            <!--
+              版本号由代码填（2026-12-21）。
+              原来这里写死 "1.0.4"，改版本时必然忘 —— 现在读 versionName。
+            -->
             <TextView
+                android:id="@+id/tv_app_version"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="1.0.4"
+                android:text=""
                 android:textColor="#E0E0E0"
                 android:textSize="14sp"
                 android:layout_marginTop="4dp" />
@@ -2378,6 +2383,78 @@
 
         </LinearLayout>
     </LinearLayout>
+    <!--
+      帮助项（2026-12-21）：
+      位置在「设置」和「关于」之间。目前只是把入口留出来 ——
+      点开是一个占位提示，内容以后再填。
+    -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:id="@+id/layout_help_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:padding="16dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:background="?android:attr/selectableItemBackground">
+
+            <FrameLayout
+                android:id="@+id/badge_help_circle"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:background="@drawable/bg_circle_about">
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_help"
+                    android:tint="#FFFFFF"
+                    android:contentDescription="@string/help_title" />
+            </FrameLayout>
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="16dp"
+                android:text="@string/help_title"
+                android:textColor="@color/app_text_primary"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/tv_help_expand"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="▼"
+                android:textColor="@color/app_text_tertiary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tv_help_content"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="16dp"
+            android:paddingTop="0dp"
+            android:text="@string/help_placeholder"
+            android:textColor="@color/app_text_secondary"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/app_bg"
+            android:layout_marginStart="56dp" />
+    </LinearLayout>
+
     <!-- 关于项（点击展开） -->
     <LinearLayout
         android:layout_width="match_parent"

@@ -785,6 +785,37 @@ fun MainActivity.showAppInfoDialog() {
         }
     }
 
+    /*
+     * 版本号（2026-12-21）。
+     *
+     * 布局里原来写死 "1.0.4"，每次发版都要记得改，漏一次就显示旧版本。
+     * 现在直接读 PackageManager 的 versionName，永远和 APK 一致。
+     */
+    dialogView.findViewById<TextView?>(R.id.tv_app_version)?.text = try {
+        @Suppress("DEPRECATION")
+        val info = packageManager.getPackageInfo(packageName, 0)
+        info.versionName ?: ""
+    } catch (_: Throwable) {
+        ""
+    }
+
+    /*
+     * 帮助项（2026-12-21）。
+     *
+     * 位置在「设置」和「关于」之间，行为和它们一致：点一下就地展开。
+     * 内容暂时只有一句占位说明 —— 用户要求先把入口留出来。
+     */
+    val helpHeader = dialogView.findViewById<LinearLayout?>(R.id.layout_help_header)
+    val helpContent = dialogView.findViewById<TextView?>(R.id.tv_help_content)
+    val helpExpand = dialogView.findViewById<TextView?>(R.id.tv_help_expand)
+    helpHeader?.setOnClickListener {
+        helpContent?.let {
+            it.isVisible = !it.isVisible
+            helpExpand?.text = if (it.isVisible) "▲" else "▼"
+            remeasure()
+        }
+    }
+
     val aboutHeader = dialogView.findViewById<LinearLayout?>(R.id.layout_about_header)
     val aboutContent = dialogView.findViewById<TextView?>(R.id.tv_about_content)
     val aboutExpand = dialogView.findViewById<TextView?>(R.id.tv_about_expand)
