@@ -92,23 +92,42 @@ jobs:
       #
       # 版本号从 app/build.gradle 读，哈希取当前 checkout 的 HEAD
       # （GitHub 的 checkout 是干净的，所以 CI 上不会出现 -dirty）。
-      - name: Resolve artifact name
+      # ── 产物命名（2026-12-21）──
+      #
+      # 保持原来 `Nibnya-<kind>-<sha>` 的形状，只是把 sha 换成
+      # **完整 40 位**，并在工作区有未提交改动时追加 -dirty：
+      #
+      #     Nibnya-release-115fb7ea839aed2c757707d808d1988eb19c76a.zip
+      #     Nibnya-release-115fb7ea...c76a-dirty.zip
+      #     Nibnya-release-nogit.zip              ← git 不可用时
+      #
+      # 注意与 APK 内的 versionName 是两回事：
+      #   APK 里  = 1.0.5a+115fb7e            （短哈希，手机屏幕放得下）
+      #   压缩包  = Nibnya-release-<40位>-dirty（完整哈希，精确对账）
+      #
+      # CI 的 checkout 本来是干净的。但 workflow 里 `chmod +x gradlew`
+      # 会把 100644 的 gradlew 改成 100755，git status 就多一行 M ——
+      # 那一步已经改成条件式（仅 ! -x 时才 chmod），正常情况下不会脏。
+      - name: Resolve artifact suffix
         id: naming
         run: |
           set -euo pipefail
-          VER=$(grep -oP 'def NIBNYA_VERSION = "\K[^"]+' app/build.gradle | head -n 1)
-          SHA=$(git rev-parse HEAD)
-          # 兜底：gradle 里若定义了别的后缀，这里也能反映出来
-          echo "version=$VER" >> "$GITHUB_OUTPUT"
-          echo "sha=$SHA"      >> "$GITHUB_OUTPUT"
-          echo "artifact=Nibnya-${VER}+${SHA}" >> "$GITHUB_OUTPUT"
-          echo "Artifact base: Nibnya-${VER}+${SHA}"
+          # 完整 40 位哈希；取不到就 nogit（2026-12-21）
+          SHA=$(git rev-parse HEAD 2>/dev/null || echo "")
+          if [ -z "$SHA" ]; then
+            SHA="nogit"
+          elif ! git diff-index --quiet HEAD -- 2>/dev/null; then
+            # 工作区有未提交改动 → 追加 -dirty
+            SHA="${SHA}-dirty"
+          fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "Artifact suffix: $SHA"
 
       - name: Upload Debug APK
         if: github.event_name == 'pull_request' || github.event.inputs.build_type == 'debug' || github.event.inputs.build_type == 'both'
         uses: actions/upload-artifact@v6
         with:
-          name: ${{ steps.naming.outputs.artifact }}-debug
+          name: Nibnya-debug-${{ steps.naming.outputs.sha }}
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 60
 
@@ -116,6 +135,6 @@ jobs:
         if: github.event_name == 'push' || github.event.inputs.build_type == 'release' || github.event.inputs.build_type == 'both'
         uses: actions/upload-artifact@v6
         with:
-          name: ${{ steps.naming.outputs.artifact }}-release
+          name: Nibnya-release-${{ steps.naming.outputs.sha }}
           path: app/build/outputs/apk/release/*.apk
           retention-days: 90

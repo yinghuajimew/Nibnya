@@ -28,52 +28,47 @@ plugins {
 /* 基础版本号：改版本只改这一处。 */
 def NIBNYA_VERSION = "1.0.5a"
 
-def gitCommitHash = {
+/*
+ * ── 两套哈希，用途不同（2026-12-21）─────────────────────────
+ *
+ *   短哈希（7 位）   →  只用于 versionName，塞进 APK 里给侧边栏显示。
+ *                       "1.0.5a+115fb7e" —— 手机屏幕上放得下，一眼能读。
+ *
+ *   完整哈希（40 位）→  给 CI 的产物命名用（artifact 名 / zip 文件名），
+ *                       精确到某一次提交，复制粘贴对账不会歧义。
+ *
+ * 两边都**不带** -dirty / nogit。
+ *
+ * 为什么不带 -dirty：CI 上 checkout 是干净的，但 workflow 里
+ * `chmod +x gradlew` 会让工作区变脏（gradlew 在仓库里是 100644），
+ * 于是每个 CI 包都误报成 dirty。与其在 CI 里绕，不如干脆不标 ——
+ * 提交哈希已经足够说明「这是哪次提交」。
+ */
+
+/** 短哈希（7 位），用于 versionName。 */
+def gitShortHash = {
     def override = System.getenv("NIBNYA_BUILD_HASH")
     if (override != null && !override.trim().isEmpty()) {
-        return override.trim()
+        return override.trim().take(7)
     }
     try {
-        def stdout = new ByteArrayOutputStream()
-        /*
-         * 取**完整 40 位**哈希，不用 --short（2026-12-21）。
-         *
-         * 用户原话：「短哈希虽然是 7 个字母，但我还是觉得不好分辨，
-         * 长一点才能精确明白到底是哪一次的提交」。7 位在单仓库里
-         * 理论够用，但和人眼/口头对账时还是长哈希不容易看错。
-         */
-        def p = ["git", "rev-parse", "HEAD"].execute(null, project.rootDir)
-        p.waitForProcessOutput(stdout, new ByteArrayOutputStream())
-        def hash = stdout.toString("UTF-8").trim()
-        if (hash.isEmpty()) return "nogit"
-
-        /*
-         * 有未提交改动 → 追加 "-dirty"。
-         *
-         * 这样能区分「这个包是 115fb7e 那一刻的源码」还是
-         * 「在 115fb7e 基础上又改了东西、还没提交就打了包」。
-         * 测试阶段这一点很关键：拿到一个包就能判断它到底对应哪次提交。
-         */
-        def st = new ByteArrayOutputStream()
-        def p2 = ["git", "status", "--porcelain"].execute(null, project.rootDir)
-        p2.waitForProcessOutput(st, new ByteArrayOutputStream())
-        if (!st.toString("UTF-8").trim().isEmpty()) hash += "-dirty"
-        return hash
+        def out = new ByteArrayOutputStream()
+        def p = ["git", "rev-parse", "--short=7", "HEAD"].execute(null, project.rootDir)
+        p.waitForProcessOutput(out, new ByteArrayOutputStream())
+        return out.toString("UTF-8").trim()
     } catch (Throwable ignored) {
-        // git 不可用 / 目录不是仓库
         return "nogit"
     }
 }()
 
 /**
- * 版本号 + 提交哈希（完整 40 位，可能带 -dirty / nogit）。
+ * 版本号 + 短哈希。
  *
- *   1.0.5a + 115fb7e... + 干净   ->  "1.0.5a+115fb7ea839aed2c757707d808d1988eb19c76a"
- *   1.0.5a + 同上       + 有改动 ->  "1.0.5a+115fb7e...-dirty"
- *   1.0.5a + 取不到              ->  "1.0.5a+nogit"
+ *   1.0.5a + 115fb7e  ->  "1.0.5a+115fb7e"
+ *   1.0.5a + 取不到    ->  "1.0.5a+nogit"
  */
 def versionWithHash = {
-    return NIBNYA_VERSION + "+" + gitCommitHash
+    return NIBNYA_VERSION + "+" + gitShortHash
 }
 
 android {
