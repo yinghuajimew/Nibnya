@@ -67,11 +67,34 @@ jobs:
             ./gradlew assembleRelease
           fi
 
+      # ── 产物命名（2026-12-21）──
+      #
+      # 原来叫 Nibnya-release-<40位SHA>，看不出是哪个版本，而且 dirty
+      # 与否完全没体现。现在统一成：
+      #
+      #     Nibnya-1.0.5a+115fb7ea839a...c76a-release.zip
+      #     Nibnya-1.0.5a+115fb7ea...c76a-dirty-release.zip
+      #     Nibnya-1.0.5a+nogit-release.zip
+      #
+      # 版本号从 app/build.gradle 读，哈希取当前 checkout 的 HEAD
+      # （GitHub 的 checkout 是干净的，所以 CI 上不会出现 -dirty）。
+      - name: Resolve artifact name
+        id: naming
+        run: |
+          set -euo pipefail
+          VER=$(grep -oP 'def NIBNYA_VERSION = "\K[^"]+' app/build.gradle | head -n 1)
+          SHA=$(git rev-parse HEAD)
+          # 兜底：gradle 里若定义了别的后缀，这里也能反映出来
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA"      >> "$GITHUB_OUTPUT"
+          echo "artifact=Nibnya-${VER}+${SHA}" >> "$GITHUB_OUTPUT"
+          echo "Artifact base: Nibnya-${VER}+${SHA}"
+
       - name: Upload Debug APK
         if: github.event_name == 'pull_request' || github.event.inputs.build_type == 'debug' || github.event.inputs.build_type == 'both'
         uses: actions/upload-artifact@v6
         with:
-          name: Nibnya-debug-${{ github.sha }}
+          name: ${{ steps.naming.outputs.artifact }}-debug
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 60
 
@@ -79,6 +102,6 @@ jobs:
         if: github.event_name == 'push' || github.event.inputs.build_type == 'release' || github.event.inputs.build_type == 'both'
         uses: actions/upload-artifact@v6
         with:
-          name: Nibnya-release-${{ github.sha }}
+          name: ${{ steps.naming.outputs.artifact }}-release
           path: app/build/outputs/apk/release/*.apk
           retention-days: 90

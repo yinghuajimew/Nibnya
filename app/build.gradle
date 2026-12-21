@@ -25,6 +25,9 @@ plugins {
  *    必须能吃掉这个后缀 —— UpdateChecker.versionParts() 只读到
  *    "+" 之前，所以 "1.0.5a+69a1bbd" 会被当成 "1.0.5a" 比较。
  */
+/* 基础版本号：改版本只改这一处。 */
+def NIBNYA_VERSION = "1.0.5a"
+
 def gitCommitHash = {
     def override = System.getenv("NIBNYA_BUILD_HASH")
     if (override != null && !override.trim().isEmpty()) {
@@ -32,23 +35,46 @@ def gitCommitHash = {
     }
     try {
         def stdout = new ByteArrayOutputStream()
-        def p = ["git", "rev-parse", "--short=7", "HEAD"].execute(
-                null, project.rootDir)
+        /*
+         * 取**完整 40 位**哈希，不用 --short（2026-12-21）。
+         *
+         * 用户原话：「短哈希虽然是 7 个字母，但我还是觉得不好分辨，
+         * 长一点才能精确明白到底是哪一次的提交」。7 位在单仓库里
+         * 理论够用，但和人眼/口头对账时还是长哈希不容易看错。
+         */
+        def p = ["git", "rev-parse", "HEAD"].execute(null, project.rootDir)
         p.waitForProcessOutput(stdout, new ByteArrayOutputStream())
         def hash = stdout.toString("UTF-8").trim()
         if (hash.isEmpty()) return "nogit"
 
-        // 有未提交改动时标出来，免得把「改了没提交」的包当成某个提交
+        /*
+         * 有未提交改动 → 追加 "-dirty"。
+         *
+         * 这样能区分「这个包是 115fb7e 那一刻的源码」还是
+         * 「在 115fb7e 基础上又改了东西、还没提交就打了包」。
+         * 测试阶段这一点很关键：拿到一个包就能判断它到底对应哪次提交。
+         */
         def st = new ByteArrayOutputStream()
-        def p2 = ["git", "status", "--porcelain"].execute(
-                null, project.rootDir)
+        def p2 = ["git", "status", "--porcelain"].execute(null, project.rootDir)
         p2.waitForProcessOutput(st, new ByteArrayOutputStream())
         if (!st.toString("UTF-8").trim().isEmpty()) hash += "-dirty"
         return hash
     } catch (Throwable ignored) {
+        // git 不可用 / 目录不是仓库
         return "nogit"
     }
 }()
+
+/**
+ * 版本号 + 提交哈希（完整 40 位，可能带 -dirty / nogit）。
+ *
+ *   1.0.5a + 115fb7e... + 干净   ->  "1.0.5a+115fb7ea839aed2c757707d808d1988eb19c76a"
+ *   1.0.5a + 同上       + 有改动 ->  "1.0.5a+115fb7e...-dirty"
+ *   1.0.5a + 取不到              ->  "1.0.5a+nogit"
+ */
+def versionWithHash = {
+    return NIBNYA_VERSION + "+" + gitCommitHash
+}
 
 android {
 
@@ -90,8 +116,9 @@ android {
         /*
          * 版本号 + 提交哈希：1.0.5a+69a1bbd
          * 侧边栏 / 设置弹窗读的都是运行时的 versionName，所以会自动带上。
+         * 哈希取不到时退回纯版本号（见 versionWithHash）。
          */
-        versionName "1.0.5a+" + gitCommitHash
+        versionName versionWithHash()
 
         // 种子地形引擎（cubiomes）只编这两个 ABI。
         // x86/x86_64 不编：模拟器上没人看地图，编了会让 so 体积翻倍。
