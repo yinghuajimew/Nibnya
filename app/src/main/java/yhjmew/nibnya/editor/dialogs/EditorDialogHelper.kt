@@ -1443,6 +1443,14 @@ fun MainActivity.showAppInfoDialog() {
                     // 主页立刻刷成新颜色 —— 不用关对话框就能看到效果
                     // ⚠️ 之前漏了这行：改完要关掉对话框重进才生效（2026-11-02）
                     box.post { ColorApplier.apply(this, p) }
+                    /*
+                     * 再跑一遍强制简洁样式的按钮上色（2026-12-22）。
+                     *
+                     * ColorApplier.apply 只刷颜色，不重画 ButtonStyles 设的
+                     * 背景 —— 撤销/重做/重新解析那三个按钮会留着换色前的
+                     * 灰底，和已经变了色的其他按钮对不上。
+                     */
+                    box.post { applyPlainButtonStyles() }
                     // 设置页四个分类标签也要跟着换色（2026-11-02）
                     box.post { refreshSettingsTabs?.invoke() }
                     remeasure()

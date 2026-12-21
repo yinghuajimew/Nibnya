@@ -1115,57 +1115,7 @@ class MainActivity : ComponentActivity() {
          * 只在用户开了「强制简洁样式」时才接管；关闭时完全不动，
          * 保持跟随主题。
          */
-        /*
-         * 撤销 / 重做 / 重新解析（2026-12-21 重做）。
-         *
-         * 用户原话：「重做和撤销这两个按钮在强制样式的情况下，
-         * 看起来格格不入，不像重新加载那样」。
-         *
-         * ## 为什么会不一致
-         * 三者在 main.xml 里属性完全相同（同样 34dp、同样
-         * backgroundTint=@color/c_btn_parse、同样白字）。但强制简洁
-         * 样式走的是 `rememberOriginalColor()` —— 它在**第一次 apply 时**
-         * 去读按钮当时的 backgroundTintList。
-         *
-         * btn_parse 存在于旧版本，可能先被别处 apply 过、tint 已被清空，
-         * 于是它读到 null → 走 FALLBACK_SOLID（#888888）；
-         * 撤销 / 重做是后加的，读到的是真实的 #9E9E9E。
-         * 两个灰凑在一起，视觉上就差一截。
-         *
-         * ## 现在
-         * 这三个按钮**不靠记忆色**，直接指定同一个颜色（走实测的
-         * c_btn_parse）。无论 theme / 顺序怎么变，三者永远一致。
-         */
-        if (ButtonStyles.isForcePlain(this)) {
-            val parseTint = androidx.core.content.ContextCompat
-                .getColor(this, R.color.c_btn_parse)
-
-            listOf(
-                R.id.btn_clear_cache,
-                R.id.btn_switch_path,
-                R.id.btn_copy,
-                R.id.btn_save,
-                R.id.btn_edit_player,
-                R.id.btn_backup_history,
-                R.id.btn_go_fullscreen,
-            ).forEach { id ->
-                findViewById<Button?>(id)?.let { b ->
-                    ButtonStyles.rememberOriginalColor(b)
-                    ButtonStyles.apply(b, ButtonStyles.KIND_SOLID)
-                }
-            }
-
-            // 这一组强制同色 —— 见上面的注释
-            listOf(
-                R.id.btn_edit_undo,
-                R.id.btn_edit_redo,
-                R.id.btn_parse,
-            ).forEach { id ->
-                findViewById<Button?>(id)?.let { b ->
-                    ButtonStyles.applyFixedColor(b, parseTint)
-                }
-            }
-        }
+        applyPlainButtonStyles()
         findViewById<View?>(R.id.view_mask)?.setOnClickListener {
             closeSidebarWithAnimation()
         }
@@ -4359,6 +4309,60 @@ class MainActivity : ComponentActivity() {
             AppLogger.warn("Theme", "首次启动配色失败：${e.message}")
         }
         p.edit().putBoolean(KEY_FIRST_THEME_DONE, true).apply()
+    }
+
+    /**
+     * 强制简洁样式下，给主页那些按钮画自己的背景（2026-12-21）。
+     *
+     * 抽成独立方法是因为**换配色之后要能再跑一遍**：
+     * 用户反馈「在软件内进行切换颜色的时候，撤销跟重做在颜色切换之后，
+     * 样式和重新解析对不上」。
+     *
+     * 根因：换色走的是 ColorApplier.apply()，它只刷颜色相关的东西，
+     * 不会重画 [ButtonStyles] 设的背景 —— 那三个按钮还留着换色前的
+     * 灰色底，而真实按钮色已经变了，于是并排一看就不一致。
+     *
+     * 所以切换配色时除了 ColorApplier.apply，还要再调一次这个方法。
+     */
+    internal fun applyPlainButtonStyles() {
+        if (!ButtonStyles.isForcePlain(this)) return
+
+        val parseTint = androidx.core.content.ContextCompat
+            .getColor(this, R.color.c_btn_parse)
+
+        listOf(
+            R.id.btn_clear_cache,
+            R.id.btn_switch_path,
+            R.id.btn_copy,
+            R.id.btn_save,
+            R.id.btn_edit_player,
+            R.id.btn_backup_history,
+            R.id.btn_go_fullscreen,
+        ).forEach { id ->
+            findViewById<Button?>(id)?.let { b ->
+                ButtonStyles.rememberOriginalColor(b)
+                ButtonStyles.apply(b, ButtonStyles.KIND_SOLID)
+            }
+        }
+
+        /*
+         * 撤销 / 重做 / 重新解析强制同色。
+         *
+         * 三者在 main.xml 里属性完全相同，但走 rememberOriginalColor()
+         * 会读到不同的历史值（btn_parse 更老、tint 可能已被清空，
+         * 于是走 FALLBACK_SOLID #888888；撤销/重做读到真实的 #9E9E9E）。
+         * 两个灰凑在一起视觉上差一截，所以这一段不靠记忆色，
+         * 直接指定同一个值。
+         */
+        listOf(
+            R.id.btn_edit_undo,
+            R.id.btn_edit_redo,
+            R.id.btn_parse,
+        ).forEach { id ->
+            findViewById<Button?>(id)?.let { b ->
+                ButtonStyles.applyFixedColor(b, parseTint)
+            }
+        }
     }
 
     internal fun toggleFullScreen(enable: Boolean) {

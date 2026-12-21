@@ -130,19 +130,39 @@ class SolidColorDialog(
             ).apply { bottomMargin = dp(6) }
         }
 
+        /*
+         * 示例按钮做成「容器 View + 里面一个 TextView」。
+         *
+         * 直接给 TextView 换 background 不够稳：TextView 自身有
+         * backgroundTint / 主题的 buttonStyle 影响，某些 ROM 上背景
+         * 会被系统画的形状盖住，表现就是「点了红色但预览还是白的」。
+         *
+         * 改成外层是无 tint 的普通 View（GradientDrawable 一定生效），
+         * 文字放里面居中 —— 结构上和真实按钮一致，也更好控制尺寸。
+         */
+        val pill = android.widget.FrameLayout(ctx).apply {
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+            minimumWidth = dp(96)
+            minimumHeight = dp(38)
+        }
         val sample = TextView(ctx).apply {
             text = ctx.getString(R.string.color_preview_sample)
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding(dp(14), dp(8), dp(14), dp(8))
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
         }
+        pill.addView(sample)
         val hint = TextView(ctx).apply {
             text = ctx.getString(R.string.color_preview_text)
             textSize = 12f
             setTextColor(fg)
             setPadding(dp(12), 0, 0, 0)
         }
-        row.addView(sample)
+        row.addView(pill)
         row.addView(hint, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         /*
@@ -150,11 +170,23 @@ class SolidColorDialog(
          * 两条预览条各自闭包自己的控件，互不影响。
          */
         previewPaints.add { c ->
-            sample.background = GradientDrawable().apply {
-                cornerRadius = dp(6).toFloat()
+            /*
+             * ⚠️ 必须每次都新建 GradientDrawable 并显式 invalidate（2026-12-22）。
+             *
+             * 用户反馈：「上方的那两个颜色展示，我在进行调整颜色的时候
+             * 并不会随之改变出对应的颜色，比如说我选择红色不会染成红色」。
+             *
+             * 原因是 TextView 的背景换了但内容（文字）没变，某些 ROM 下
+             * 只调 invalidateDrawable 不会重绘整块 —— 肉眼看就是没反应。
+             * 强制 invalidate() 一次，保证下一次绘制一定带上新背景。
+             */
+            pill.background = GradientDrawable().apply {
+                cornerRadius = dp(7).toFloat()
                 setColor(c)
             }
             sample.setTextColor(ColorScheme.onColor(c))
+            pill.invalidate()
+            sample.invalidate()
         }
         return row
     }
