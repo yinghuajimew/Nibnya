@@ -1372,72 +1372,173 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
      * 前三位。后两位（build / revision）几乎总是 0，
      * 拼出来只是「1.21.70.0.0」这种噪音。
      */
+    /**
+     * 读存档版本号（2026-12-22 第三次修，终于找到根因）。
+     *
+     * ## 为什么前两次都不显示
+     * 用户的存档在 `Android/data/com.mojang.minecraftpe/...` 下。
+     * Android 11+ 分区存储让普通 File API 读不到那里 ——
+     * `File(dir, "level.dat").exists()` **恒为 false**。
+     *
+     * 前两版都是 `if (!exists()) return ""`，直接在这一行退出，
+     * 连日志都没来得及打。所以看起来像「扫描时根本不读 level.dat」，
+     * 实际是读了、但权限不够，静默失败。
+     *
+     * ## 现在
+     * 两步：
+     *   ① 能直读（公开目录 / 用户自选的 SAF 目录）→ 直接解析
+     *   ② 读不到 → 走提权通道，把文件 base64 出来在内存里解析
+     *
+     * 用 base64 而不是 `cat`：level.dat 是二进制 NBT，
+     * 走 shell stdout 会被换行和编码处理破坏；base64 是纯 ASCII、无损。
+     */
     private fun readWorldVersion(dir: File): String {
-        return try {
-            val levelDat = File(dir, "level.dat")
-            if (!levelDat.exists()) return ""
+        val levelDat = File(dir, "level.dat")
+        val path = levelDat.absolutePath
 
-            val root = yhjmew.nibnya.nbt.BedrockParser.parse(levelDat.absolutePath) ?: return ""
-
-            /*
-             * 诊断日志（2026-12-22）。
-             *
-             * 用户反馈版本号一直不显示。这条日志把实际读到的东西打印出来：
-             *   · 解析出多少个顶层字段（0 = parse 失败 / 文件读不到）
-             *   · MinimumCompatibleClientVersion 的实际结构长什么样
-             * 排查完可以删，成本只有一行字符串拼接。
-             */
-            try {
-                val keys = root.keySet().take(8).joinToString(",")
-                val verEl = root.get("MinimumCompatibleClientVersion")
-                yhjmew.nibnya.util.AppLogger.warn(
-                    "WorldVersion",
-                    "${dir.name}: ${root.size()} keys [$keys] " +
-                    "ver=${verEl?.toString()?.take(120) ?: "null"}"
-                )
-            } catch (_: Throwable) {
+        // ① 直读
+        try {
+            if (levelDat.exists() && levelDat.canRead() && levelDat.length() > 0) {
+                val root = yhjmew.nibnya.nbt.BedrockParser.parse(path)
+                if (root != null && root.size() > 0) {
+                    return versionOf(root) ?: ""
+                }
             }
+        } catch (_: Throwable) {
+        }
 
-            /*
-             * ⚠️ 关键：BedrockParser 返回的每个字段都是 {t: 类型, v: 值} 包装，
-             *    不是裸值。所以要取两层：
-             *      root["MinimumCompatibleClientVersion"] = {"t":9, "v":[...]}
-             *                                                    ↑ 这里才是数组
-             *
-             * 之前直接对它 .isJsonArray 判断，永远是 false ——
-             * 版本号一直显示不出来就是这个原因。
-             */
-            val tagEl = root.get("MinimumCompatibleClientVersion")
-            val arr = tagEl
-                ?.takeIf { it.isJsonObject }
-                ?.asJsonObject
-                ?.get("v")
-                ?.takeIf { it.isJsonArray }
-                ?.asJsonArray
-            if (arr != null && arr.size() >= 3) {
-                // 数组元素同样是包装对象，也要拆一层
-                fun intAt(i: Int): Int? {
-                    val e = arr.get(i)
-                    return when {
-                        e.isJsonPrimitive -> e.asInt
-                        e.isJsonObject -> e.asJsonObject.get("v")
-                            ?.takeIf { it.isJsonPrimitive }?.asInt
-                        else -> null
+        /*
+         * ② 提权读取。
+         *
+         * 优先 base64（二进制安全），没有 base64 命令时退回 od。
+         * 两者都是纯 ASCII 输出 —— 直接 `cat` 二进制会被 shell 的
+         * 换行处理破坏，NBT 里 0x0A 字节到处都是，读回来必然是坏的。
+         *
+         * ⚠️ 扫描一次要读十几个 level.dat，每次 execProbeReadOnly
+         *    都会依次试 shizuku / su 三条通道。为避免日志刷屏，
+         *    base64 不存在这类情况只在 debug 级别记一笔。
+         */
+        return try {
+            val b64 = execProbeReadOnly("base64 \"$path\" 2>/dev/null")
+            if (!b64.isNullOrBlank()) {
+                val raw = android.util.Base64.decode(
+                    b64.replace("\n", "").replace("\r", ""),
+                    android.util.Base64.NO_WRAP,
+                )
+                if (raw.size > 8) {
+                    val root = yhjmew.nibnya.nbt.BedrockParser.parseBytes(raw)
+                    if (root != null && root.size() > 0) {
+                        versionOf(root)?.let { return it }
                     }
                 }
-                val a = intAt(0)
-                val b = intAt(1)
-                val c = intAt(2)
-                // 基岩版一直是 1.x.y；首元素不是 1 说明数组格式不对
-                if (a == 1 && b != null && c != null && b in 0..99 && c in 0..999) {
-                    return "1.$b.$c"
-                }
             }
 
-            ""
-        } catch (_: Throwable) {
+            /*
+             * 兜底：部分精简 ROM 没有 base64。用 od 转成十六进制。
+             * od -An -v -tx1 每行输出 16 个两位十六进制数。
+             */
+            val hex = execProbeReadOnly("od -An -v -tx1 \"$path\" 2>/dev/null")
+            if (hex.isNullOrBlank()) return ""
+            val clean = hex.replace(Regex("[^0-9a-fA-F]"), "")
+            if (clean.length < 20) return ""
+            val raw = ByteArray(clean.length / 2) { i ->
+                clean.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+            }
+            val root = yhjmew.nibnya.nbt.BedrockParser.parseBytes(raw)
+            if (root == null || root.size() == 0) return ""
+            versionOf(root) ?: ""
+        } catch (e: Throwable) {
+            AppLogger.debug("WorldVersion", "${dir.name} 提权读取失败: ${e.message}")
             ""
         }
+    }
+
+    /**
+     * 从解析好的 level.dat 里取版本号。
+     *
+     * 优先 **MinimumCompatibleClientVersion**，退回 lastOpenedWithVersion。
+     *
+     * ## 为什么用 MinimumCompatibleClientVersion
+     * 用户拍板（2026-12-22）：「lastOpenedWithVersion 是最后打开存档时使用的
+     * 游戏版本，MinimumCompatibleClientVersion 是最低兼容客户端版本。
+     * 我认为还是 MinimumCompatibleClientVersion，毕竟他能代表这个存档的
+     * 版本最低存档数据兼容」。
+     *
+     * 也就是说：这个数字描述的是**存档数据本身**用的格式版本，
+     * 和「谁最后打开过它」无关 —— 把存档拷来拷去、用不同版本的游戏打开，
+     * 它都不会乱跳。用户看存档列表时想知道的正是这个。
+     *
+     * 这也是 BedrockMap 的选择（level_dat.cpp:107）。
+     *
+     * ## 退回 lastOpenedWithVersion 的情况
+     * 少数存档（尤其被第三方工具整理过、或从很老的版本升上来）
+     * 可能没有 MinimumCompatibleClientVersion。这时候拿
+     * lastOpenedWithVersion 顶上 —— 它不完美，但总比空着强。
+     *
+     * ## 两个字段都可能脏
+     * 实测 sample2 的 MinimumCompatibleClientVersion 是
+     * [123, 21, 70, 0, 0, 3161]（首元素 123）。[readVersionArray] 里
+     * 有「首元素必须是 1」的校验，脏数据会被拦掉，然后自然退回下一个字段。
+     */
+    private fun versionOf(root: com.google.gson.JsonObject): String? {
+        return try {
+            readVersionArray(root, "MinimumCompatibleClientVersion")
+                ?: readVersionArray(root, "lastOpenedWithVersion")
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun readVersionArray(
+        root: com.google.gson.JsonObject,
+        key: String,
+    ): String? {
+        val arr = root.get(key)
+            ?.takeIf { it.isJsonObject }
+            ?.asJsonObject
+            ?.get("v")
+            ?.takeIf { it.isJsonArray }
+            ?.asJsonArray
+            ?: return null
+
+        if (arr.size() < 3) return null
+
+        fun intAt(i: Int): Int? {
+            if (i >= arr.size()) return null
+            val e = arr.get(i)
+            return when {
+                e.isJsonPrimitive -> e.asInt
+                e.isJsonObject -> e.asJsonObject.get("v")
+                    ?.takeIf { it.isJsonPrimitive }?.asInt
+                else -> null
+            }
+        }
+
+        /*
+         * 找数组里第一段合法的 1.x.y（2026-12-22）。
+         *
+         * 不能只认「前三位」，因为见过脏数据：
+         *   sample2: [123, 21, 70, 0, 0, 3161]
+         * 首元素 123 明显是被写坏的，但后面 21、70 是对的。
+         *
+         * 也不能直接把 123 当真 —— 基岩版版本号恒为 1.x.y，
+         * 出现过 2.x 或 0.x 的都说明数据不对，宁可退到下一个字段。
+         *
+         * 所以扫一遍所有连续三元组，取第一个形如 [1, x, y] 的：
+         *   [1, 21, 40, ...]        → 1.21.40
+         *   [123, 1, 21, 70, ...]   → 1.21.70（从第 2 位起）
+         * 都找不到就返回 null，让调用方退到下一个字段。
+         */
+        for (i in 0..arr.size() - 3) {
+            val major = intAt(i) ?: continue
+            val minor = intAt(i + 1) ?: continue
+            val patch = intAt(i + 2) ?: continue
+            if (major == 1 && minor in 0..99 && patch in 0..999) {
+                return "1.$minor.$patch"
+            }
+        }
+
+        return null
     }
 
     fun scanWorlds(context: Context) {
