@@ -32,3 +32,15 @@ captures/
 
 # 云盘凭据（个人，不入库）
 webdav.txt
+
+# CI 从 KEYSTORE_BASE64 解出来的正式密钥库（2026-12-21）─────────
+#
+# ⚠️ 不忽略的后果：CI 把 app/nibnya.keystore 解出来之后，工作区就变成
+#    「有未提交改动」，build.gradle 的 git status 判断会给版本号加上
+#    -dirty —— 于是每次 CI 构建的包都显示成 "1.0.5a+<sha>-dirty"，
+#    明明 checkout 是干净的，看着却像是在脏工作区里打的包。
+#    密钥库本身也绝不入仓库。
+app/nibnya.keystore
+nibnya.keystore
+*.p12
+*.jks
