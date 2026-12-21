@@ -38,8 +38,22 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
+      # ⚠️ 这一步会让工作区变脏（2026-12-21）。
+      #
+      # gradlew 在仓库里是 100644（没有执行位），这里 chmod +x 之后就变成
+      # 100755，git status 立刻多一行 " M gradlew"。而 build.gradle 的
+      # gitCommitHash 是用 `git status --porcelain` 判断有没有未提交改动，
+      # 于是 CI 打出来的包永远带 -dirty。
+      #
+      # 仓库里已经把 gradlew 设成 100755，正常不需要这一步；
+      # 保留它是为了兜住「clone 时产物权限丢了」的极端情况。
+      # 用 `|| true` 保证即使已经可执行也不报错。
       - name: Grant gradlew permission
-        run: chmod +x gradlew
+        run: |
+          if [ ! -x gradlew ]; then
+            chmod +x gradlew
+            git update-index --assume-unchanged gradlew || true
+          fi
 
       - name: Decode Release Keystore
         if: github.event_name == 'push' || github.event.inputs.build_type == 'release' || github.event.inputs.build_type == 'both'
@@ -82,9 +96,6 @@ jobs:
         id: naming
         run: |
           set -euo pipefail
-          echo "=== git status (diagnostic) ==="
-          git status --porcelain || true
-          echo "=== end ==="
           VER=$(grep -oP 'def NIBNYA_VERSION = "\K[^"]+' app/build.gradle | head -n 1)
           SHA=$(git rev-parse HEAD)
           # 兜底：gradle 里若定义了别的后缀，这里也能反映出来

@@ -66,8 +66,14 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
+      # 同 build.yml：chmod +x 会让工作区变脏，进而让版本号带上 -dirty。
+      # 仓库里 gradlew 已经是 100755，这里只在缺失时补。
       - name: Grant gradlew permission
-        run: chmod +x gradlew
+        run: |
+          if [ ! -x gradlew ]; then
+            chmod +x gradlew
+            git update-index --assume-unchanged gradlew || true
+          fi
 
       # ── 正式密钥（2026-12-21）──
       #
