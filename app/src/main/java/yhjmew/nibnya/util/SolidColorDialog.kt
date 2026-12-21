@@ -52,8 +52,23 @@ class SolidColorDialog(
     private val density = ctx.resources.displayMetrics.density
     private fun dp(v: Int) = (v * density).toInt()
 
-    /** 当前颜色（去掉 alpha，纯色主题不用透明度）。 */
-    private var color: Int = initial and 0xFFFFFF
+    /**
+     * 当前颜色。
+     *
+     * ⚠️ **必须 force-opaque**（2026-12-22 第五次修，也是真正的根因）。
+     *
+     * 原来写的是 `initial and 0xFFFFFF` —— 这个掩码把 alpha 字节也
+     * 清成了 0x00，也就是**完全透明**：
+     *
+     *     #EF6C00 (0xFFEF6C00) and 0xFFFFFF = 0x00EF6C00  ← alpha = 0
+     *
+     * 于是 picker 里所有"用当前颜色去画"的地方（预览块）都是透明的；
+     * 而色板那 20 个格子一直正常 —— 它们的颜色直接来自 presets 数组
+     * （自带 0xFF），从没走过这个掩码。
+     *
+     * 这是为什么前四次改绘制方式都无效：画的确实都是透明色。
+     */
+    private var color: Int = initial or 0xFF000000.toInt()
 
     /** 正在把状态刷进控件时为 true，用来挡住控件回调造成的递归。 */
     private var updating = false
@@ -279,7 +294,8 @@ class SolidColorDialog(
                     satBar -> hsv[1] = p / 100f
                     valBar -> hsv[2] = p / 100f
                 }
-                color = Color.HSVToColor(hsv) and 0xFFFFFF
+                // 同 color 字段：HSVToColor 已经带 0xFF，这里只防意外
+                color = Color.HSVToColor(hsv) or 0xFF000000.toInt()
                 syncAll()
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -358,7 +374,8 @@ class SolidColorDialog(
     // ============================================
 
     private fun setColor(c: Int) {
-        val v = c and 0xFFFFFF
+        // 统一强制不透明 —— 见 color 字段的注释
+        val v = c or 0xFF000000.toInt()
         if (v == color) return
         color = v
         syncAll()
@@ -375,7 +392,7 @@ class SolidColorDialog(
             previewPaints.forEach { it(color) }
 
             swatches.forEachIndexed { i, v ->
-                val on = (presets[i] and 0xFFFFFF) == color
+                val on = (presets[i] and 0xFFFFFF) == (color and 0xFFFFFF)
                 (v.background as? GradientDrawable)?.setStroke(
                     dp(if (on) 2 else 1),
                     if (on) 0xFF000000.toInt() else 0x22000000,
