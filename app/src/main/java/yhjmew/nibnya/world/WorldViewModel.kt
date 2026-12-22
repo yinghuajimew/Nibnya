@@ -1045,44 +1045,68 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
      *
      * 现在：空输出 = 这条通道没给出答案，继续试下一条。
      */
+    /**
+     * 用**当前模式**优先的方式读一条命令的输出（2026-12-22 重写）。
+     *
+     * ## 之前的实现有个致命缺陷
+     * 第一条通道是「if (checkShizukuAvailable())」，**完全没看 ROOT 模式**。
+     * 用户明明选了 ROOT、也确实是 root 设备，却因为 Shizuku 不可用
+     * 直接跳到第二条「强制 Shizuku」—— 又一次失败，然后才轮到 su。
+     *
+     * 日志里那串 `通道 shizuku 失败: null` 就是这么来的：
+     * 每个存档都要白跑两遍 Shizuku 才轮到 root。
+     *
+     * ## 现在
+     * 先看 [PrivilegedExec.mode]，按用户实际选的模式走：
+     *   ROOT    → 直接 su，失败才试 Shizuku
+     *   SHIZUKU → 直接 Shizuku，失败才试 su
+     *   NORMAL  → 两条都试（NORMAL 模式下本来就没有提权，属于兜底）
+     *
+     * 这样 ROOT 用户第一次就能命中，不再有那串无用日志，
+     * 扫描十几个存档也快得多。
+     */
     fun execProbeReadOnly(shell: String): String? {
-        // ① 当前模式（最省事，用户主动选的）
-        try {
-            if (checkShizukuAvailable()) {
-                readAll(runShizukuCmd(arrayOf("sh", "-c", shell)))
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { return it }
-            }
-        } catch (e: Exception) {
-            AppLogger.warn("Probe", "通道 mode 失败: ${e.message}")
-        }
+        val ctx = appContext
 
-        // ② 强制走 Shizuku（无视当前模式）
-        try {
-            PrivilegedExec.execShizukuForced(shell)?.let { p ->
-                readAll(p)?.takeIf { it.isNotBlank() }?.let { return it }
-            }
-        } catch (e: Exception) {
-            AppLogger.warn("Probe", "通道 shizuku 失败: ${e.message}")
-        }
-
-        // ③ 最后试 su
-        try {
+        fun tryRoot(): String? = try {
             readAll(Runtime.getRuntime().exec(arrayOf("su", "-c", shell)))
                 ?.takeIf { it.isNotBlank() }
-                ?.let { return it }
         } catch (e: Exception) {
-            /*
-             * 没装 su 是**绝大多数设备**的正常状态（2026-11-30 改）。
-             *
-             * 这条探测每次都会依次试三条通道，su 必定失败 ——
-             * 写在 WARN 级别下，用户每次扫描存档都会看到一条红字。
-             * 只有用户**显式选了 ROOT 模式**时才值得提醒。
-             */
             if (isRootModeSelected()) {
-                AppLogger.warn("Probe", "通道 su 失败: ${e.message}")
-            } else {
-                AppLogger.debug("Probe", "通道 su 不可用（未选 ROOT 模式，属正常）")
+                AppLogger.warn("Probe", "通道 root 失败: ${e.message}")
+            }
+            null
+        }
+
+        fun tryShizuku(): String? = try {
+            if (!checkShizukuAvailable()) return null
+            PrivilegedExec.execShizukuForced(shell)?.let { p ->
+                readAll(p)?.takeIf { it.isNotBlank() }
+            }
+        } catch (e: Exception) {
+            AppLogger.debug("Probe", "通道 shizuku 失败: ${e.message}")
+            null
+        }
+
+        val mode = try { PrivilegedExec.mode() } catch (_: Throwable) { null }
+
+        // 按当前模式决定谁先上
+        val order = when (mode) {
+            PrivilegedExec.Mode.ROOT -> listOf(::tryRoot, ::tryShizuku)
+            PrivilegedExec.Mode.SHIZUKU -> listOf(::tryShizuku, ::tryRoot)
+            else -> listOf(::tryRoot, ::tryShizuku)
+        }
+
+        for (ch in order) {
+            ch()?.let { return it }
+        }
+
+        // 最后一招：如果 appContext 可用，让 PrivilegedExec 自己按模式跑
+        if (ctx != null) {
+            try {
+                val out = PrivilegedExec.execForOutput(ctx, shell)
+                if (out.isNotBlank()) return out
+            } catch (_: Throwable) {
             }
         }
 
