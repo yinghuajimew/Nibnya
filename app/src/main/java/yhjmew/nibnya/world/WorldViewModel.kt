@@ -1354,12 +1354,25 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                 basePath.isBlank() && folderName.isBlank() -> dir.absolutePath
                 else -> "$basePath$folderName".trimEnd('/')
             }
+            /*
+             * ⚠️ 用精确标记行，不能用 contains("L") / contains("D")
+             * （2026-12-22）。
+             *
+             * 路径里到处都是字母（/storage/emulated/0/Android/data/
+             * com.mojang.minecraftpe/...），contains 必然误判 ——
+             * 结果就是每个存档都被判成「level.dat 和 db 都在」，
+             * 或者反过来两个标记同时显示。
+             *
+             * 用 __HAS_LEVEL__ / __HAS_DB__ 这种不会自然出现的串，
+             * 并且按行精确比较。
+             */
             val out = execProbeReadOnly(
-                "ls \"$root/level.dat\" 2>/dev/null >/dev/null && echo L; " +
-                "ls -d \"$root/db\" 2>/dev/null >/dev/null && echo D"
+                "test -e \"$root/level.dat\" && echo __HAS_LEVEL__; " +
+                "test -d \"$root/db\" && echo __HAS_DB__"
             ).orEmpty()
-            if (out.contains("L")) hasLevel = true
-            if (out.contains("D")) hasDb = true
+            val lines = out.lineSequence().map { it.trim() }.toSet()
+            if ("__HAS_LEVEL__" in lines) hasLevel = true
+            if ("__HAS_DB__" in lines) hasDb = true
         }
 
         return when {
@@ -4889,9 +4902,20 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
             if (f.exists() && f.length() > 0) return f.absolutePath
         } catch (_: Exception) {}
 
-        // ② 直读失败：用提权探测（2026-12-17 改走 execProbeReadOnly）
+        /*
+         * ② 直读失败：用提权探测。
+         *
+         * ⚠️ 判据必须是**完整标记行**，不能是 contains("Y")（2026-12-22）。
+         *    su / shizuku 的错误输出、路径本身都可能带字母 Y，
+         *    用 contains 会误判成「文件存在」，但随后解码又失败 ——
+         *    表现就是缩略图区域一片空白。
+         *
+         *    改用 echo __ICON_OK__ 这种不会自然出现的标记，
+         *    并且按行精确匹配。
+         */
         try {
-            if (execProbeReadOnly("test -s '${f.absolutePath}' && echo Y")?.contains("Y") == true) {
+            val out = execProbeReadOnly("test -s '${f.absolutePath}' && echo __ICON_OK__")
+            if (out != null && out.lineSequence().any { it.trim() == "__ICON_OK__" }) {
                 return f.absolutePath
             }
         } catch (_: Exception) {}
