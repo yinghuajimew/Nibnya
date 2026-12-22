@@ -40,6 +40,25 @@ object BedrockParser {
     }
 
     @Throws(Exception::class)
+    /**
+     * 从字节数组解析，**跳过 level.dat 的 8 字节 header**（2026-12-22）。
+     *
+     * ## 为什么需要这个
+     * level.dat 前 8 字节是版本标记（int 版本号 + 长度），
+     * 真正的 NBT 从第 9 字节开始。`parse(filePath)` 里有一句
+     * `dis.skipBytes(8)`，但 `parseBytes` 没有 ——
+     * 直接喂原始字节进去，第一个字节读到的是 header 里的 0x0A，
+     * 恰好等于 TAG_Compound 的值，于是「看起来能开始解析」，
+     * 但后面全是错位的，最终得到一个空对象。
+     *
+     * 实测症状：base64 拿到的数据长度完全正常（2971 字节），
+     * 但 parseBytes 返回 0 个字段。
+     */
+    fun parseLevelDatBytes(data: ByteArray?): JsonObject? {
+        if (data == null || data.size <= 8) return JsonObject()
+        return parseBytes(data.copyOfRange(8, data.size))
+    }
+
     fun parseBytes(data: ByteArray?): JsonObject? {
         if (data == null) return JsonObject()
         val bais = ByteArrayInputStream(data)

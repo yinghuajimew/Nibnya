@@ -1472,7 +1472,7 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
                 )
                 AppLogger.warn("WorldVersion", "${dir.name}: raw=" + raw.size + " bytes")
                 if (raw.size > 8) {
-                    val root = yhjmew.nibnya.nbt.BedrockParser.parseBytes(raw)
+                    val root = yhjmew.nibnya.nbt.BedrockParser.parseLevelDatBytes(raw)
                     AppLogger.warn("WorldVersion", "${dir.name}: parsed=" + (root?.size() ?: -1))
                     if (root != null && root.size() > 0) {
                         versionOf(root)?.let { return it }
