@@ -1457,23 +1457,13 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
          */
         return try {
             val b64 = execProbeReadOnly("base64 \"$path\" 2>/dev/null")
-            /*
-             * 诊断日志（2026-12-22）：把每一步结果打出来。
-             * 版本号一直为空，需要确认是读不到、解码失败、还是解析失败。
-             */
-            AppLogger.warn(
-                "WorldVersion",
-                "${dir.name}: b64=" + (if (b64 == null) "null" else "len=" + b64.length),
-            )
             if (!b64.isNullOrBlank()) {
                 val raw = android.util.Base64.decode(
                     b64.replace("\n", "").replace("\r", ""),
                     android.util.Base64.NO_WRAP,
                 )
-                AppLogger.warn("WorldVersion", "${dir.name}: raw=" + raw.size + " bytes")
                 if (raw.size > 8) {
                     val root = yhjmew.nibnya.nbt.BedrockParser.parseLevelDatBytes(raw)
-                    AppLogger.warn("WorldVersion", "${dir.name}: parsed=" + (root?.size() ?: -1))
                     if (root != null && root.size() > 0) {
                         versionOf(root)?.let { return it }
                     }
@@ -1491,7 +1481,8 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
             val raw = ByteArray(clean.length / 2) { i ->
                 clean.substring(i * 2, i * 2 + 2).toInt(16).toByte()
             }
-            val root = yhjmew.nibnya.nbt.BedrockParser.parseBytes(raw)
+            // 同样要跳过 8 字节 header —— 见 parseLevelDatBytes 的注释
+            val root = yhjmew.nibnya.nbt.BedrockParser.parseLevelDatBytes(raw)
             if (root == null || root.size() == 0) return ""
             versionOf(root) ?: ""
         } catch (e: Throwable) {
