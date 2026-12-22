@@ -836,9 +836,9 @@ ID：%3$s
     <string name="default_puzzle_box_prefix">拼图画</string>
     <string name="btn_custom">自定义</string>
     <string name="msg_no_world_icon">无预览图
+（未保存最后一刻画面）</string>
     <string name="world_kind_level_only">仅世界设定</string>
     <string name="world_kind_db_only">仅区块数据</string>
-（未保存最后一刻画面）</string>
     <string name="toast_seed_copied">种子已复制</string>
     <string name="toast_perm_all_granted">权限检查：Shizuku 正常，所有文件访问已授予 ✓</string>
     <string name="toast_perm_shizuku_only">权限检查：Shizuku 正常，但缺少「所有文件访问」</string>
