@@ -4259,6 +4259,16 @@ class MapPageController(
                     mapView?.clearVisited()
                     mapView?.clearSlimeCache()
                     mapView?.showSlime = slimeOn && currentDim == 0
+                    /*
+                     * 结构层要用种子（2026-12-23）。
+                     * ⚠️ 这一处 openWorld 之前漏了 —— 只在 switchDimension 里设过，
+                     *    于是「刚打开地图」时 worldSeed 一直是 null，
+                     *    结构层提示「读不到世界种子」。
+                     */
+                    mapView?.worldSeed = s.seedSourceOrNull()?.worldSeed
+                    mapView?.structureDim = currentDim
+                    mapView?.showStructures = structuresOn
+                    mapView?.setStructureFilter(structureFilter, structureFilterExclude)
                     syncPlayerMarker()
                     // 换了世界 → 之前那份「已定位」的状态不再成立
                     setLocateFound(false)
