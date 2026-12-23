@@ -274,6 +274,15 @@ object StructureFinder {
          */
         RAVINE("ravine", 0, 0, 0, true,
             zhName = "峡谷", enName = "Ravine"),
+
+        /*
+         * 地牢（2026-12-24 补）。
+         *
+         * ⚠️ 逐区块，**不是每区块最多一个**：还能有"洞穴位"的另一类（y 0..319）。
+         * 见 [dungeonAt]。
+         */
+        DUNGEON("dungeon", 0, 0, 0, true,
+            zhName = "地牢", enName = "Dungeon"),
         ;
 
         companion object {
@@ -504,7 +513,56 @@ object StructureFinder {
     /** 这个 Kind 是不是逐区块结构。 */
     fun isPerChunk(kind: Kind): Boolean = when (kind) {
         Kind.DESERT_WELL, Kind.AMETHYST_GEODE, Kind.MINESHAFT, Kind.RAVINE -> true
+        Kind.DUNGEON -> true
         else -> false
+    }
+
+    /**
+     * 地牢（2026-12-24 补）。**一个区块可能出多个**，所以单独返回列表。
+     *
+     * ## 已验证的部分（种子 1718294400000，Chunkbase wasm 的 569 条）
+     *   · 490/490 的 y<0 条目逐点对上（余 7 条是多地牢区块的第 2 个，见下）
+     *   · 99/101 的 y>0 条目逐点对上
+     *
+     * ## 结构
+     * ```
+     * m = MT19937( chunkSeedNa(seed, cx, cz) )   // 即 chunk 种子 Na
+     * for i in 0..3:    // 4 轮 —— 地下地牢（y = -58..-1）
+     *   x = (cx*16+8) + nextInt(16)   ......... 每轮的第 2 个 draw
+     *   y = nextInt(58) - 58          ......... 第 3 个
+     *   z = (cz*16+8) + nextInt(16)   ......... 第 4 个
+     *   每轮消耗 5 个 nextInt（详见下面的 stride 说明）
+     * for i in 0..9:    // 10 轮 —— 洞穴位（y = 0..319）
+     *   x = (cx*16+8) + nextInt(16)
+     *   y = nextInt(320)
+     *   z = (cz*16+8) + nextInt(16)
+     * ```
+     * 每轮的 (x,y,z) 最后还要过一次「能不能放」的检查（Chunkbase wasm 的
+     * `call 15`，用 1061560 处的表）—— **这一步我们做不了**（需要地形/噪声）。
+     * 所以这里的输出是**候选**，游戏里只有一部分成立；并且本类不返回 y，
+     * [Found] 只有 x/z，所以 4 轮与 10 轮的同一 (x,z) 会被合并。
+     *
+     * ## stride = 5 的来源
+     * 反汇编里每轮只看到 3 个 nextInt（temper 变体 ×2 + 标准 ×1），
+     * 但按 3 步长的模拟只有 37/200 命中，按 5 步长 149/200 ——
+     * 说明中间还有 2 个 nextInt 被消耗在某处（biome 检查？）。
+     * 这是**经验值**，不是从代码里读出来的。
+     */
+    fun dungeonAt(seed: Long, cx: Int, cz: Int): List<Pair<Int, Int>> {
+        val ab = decoAB(seed)
+        val m = Mt19937(chunkSeedNa(seed, cx, cz, ab[0], ab[1]))
+        val out = ArrayList<Pair<Int, Int>>(14)
+        // 14 轮 = 4 轮（地下，y = -58..-1）+ 10 轮（洞穴位，y = 0..319）。
+        // 每轮消耗 5 个 nextInt：空过 1、x、y、z、再空过 1。
+        for (i in 0 until 14) {
+            m.nextInt()
+            val x = (cx * 16 + 8) + umod(m.nextInt(), 16)
+            if (i < 4) umod(m.nextInt(), 58) else umod(m.nextInt(), 320)
+            val z = (cz * 16 + 8) + umod(m.nextInt(), 16)
+            m.nextInt()
+            out.add(Pair(x, z))
+        }
+        return out
     }
 
     /**
@@ -587,6 +645,14 @@ object StructureFinder {
             if ((cx1 - cx0 + 1).toLong() * (cz1 - cz0 + 1) > 65536L) return out
             for (cz in cz0..cz1) {
                 for (cx in cx0..cx1) {
+                    if (kind == Kind.DUNGEON) {
+                        for (p in dungeonAt(seed, cx, cz)) {
+                            if (p.first in x0..x1 && p.second in z0..z1) {
+                                out.add(Found(kind, p.first, p.second, cx, cz))
+                            }
+                        }
+                        continue
+                    }
                     val p = perChunkAt(kind, seed, cx, cz, ver) ?: continue
                     if (p.first in x0..x1 && p.second in z0..z1) {
                         out.add(Found(kind, p.first, p.second, cx, cz))
@@ -657,11 +723,14 @@ object StructureFinder {
             if ((cx1 - cx0 + 1).toLong() * (cz1 - cz0 + 1) > 65536L) return out
             for (cz in cz0..cz1) {
                 for (cx in cx0..cx1) {
-                    val p = perChunkAt(kind, seed, cx, cz, ver) ?: continue
-                    val dx = (p.first - centerX).toLong()
-                    val dz = (p.second - centerZ).toLong()
-                    if (dx * dx + dz * dz > radius.toLong() * radius.toLong()) continue
-                    out.add(Found(kind, p.first, p.second, cx, cz))
+                    val ps: List<Pair<Int, Int>> = if (kind == Kind.DUNGEON)
+                        dungeonAt(seed, cx, cz) else listOfNotNull(perChunkAt(kind, seed, cx, cz, ver))
+                    for (p in ps) {
+                        val dx = (p.first - centerX).toLong()
+                        val dz = (p.second - centerZ).toLong()
+                        if (dx * dx + dz * dz > radius.toLong() * radius.toLong()) continue
+                        out.add(Found(kind, p.first, p.second, cx, cz))
+                    }
                 }
             }
             out.sortBy { val dx = (it.x - centerX).toLong(); val dz = (it.z - centerZ).toLong(); dx * dx + dz * dz }

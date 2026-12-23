@@ -2558,6 +2558,7 @@ class MapView @JvmOverloads constructor(
             StructureFinder.Kind.RUINED_PORTAL_NETHER -> R.drawable.ic_struct_ruined_portal
             StructureFinder.Kind.ABANDONED_CAMP -> R.drawable.ic_struct_abandoned_camp
             StructureFinder.Kind.RAVINE -> R.drawable.ic_struct_ravine
+            StructureFinder.Kind.DUNGEON -> R.drawable.ic_struct_dungeon
         }
         return structureIcons.getOrPut(res) {
             try {
@@ -2618,6 +2619,7 @@ class MapView @JvmOverloads constructor(
         StructureFinder.Kind.RUINED_PORTAL_NETHER -> 0xFF7B1FA2.toInt()
         StructureFinder.Kind.ABANDONED_CAMP -> 0xFF8D6E63.toInt()
         StructureFinder.Kind.RAVINE -> 0xFF546E7A.toInt()
+        StructureFinder.Kind.DUNGEON -> 0xFF8D6E63.toInt()
     }
 
     /** 圆点上的单字母缩写。 */
@@ -2647,6 +2649,7 @@ class MapView @JvmOverloads constructor(
         StructureFinder.Kind.RUINED_PORTAL_NETHER -> "门"
         StructureFinder.Kind.ABANDONED_CAMP -> "营"
         StructureFinder.Kind.RAVINE -> "峡"
+        StructureFinder.Kind.DUNGEON -> "牢"
     }
 
     private val structureDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
