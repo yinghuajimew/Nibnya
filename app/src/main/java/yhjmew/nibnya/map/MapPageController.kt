@@ -92,6 +92,7 @@ class MapPageController(
     private val chipBiomes: TextView? = activity.findViewById(R.id.chip_drawer_biomes)
     private val chipSlime: TextView? = activity.findViewById(R.id.chip_drawer_slime)
     private val chipBoundary: TextView? = activity.findViewById(R.id.chip_drawer_boundary)
+    private val chipStructures: TextView? = activity.findViewById(R.id.chip_drawer_structures)
 
     private val btnLocate: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_locate)
     private val btnFit: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_fit)
@@ -107,6 +108,19 @@ class MapPageController(
     private var labelsOn = true
     private var playerOn = true
     private var entitiesOn = true
+
+    /**
+     * 结构图层（2026-12-23）。
+     *
+     * 默认关闭 —— 这是唯一一个「推算」出来的图层，开了之后
+     * 画的是「按种子应该在这」，不保证游戏里真的生成了
+     * （群系不对时结构不会生成）。
+     */
+    private var structuresOn = false
+
+    /** 结构筛选：空集 = 全部。 */
+    private var structureFilter: Set<String> = emptySet()
+    private var structureFilterExclude = false
     private var biomesOn = false
 
     /** 已选的群系 id；空 = 全部（2026-12-12）。 */
@@ -263,6 +277,7 @@ class MapPageController(
         labelsOn = activity.prefs?.getBoolean("map_show_labels", gridOn) ?: gridOn
         playerOn = activity.prefs?.getBoolean("map_show_player", true) ?: true
         entitiesOn = activity.prefs?.getBoolean("map_show_entities", true) ?: true
+        structuresOn = activity.prefs?.getBoolean("map_show_structures", false) ?: false
         biomesOn = activity.prefs?.getBoolean("map_show_biomes", false) ?: false
         // 群系高亮是**临时操作**，不跨会话保留（2026-12-12）
         biomeFilter = emptySet()
@@ -699,6 +714,12 @@ class MapPageController(
             activity.getString(R.string.biome_filter_count, biomeFilter.size)
         }
         applyChip(chipSlime, slimeOn)
+        applyChip(chipStructures, structuresOn)
+        chipStructures?.text = if (structureFilter.isEmpty()) {
+            activity.getString(R.string.map_drawer_chip_structures)
+        } else {
+            activity.getString(R.string.structure_filter_count, structureFilter.size)
+        }
         applyChip(
             chipBoundary,
             MapSettings.loadedBoundaryEnabled(activity) ||
@@ -1035,6 +1056,21 @@ class MapPageController(
             activity.prefs?.edit()?.putBoolean("map_show_player", playerOn)?.apply()
             mapView?.showPlayerMarker = playerOn
             applyChips()
+        }
+        /*
+         * 结构 chip（2026-12-23）。
+         * 单击 → 开 / 关；长按 → 筛选菜单。
+         * 和实体 chip 一样的交互，用户已经熟悉。
+         */
+        chipStructures?.setOnClickListener {
+            structuresOn = !structuresOn
+            activity.prefs?.edit()?.putBoolean("map_show_structures", structuresOn)?.apply()
+            mapView?.showStructures = structuresOn
+            applyChips()
+        }
+        chipStructures?.setOnLongClickListener {
+            openStructureMenu()
+            true
         }
         chipBoundary?.setOnClickListener {
             /*
@@ -1474,6 +1510,147 @@ class MapPageController(
                     entitiesOn = true
                     activity.prefs?.edit()?.putBoolean("map_show_entities", true)?.apply()
                     mv.showEntities = true
+                }
+                applyChips()
+            },
+        )
+    }
+
+    // ── 结构筛选（2026-12-23）──
+
+    /**
+     * 长按结构 chip → 操作菜单。
+     *
+     * 用户原话：「可以允许开关，以及支持进行按大范围寻找这个范围没有，
+     * 那就接着找，这个范围有你不满意也可以接着找」。
+     *
+     * 所以长按有两个用处：
+     *   · 筛选显示哪些结构
+     *   · 找「最近的结构」，不满意再点一次继续找
+     */
+    private fun openStructureMenu() {
+        val kinds = StructureFinder.Kind.ofDim(currentDim)
+        if (kinds.isEmpty()) {
+            setStatus(activity.getString(R.string.structure_filter_empty))
+            return
+        }
+
+        // 只列已经筛选过的（没有筛选就列全部）
+        val active = if (structureFilter.isEmpty()) kinds
+                     else kinds.filter { it.id in structureFilter }
+
+        val zh = activity.resources.configuration.locales[0].language == "zh"
+        val items = ArrayList<String>()
+        items.add(activity.getString(R.string.structure_menu_filter))
+        active.forEach { k ->
+            items.add(activity.getString(
+                R.string.structure_menu_find_nearest,
+                if (zh) k.zhName else k.enName,
+            ))
+        }
+
+        FontAlertDialog.DlgBuilder(activity)
+            .setTitle(activity.getString(R.string.structure_menu_title))
+            .setItems(items.toTypedArray()) { _, which ->
+                if (which == 0) {
+                    openStructurePicker()
+                } else {
+                    val k = active[which - 1]
+                    findAndJumpToStructure(k)
+                }
+            }
+            .setNegativeButton(activity.getString(R.string.btn_cancel), null)
+            .show()
+    }
+
+    /** 「不满意继续找」时记住已经找到过的，避免每次点到同一个。 */
+    private val structureSeen = HashSet<String>()
+
+    /**
+     * 从当前视口中心向外找最近的一个结构，并把地图移过去。
+     *
+     * 每次调用都会跳过之前已经宣布过的（[structureSeen]）——
+     * 这就是用户要的「不满意就继续找」。
+     */
+    private fun findAndJumpToStructure(kind: StructureFinder.Kind) {
+        val mv = mapView ?: return
+        val seed = mv.worldSeed
+        if (seed == null) {
+            setStatus(activity.getString(R.string.structure_no_seed))
+            return
+        }
+
+        val cx = mv.viewCenterX()
+        val cz = mv.viewCenterZ()
+
+        // 一圈一圈往外扩：1000 → 2000 → 4000 → 8000 方块
+        var radius = 1000
+        var hit: StructureFinder.Found? = null
+        while (radius <= 16000 && hit == null) {
+            val got = StructureFinder.findNextAfter(
+                kind, seed, cx, cz, radius,
+                exclude = structureSeen,
+                limit = 1,
+            )
+            hit = got.firstOrNull()
+            if (hit == null) radius *= 2
+        }
+
+        val f = hit
+        if (f == null) {
+            setStatus(activity.getString(R.string.structure_not_found))
+            return
+        }
+
+        structureSeen.add("${f.x},${f.z}")
+        mv.centerOn(f.x, f.z)
+        setStatus(activity.getString(
+            R.string.structure_found,
+            f.x, f.z,
+        ))
+    }
+
+
+    /**
+     * 打开结构筛选（长按结构 chip）。
+     *
+     * 和实体筛选同一套交互：勾选 = 实时预览，确定 = 保留。
+     * 区别是结构种类是**固定全集**（不会因为「当前视野没有」就少一项），
+     * 所以这里不读 structureCounts，直接用当前维度的 Kind 列表。
+     */
+    private fun openStructurePicker() {
+        val mv = mapView ?: return
+        val kinds = StructureFinder.Kind.ofDim(currentDim)
+        if (kinds.isEmpty()) {
+            setStatus(activity.getString(R.string.structure_filter_empty))
+            return
+        }
+
+        val all = LinkedHashMap<String, Int>()
+        kinds.forEach { all[it.id] = 0 }
+
+        val zh = activity.resources.configuration.locales[0].language == "zh"
+        val labels = HashMap<String, String>()
+        kinds.forEach { labels[it.id] = if (zh) it.zhName else it.enName }
+
+        EntityPickerDialog.show(
+            activity,
+            all = all,
+            selected = structureFilter,
+            exclude = structureFilterExclude,
+            labels = labels,
+            titleRes = R.string.structure_filter_title,
+            emptyRes = R.string.structure_filter_empty,
+            onPreview = { ids, ex -> mv.setStructureFilter(ids, ex) },
+            onDone = { ids, ex ->
+                structureFilter = ids
+                structureFilterExclude = ex
+                mv.setStructureFilter(ids, ex)
+                // 筛了东西却把结构层关着 = 什么都没发生，顺手打开
+                if (ids.isNotEmpty() && !structuresOn) {
+                    structuresOn = true
+                    activity.prefs?.edit()?.putBoolean("map_show_structures", true)?.apply()
+                    mv.showStructures = true
                 }
                 applyChips()
             },
@@ -2855,6 +3032,11 @@ class MapPageController(
                     mapView?.clearVisited()
                     mapView?.clearSlimeCache()
                     mapView?.showSlime = slimeOn && currentDim == 0
+                    mapView?.structureDim = currentDim
+                    mapView?.worldSeed = s.seedSourceOrNull()?.worldSeed
+                    mapView?.structureDim = currentDim
+                    mapView?.showStructures = structuresOn
+                    mapView?.setStructureFilter(structureFilter, structureFilterExclude)
                     syncPlayerMarker()
                     loadChunkKeys(s, currentDim)
                     loadEntities(s, currentDim)

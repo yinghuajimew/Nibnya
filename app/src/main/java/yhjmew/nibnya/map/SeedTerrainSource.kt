@@ -41,6 +41,9 @@ class SeedTerrainSource(
     private val dimension: Int,
 ) : TileSource {
 
+    /** 公开的种子访问器（结构层要用，2026-12-23）。 */
+    val worldSeed: Long get() = seed
+
     companion object {
         private const val TAG = "SeedTerrain"
 

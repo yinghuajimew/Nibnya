@@ -1302,6 +1302,18 @@ The file will be removed permanently.</string>
     <string name="entity_filter_none">No matching entities</string>
     <string name="entity_filter_empty">No saved entities in this dimension</string>
     <string name="entity_filter_count">%1$d types</string>
+    <!-- Structure layer (2026-12-23) -->
+    <string name="map_drawer_chip_structures">Structures</string>
+    <string name="structure_filter_title">Which structures</string>
+    <string name="structure_filter_empty">No structures in this dimension</string>
+    <string name="structure_filter_count">%1$d structures</string>
+    <!-- Structure menu & search (2026-12-23) -->
+    <string name="structure_menu_title">Structures</string>
+    <string name="structure_menu_filter">Filter structures…</string>
+    <string name="structure_menu_find_nearest">Nearest %1$s</string>
+    <string name="structure_no_seed">No world seed — cannot search</string>
+    <string name="structure_not_found">None found in this direction — try elsewhere</string>
+    <string name="structure_found">%1$s at (x=%2$d, z=%3$d)</string>
     <string name="biome_mask_alpha">Mask %1$d%%</string>
     <string name="map_cache_measuring">Measuring…</string>
     <string name="map_btn_clear_tiles">Clear tiles</string>

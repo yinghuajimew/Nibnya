@@ -507,18 +507,21 @@
                 android:text="@string/map_drawer_chip_slime" />
 
             <TextView
-                android:id="@+id/chip_drawer_boundary"
+                android:id="@+id/chip_drawer_structures"
                 style="@style/MapDrawerChip"
                 android:layout_width="0dp"
                 android:layout_height="28dp"
                 android:layout_marginEnd="6dp"
                 android:layout_weight="1"
-                android:text="@string/map_drawer_chip_boundary" />
+                android:text="@string/map_drawer_chip_structures" />
 
-            <Space
+            <TextView
+                android:id="@+id/chip_drawer_boundary"
+                style="@style/MapDrawerChip"
                 android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
+                android:layout_height="28dp"
+                android:layout_weight="1"
+                android:text="@string/map_drawer_chip_boundary" />
         </LinearLayout>
 
         <!--

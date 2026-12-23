@@ -47,6 +47,18 @@ object EntityPickerDialog {
         all: Map<String, Int>,
         selected: Set<String>,
         exclude: Boolean = false,
+        /**
+         * 结构筛选复用这个对话框（2026-12-23）。
+         * 两者交互完全一样（搜索 / 包含排除 / 全选 / 取消回滚），
+         * 只有「条目长什么样」不同：
+         *   · 实体：有图标 + 数量
+         *   · 结构：没有图标，用我们自己的中文名
+         *
+         * 所以这里开三个可选参数，不传就是原来的实体行为。
+         */
+        labels: Map<String, String>? = null,
+        titleRes: Int = yhjmew.nibnya.R.string.entity_filter_title,
+        emptyRes: Int = yhjmew.nibnya.R.string.entity_filter_empty,
         onPreview: (Set<String>, Boolean) -> Unit,
         onDone: (Set<String>, Boolean) -> Unit,
     ) {
@@ -59,8 +71,8 @@ object EntityPickerDialog {
         if (all.isEmpty()) {
             // 这个维度没有实体：说清楚，而不是弹一个空列表
             FontAlertDialog.DlgBuilder(ctx)
-                .setTitle(ctx.getString(yhjmew.nibnya.R.string.entity_filter_title))
-                .setMessage(ctx.getString(yhjmew.nibnya.R.string.entity_filter_empty))
+                .setTitle(ctx.getString(titleRes))
+                .setMessage(ctx.getString(emptyRes))
                 .setPositiveButton(ctx.getString(yhjmew.nibnya.R.string.btn_confirm), null)
                 .show()
             return
@@ -180,8 +192,8 @@ object EntityPickerDialog {
             val f = filter.trim().lowercase()
             val shown = ids.filter { id ->
                 if (f.isEmpty()) return@filter true
-                entityName(id).lowercase().contains(f) ||
-                    id.lowercase().contains(f)
+                val nm = labels?.get(id) ?: entityName(id)
+                nm.lowercase().contains(f) || id.lowercase().contains(f)
             }
 
             var i = 0
@@ -189,7 +201,7 @@ object EntityPickerDialog {
                 val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
                 val idA = shown[i]
                 row.addView(
-                    makeItem(ctx, idA, all[idA] ?: 0, chosen) {
+                    makeItem(ctx, idA, all[idA] ?: 0, chosen, labels) {
                         toggle(chosen, idA) { onPreview(it, excludeMode) }
                         rebuild(search.text.toString())
                     },
@@ -198,7 +210,7 @@ object EntityPickerDialog {
                 if (i + 1 < shown.size) {
                     val idB = shown[i + 1]
                     row.addView(
-                        makeItem(ctx, idB, all[idB] ?: 0, chosen) {
+                        makeItem(ctx, idB, all[idB] ?: 0, chosen, labels) {
                             toggle(chosen, idB) { onPreview(it, excludeMode) }
                             rebuild(search.text.toString())
                         },
@@ -233,7 +245,7 @@ object EntityPickerDialog {
         val before = HashSet(selected)
 
         FontAlertDialog.DlgBuilder(ctx)
-            .setTitle(ctx.getString(yhjmew.nibnya.R.string.entity_filter_title))
+            .setTitle(ctx.getString(titleRes))
             .setView(root)
             .setNeutralButton(ctx.getString(yhjmew.nibnya.R.string.entity_filter_all)) { d, _ ->
                 // 「全部」= 清空筛选 = 不过滤
@@ -285,6 +297,7 @@ object EntityPickerDialog {
         id: String,
         count: Int,
         chosen: Set<String>,
+        labels: Map<String, String>?,
         onClick: () -> Unit,
     ): View {
         val row = LinearLayout(ctx).apply {
@@ -352,10 +365,14 @@ object EntityPickerDialog {
          * 行高从固定 40dp 改成最小 40dp —— 两行的格子自己会变高，
          * 同一行的两格用 align 对齐。
          */
-        val name = entityName(id)
-        val countText = "  $count"
+        /*
+         * 结构筛选时 labels 里有自己的名字；实体筛选时为 null，
+         * 退回 entityName（就是原来的行为）。
+         */
+        val name = labels?.get(id) ?: entityName(id)
+        val countText = if (count > 0) "  $count" else ""
         val label = android.text.SpannableString(name + countText)
-        label.setSpan(
+        if (countText.isNotEmpty()) label.setSpan(
             android.text.style.ForegroundColorSpan(
                 ctx.getColor(yhjmew.nibnya.R.color.app_text_secondary)
             ),

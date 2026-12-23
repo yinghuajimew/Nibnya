@@ -1300,6 +1300,18 @@ ID：%3$s
     <string name="entity_filter_none">没有匹配的实体</string>
     <string name="entity_filter_empty">这个维度没有保存的实体</string>
     <string name="entity_filter_count">实体 %1$d 种</string>
+    <!-- 结构层（2026-12-23）-->
+    <string name="map_drawer_chip_structures">结构</string>
+    <string name="structure_filter_title">显示哪些结构</string>
+    <string name="structure_filter_empty">这个维度没有可查的结构</string>
+    <string name="structure_filter_count">结构 %1$d 种</string>
+    <!-- 结构菜单与搜索（2026-12-23）-->
+    <string name="structure_menu_title">结构</string>
+    <string name="structure_menu_filter">筛选结构…</string>
+    <string name="structure_menu_find_nearest">找最近的%1$s</string>
+    <string name="structure_no_seed">读不到世界种子，无法查找结构</string>
+    <string name="structure_not_found">这个方向没有找到，换个位置再试</string>
+    <string name="structure_found">%1$s 就 (x=%2$d, z=%3$d)</string>
     <string name="biome_mask_alpha">遮罩 %1$d%%</string>
     <string name="map_cache_measuring">统计中…</string>
     <string name="map_btn_clear_tiles">清理瓦片</string>

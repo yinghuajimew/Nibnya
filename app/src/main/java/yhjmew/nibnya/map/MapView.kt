@@ -290,6 +290,68 @@ class MapView @JvmOverloads constructor(
         }
 
     /**
+     * 结构图层（2026-12-23）。
+     *
+     * 默认关闭 —— 它和实体层不同：实体是「存档里真实存在的东西」，
+     * 结构是「按种子推演出来的」。
+     */
+    var showStructures: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    /** 当前世界的种子；null = 还不知道，结构层不画。 */
+    var worldSeed: Long? = null
+
+    /** 当前维度（0 主世界 / 1 下界 / 2 末地），由控制器同步。 */
+    var structureDim: Int = 0
+
+    /** 当前视口中心的世界坐标（结构搜索的起点）。 */
+    fun viewCenterX(): Int = centerX.toInt()
+    fun viewCenterZ(): Int = centerZ.toInt()
+
+    /** 只画这些结构（空集 = 全部）。 */
+    private var structureFilter: Set<String> = emptySet()
+
+    /** 结构筛选的包含/排除，语义同实体。 */
+    private var structureFilterExclude: Boolean = false
+
+    fun setStructureFilter(ids: Set<String>, exclude: Boolean = false) {
+        structureFilter = ids
+        structureFilterExclude = exclude
+        invalidate()
+    }
+
+    /**
+     * 当前视野里能找到的结构（供筛选菜单列选项用）。
+     *
+     * 只算视野范围，避免一上来就扫全世界。
+     */
+    fun structureCounts(): Map<String, Int> {
+        val s = worldSeed ?: return emptyMap()
+        val kinds = StructureFinder.Kind.ofDim(currentDimForStructures())
+        val w = width / 2f * bpp; val h = height / 2f * bpp
+        val cx0 = floor(centerX - w).toInt(); val cx1 = kotlin.math.ceil(centerX + w).toInt()
+        val cz0 = floor(centerZ - h).toInt(); val cz1 = kotlin.math.ceil(centerZ + h).toInt()
+        val out = HashMap<String, Int>()
+        for (k in kinds) {
+            val n = StructureFinder.find(k, s, cx0, cz0, cx1, cz1).size
+            if (n > 0) out[k.id] = n
+        }
+        return out
+    }
+
+    /**
+     * MapView 的「当前显示维度」。
+     *
+     * 地图用 0/1/2（Bedrock 编码），而结构表里的 dim 也是这套 ——
+     * 直接读 [dimension]，不要再转换。
+     */
+    private fun currentDimForStructures(): Int = structureDim
+
+    /**
      * 史莱姆判定结果缓存：区块坐标 → 是否史莱姆。
      *
      * ⚠️ **必须有上限**（2026-12-13 修）。
@@ -1803,6 +1865,9 @@ class MapView @JvmOverloads constructor(
         // 选区叠在网格/描边之上：它是用户当前操作的对象，必须显眼
         drawSelection(canvas, px, py)
 
+        // 结构推演层：在实体之下（实体是存档里真实存在的）
+        drawStructures(canvas, px, py)
+
         // 实体叠在描边之上：描边是背景参照，实体是内容
         drawEntities(canvas, px, py)
 
@@ -2326,6 +2391,137 @@ class MapView @JvmOverloads constructor(
                 canvas.drawRect(l, t, l + chunkPx, t + chunkPx, slimePaint)
             }
         }
+    }
+
+    /**
+     * 画结构标记（2026-12-23）。
+     *
+     * 每个结构一个彩色圆点 + 单字母缩写。不用图标资源 ——
+     * 项目里没有对应的 drawable，而且结构种类多，自绘能保证
+     * 「换主题不改色」。
+     *
+     * ## 和实体的关键区别
+     * 结构是**按种子推演**出来的（不一定真的生成了 —— 群系不对时
+     * 就不会生成）。所以这一层默认关闭，由用户手动开。
+     */
+    private fun drawStructures(canvas: Canvas, px: Float, py: Float) {
+        if (!showStructures) return
+        val seed = worldSeed ?: return
+
+        val kinds = StructureFinder.Kind.ofDim(structureDim)
+        if (kinds.isEmpty()) return
+
+        val density = resources.displayMetrics.density
+        val radius = 11f * density
+        val textSize = 11f * density
+
+        val halfW = width / 2f * bpp
+        val halfH = height / 2f * bpp
+        val x0 = floor(centerX - halfW).toInt()
+        val x1 = kotlin.math.ceil(centerX + halfW).toInt()
+        val z0 = floor(centerZ - halfH).toInt()
+        val z1 = kotlin.math.ceil(centerZ + halfH).toInt()
+
+        /*
+         * 抽稀：缩得越远，画面里结构越多。按世界坐标做固定格子，
+         * 每格只画一个（和实体层同一套思路），避免一屏几十个重在一起。
+         */
+        val cell = structureDedupCell(bpp)
+        val occupied = HashSet<Long>(256)
+        var drawn = 0
+
+        for (k in kinds) {
+            if (structureFilter.isNotEmpty()) {
+                val hit = k.id in structureFilter
+                if (if (structureFilterExclude) hit else !hit) continue
+            }
+
+            val found = StructureFinder.find(k, seed, x0, z0, x1, z1)
+            for (f in found) {
+                if (drawn >= 400) break
+                val sx = px + ((f.x - centerX) / bpp).toFloat()
+                val sy = py + ((f.z - centerZ) / bpp).toFloat()
+                if (sx < -radius || sx > width + radius ||
+                    sy < -radius || sy > height + radius) continue
+
+                val gx = floor(f.x / cell).toInt()
+                val gy = floor(f.z / cell).toInt()
+                val key = (gx.toLong() shl 32) or (gy.toLong() and 0xFFFFFFFFL)
+                if (!occupied.add(key)) continue
+
+                structureDotPaint.color = structureColor(k)
+                canvas.drawCircle(sx, sy, radius, structureDotPaint)
+
+                structureTextPaint.textSize = textSize
+                structureTextPaint.color = android.graphics.Color.WHITE
+                val label = structureLabel(k)
+                val ty = sy - (structureTextPaint.descent() + structureTextPaint.ascent()) / 2f
+                canvas.drawText(label, sx, ty, structureTextPaint)
+                drawn++
+            }
+        }
+    }
+
+    /** 结构去重格宽（同实体层的思路：2 的幂，跨档才变）。 */
+    private fun structureDedupCell(bpp: Float): Double {
+        val density = resources.displayMetrics.density
+        val want = (24f * density * bpp).toDouble().coerceAtLeast(1.0)
+        var c = 1.0
+        while (c * 2 <= want) c *= 2.0
+        return c
+    }
+
+    /** 结构的代表色。 */
+    private fun structureColor(k: StructureFinder.Kind): Int = when (k) {
+        StructureFinder.Kind.VILLAGE -> 0xFF8D6E63.toInt()
+        StructureFinder.Kind.WITCH_HUT -> 0xFF6A1B9A.toInt()
+        StructureFinder.Kind.DESERT_TEMPLE -> 0xFFC0A030.toInt()
+        StructureFinder.Kind.JUNGLE_TEMPLE -> 0xFF00695C.toInt()
+        StructureFinder.Kind.IGLOO -> 0xFF90CAF9.toInt()
+        StructureFinder.Kind.TRIAL_CHAMBER -> 0xFF37474F.toInt()
+        StructureFinder.Kind.RUINED_PORTAL -> 0xFF7B1FA2.toInt()
+        StructureFinder.Kind.SHIPWRECK -> 0xFF5D4037.toInt()
+        StructureFinder.Kind.OCEAN_RUIN -> 0xFF00838F.toInt()
+        StructureFinder.Kind.OCEAN_MONUMENT -> 0xFF00ACC1.toInt()
+        StructureFinder.Kind.WOODLAND_MANSION -> 0xFF4E342E.toInt()
+        StructureFinder.Kind.PILLAGER_OUTPOST -> 0xFF795548.toInt()
+        StructureFinder.Kind.ANCIENT_CITY -> 0xFF263238.toInt()
+        StructureFinder.Kind.TRAIL_RUIN -> 0xFF8D6E63.toInt()
+        StructureFinder.Kind.MINESHAFT -> 0xFF6D4C41.toInt()
+        StructureFinder.Kind.NETHER_FORTRESS -> 0xFFB71C1C.toInt()
+        StructureFinder.Kind.BASTION -> 0xFF424242.toInt()
+        StructureFinder.Kind.END_CITY -> 0xFF6A1B9A.toInt()
+    }
+
+    /** 圆点上的单字母缩写。 */
+    private fun structureLabel(k: StructureFinder.Kind): String = when (k) {
+        StructureFinder.Kind.VILLAGE -> "村"
+        StructureFinder.Kind.WITCH_HUT -> "巫"
+        StructureFinder.Kind.DESERT_TEMPLE -> "沙"
+        StructureFinder.Kind.JUNGLE_TEMPLE -> "丛"
+        StructureFinder.Kind.IGLOO -> "雪"
+        StructureFinder.Kind.TRIAL_CHAMBER -> "试"
+        StructureFinder.Kind.RUINED_PORTAL -> "传"
+        StructureFinder.Kind.SHIPWRECK -> "船"
+        StructureFinder.Kind.OCEAN_RUIN -> "海"
+        StructureFinder.Kind.OCEAN_MONUMENT -> "殿"
+        StructureFinder.Kind.WOODLAND_MANSION -> "府"
+        StructureFinder.Kind.PILLAGER_OUTPOST -> "塔"
+        StructureFinder.Kind.ANCIENT_CITY -> "古"
+        StructureFinder.Kind.TRAIL_RUIN -> "迹"
+        StructureFinder.Kind.MINESHAFT -> "矿"
+        StructureFinder.Kind.NETHER_FORTRESS -> "堡"
+        StructureFinder.Kind.BASTION -> "堡"
+        StructureFinder.Kind.END_CITY -> "城"
+    }
+
+    private val structureDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+
+    private val structureTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
     }
 
     /**
