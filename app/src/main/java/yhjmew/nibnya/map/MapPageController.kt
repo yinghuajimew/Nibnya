@@ -1604,8 +1604,10 @@ class MapPageController(
 
         structureSeen.add("${f.x},${f.z}")
         mv.centerOn(f.x, f.z)
+        val zh = activity.resources.configuration.locales[0].language == "zh"
         setStatus(activity.getString(
             R.string.structure_found,
+            if (zh) kind.zhName else kind.enName,
             f.x, f.z,
         ))
     }

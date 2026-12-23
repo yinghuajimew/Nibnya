@@ -2412,8 +2412,8 @@ class MapView @JvmOverloads constructor(
         if (kinds.isEmpty()) return
 
         val density = resources.displayMetrics.density
-        val radius = 11f * density
-        val textSize = 11f * density
+        val size = 22f * density
+        val half = size / 2f
 
         val halfW = width / 2f * bpp
         val halfH = height / 2f * bpp
@@ -2441,26 +2441,92 @@ class MapView @JvmOverloads constructor(
                 if (drawn >= 400) break
                 val sx = px + ((f.x - centerX) / bpp).toFloat()
                 val sy = py + ((f.z - centerZ) / bpp).toFloat()
-                if (sx < -radius || sx > width + radius ||
-                    sy < -radius || sy > height + radius) continue
+                if (sx < -half || sx > width + half ||
+                    sy < -half || sy > height + half) continue
 
                 val gx = floor(f.x / cell).toInt()
                 val gy = floor(f.z / cell).toInt()
                 val key = (gx.toLong() shl 32) or (gy.toLong() and 0xFFFFFFFFL)
                 if (!occupied.add(key)) continue
 
+                /*
+                 * 2026-12-23：从「彩色圆点 + 汉字」改成**实体图标**。
+                 *
+                 * 用户原话：「如果点击结构，那么什么都有展示，我的希望是
+                 * 能给他们都换成图标，而不是文字」。
+                 *
+                 * 项目里没有结构专用的 drawable，但实体图标有 156 个 ——
+                 * 结构本来就都有「代表性生物」：
+                 *   村庄→村民  女巫小屋→女巫  试炼之地→旋风人(风弹)…
+                 * 复用它们既统一又能一眼认出来。
+                 *
+                 * 圆点还留着当**底色**（有颜色区分），图标叠在上面，
+                 * 这样缩小时也不至于看不清。
+                 */
                 structureDotPaint.color = structureColor(k)
-                canvas.drawCircle(sx, sy, radius, structureDotPaint)
+                canvas.drawCircle(sx, sy, half + 1.5f * density, structureDotPaint)
 
-                structureTextPaint.textSize = textSize
-                structureTextPaint.color = android.graphics.Color.WHITE
-                val label = structureLabel(k)
-                val ty = sy - (structureTextPaint.descent() + structureTextPaint.ascent()) / 2f
-                canvas.drawText(label, sx, ty, structureTextPaint)
+                val bmp = structureIcon(k)
+                if (bmp != null) {
+                    canvas.drawBitmap(
+                        bmp, null,
+                        android.graphics.RectF(sx - half, sy - half, sx + half, sy + half),
+                        entityPaint,
+                    )
+                } else {
+                    // 图标取不到时退回单字，至少还能认
+                    structureTextPaint.textSize = 11f * density
+                    structureTextPaint.color = android.graphics.Color.WHITE
+                    val ty = sy - (structureTextPaint.descent() + structureTextPaint.ascent()) / 2f
+                    canvas.drawText(structureLabel(k), sx, ty, structureTextPaint)
+                }
                 drawn++
             }
         }
     }
+
+    /**
+     * 结构 → 图标（2026-12-23）。
+     *
+     * 图标来自 `seedmap/assets/pois.webp` —— 那是 Chunkbase 的结构图标
+     * 精灵图（253×212，69 个图标）。已按它的坐标表 `Fm` 切成独立 PNG
+     * 放进 `res/drawable-nodpi/ic_struct_*.png`。
+     *
+     * 之前一版用的是实体图标（村民/女巫……），能用但不是「结构自己的
+     * 图标」—— 用户要求换成真正的结构图标。
+     */
+    private fun structureIcon(k: StructureFinder.Kind): android.graphics.Bitmap? {
+        val res = when (k) {
+            StructureFinder.Kind.VILLAGE -> R.drawable.ic_struct_village
+            StructureFinder.Kind.WITCH_HUT -> R.drawable.ic_struct_witch_hut
+            StructureFinder.Kind.DESERT_TEMPLE -> R.drawable.ic_struct_desert_temple
+            StructureFinder.Kind.JUNGLE_TEMPLE -> R.drawable.ic_struct_jungle_temple
+            StructureFinder.Kind.IGLOO -> R.drawable.ic_struct_igloo
+            StructureFinder.Kind.TRIAL_CHAMBER -> R.drawable.ic_struct_trial_chamber
+            StructureFinder.Kind.RUINED_PORTAL -> R.drawable.ic_struct_ruined_portal
+            StructureFinder.Kind.SHIPWRECK -> R.drawable.ic_struct_shipwreck
+            StructureFinder.Kind.OCEAN_RUIN -> R.drawable.ic_struct_ocean_ruin
+            StructureFinder.Kind.OCEAN_MONUMENT -> R.drawable.ic_struct_ocean_monument
+            StructureFinder.Kind.WOODLAND_MANSION -> R.drawable.ic_struct_mansion
+            StructureFinder.Kind.PILLAGER_OUTPOST -> R.drawable.ic_struct_outpost
+            StructureFinder.Kind.ANCIENT_CITY -> R.drawable.ic_struct_ancient_city
+            StructureFinder.Kind.TRAIL_RUIN -> R.drawable.ic_struct_trail_ruin
+            StructureFinder.Kind.MINESHAFT -> R.drawable.ic_struct_mineshaft
+            StructureFinder.Kind.NETHER_FORTRESS -> R.drawable.ic_struct_nether_fortress
+            StructureFinder.Kind.BASTION -> R.drawable.ic_struct_bastion
+            StructureFinder.Kind.END_CITY -> R.drawable.ic_struct_end_city
+        }
+        return structureIcons.getOrPut(res) {
+            try {
+                android.graphics.BitmapFactory.decodeResource(resources, res)
+            } catch (_: Throwable) {
+                null
+            }
+        }
+    }
+
+    /** 结构图标缓存（key = 资源 id）。 */
+    private val structureIcons = HashMap<Int, android.graphics.Bitmap?>()
 
     /** 结构去重格宽（同实体层的思路：2 的幂，跨档才变）。 */
     private fun structureDedupCell(bpp: Float): Double {
