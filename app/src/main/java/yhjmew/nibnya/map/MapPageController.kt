@@ -1594,6 +1594,7 @@ class MapPageController(
         StructureFinder.Kind.AMETHYST_GEODE -> R.drawable.ic_struct_amethyst
         StructureFinder.Kind.RUINED_PORTAL_NETHER -> R.drawable.ic_struct_ruined_portal
         StructureFinder.Kind.ABANDONED_CAMP -> R.drawable.ic_struct_abandoned_camp
+        StructureFinder.Kind.RAVINE -> R.drawable.ic_struct_ravine
     }
 
 

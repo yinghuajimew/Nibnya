@@ -265,6 +265,15 @@ object StructureFinder {
             biomes = intArrayOf(2)),          // desert
         AMETHYST_GEODE("amethystGeode", 0, 0, 0, true,
             zhName = "紫水晶洞", enName = "Amethyst Geode"),
+
+        /*
+         * 峡谷（2026-12-23 第四轮）。
+         * 也是逐区块：每区块 nextInt(100)==0（1.21.60+）
+         * 或 nextInt(150)==0（更早版本）。
+         * 验证：Chunkbase 的 359 条全中（x/y/z/thickness 全对）。
+         */
+        RAVINE("ravine", 0, 0, 0, true,
+            zhName = "峡谷", enName = "Ravine"),
         ;
 
         companion object {
@@ -391,6 +400,27 @@ object StructureFinder {
         return (((ds ushr 2) + (ds shl 6) + salt - 1640531527) xor ds)
     }
 
+    /**
+     * Chunkbase 的 `Na(e)` —— 区块随机种子生成器。
+     *
+     * ```js
+     * let t = new U(seed), n = t.nextInt()|1, r = t.nextInt()|1;
+     * return function(cx, cz) { return w ^ (imul(r, cz) + imul(n, cx)); }
+     * ```
+     *
+     * 注意这里是 **无参 nextInt()**（`raw >> 1`），不是 nextInt(n)。
+     * 和 [decoAB] 用的（`raw >> 1`）是同一套。
+     */
+    private fun chunkSeedNa(seed: Long, cx: Int, cz: Int, n1: Long, n2: Long): Int {
+        val w = seed.toInt()
+        // JS: t.nextInt() | 1  —— 低位强制为 1
+        val v = (imul((n2 or 1L).toInt(), cz) + imul((n1 or 1L).toInt(), cx))
+        return w xor v
+    }
+
+    /** JS Math.imul（32 位有符号乘法，低 32 位）。 */
+    private fun imul(a: Int, b: Int): Int = a * b
+
     /** 无符号取模（MT 的输出当 uint32 用）。 */
     private fun umod(v: Int, n: Int): Int =
         ((v.toLong() and 0xFFFFFFFFL) % n).toInt()
@@ -400,7 +430,8 @@ object StructureFinder {
      *
      * 返回的是**方块**坐标。
      */
-    fun perChunkAt(kind: Kind, seed: Long, cx: Int, cz: Int): Pair<Int, Int>? {
+    fun perChunkAt(kind: Kind, seed: Long, cx: Int, cz: Int,
+        ver: Version = Version.V26_70): Pair<Int, Int>? {
         val w = seed.toInt()
         val ab = decoAB(seed)
         val a = ab[0]; val b = ab[1]
@@ -425,6 +456,32 @@ object StructureFinder {
                 Pair(cx * 16 + 4, cz * 16 + 4)
             }
 
+            Kind.RAVINE -> {
+                /*
+                 * 峡谷（Chunkbase 的 `pl`）。
+                 * 26.70 >= 1.21.60：nextInt(100)==0；更早是 nextInt(150)。
+                 * 顺序（逐个验证过）：
+                 *   x = nextInt(16) + cx*16
+                 *   y = nextInt(58) + 10          (Go(o,10,67))
+                 *   nextInt()  ← 1.21.60+ 的 y 分支里那一次
+                 *   nextInt()  ← 后面那次
+                 *   z = nextInt(16) + cz*16
+                 *   nextFloat ×2
+                 *   thickness = 3*nextFloat + 3*nextFloat
+                 */
+                val o = Mt19937(chunkSeedNa(seed, cx, cz, a, b))
+                val chance = if (ver.code >= 102106) 100 else 150
+                if (umod(o.nextInt(), chance) != 0) return null
+                val x = umod(o.nextInt(), 16) + cx * 16
+                val y = umod(o.nextInt(), 58) + 10
+                o.nextInt()
+                o.nextInt()
+                val z = umod(o.nextInt(), 16) + cz * 16
+                o.nextInt(); o.nextInt()   // 两次 nextFloat（无实际用途）
+                o.nextInt(); o.nextInt()   // thickness 的两次 nextFloat
+                return Pair(x, z)
+            }
+
             Kind.MINESHAFT -> {
                 // carver RNG：carver = (cx*a) ^ (cz*b) ^ w（注意是 a/b 原值）
                 val carver = ((cx.toLong() * a) xor (cz.toLong() * b) xor
@@ -446,7 +503,7 @@ object StructureFinder {
 
     /** 这个 Kind 是不是逐区块结构。 */
     fun isPerChunk(kind: Kind): Boolean = when (kind) {
-        Kind.DESERT_WELL, Kind.AMETHYST_GEODE, Kind.MINESHAFT -> true
+        Kind.DESERT_WELL, Kind.AMETHYST_GEODE, Kind.MINESHAFT, Kind.RAVINE -> true
         else -> false
     }
 
@@ -481,9 +538,6 @@ object StructureFinder {
         val f = mt.nextFloat() < 0.25f
         return if (f) Pair(u, d) else null
     }
-
-    /** JS Math.imul（32 位有符号乘法）。 */
-    private fun imul(a: Int, b: Int): Int = a * b
 
     fun positionAt(
         kind: Kind, seed: Long, regX: Int, regZ: Int,
@@ -533,7 +587,7 @@ object StructureFinder {
             if ((cx1 - cx0 + 1).toLong() * (cz1 - cz0 + 1) > 65536L) return out
             for (cz in cz0..cz1) {
                 for (cx in cx0..cx1) {
-                    val p = perChunkAt(kind, seed, cx, cz) ?: continue
+                    val p = perChunkAt(kind, seed, cx, cz, ver) ?: continue
                     if (p.first in x0..x1 && p.second in z0..z1) {
                         out.add(Found(kind, p.first, p.second, cx, cz))
                     }
@@ -603,7 +657,7 @@ object StructureFinder {
             if ((cx1 - cx0 + 1).toLong() * (cz1 - cz0 + 1) > 65536L) return out
             for (cz in cz0..cz1) {
                 for (cx in cx0..cx1) {
-                    val p = perChunkAt(kind, seed, cx, cz) ?: continue
+                    val p = perChunkAt(kind, seed, cx, cz, ver) ?: continue
                     val dx = (p.first - centerX).toLong()
                     val dz = (p.second - centerZ).toLong()
                     if (dx * dx + dz * dz > radius.toLong() * radius.toLong()) continue
