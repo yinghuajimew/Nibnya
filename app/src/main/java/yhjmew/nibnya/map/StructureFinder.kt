@@ -191,6 +191,29 @@ object StructureFinder {
         NETHER_FORTRESS("netherFortress", 30084232, 30, 4, true, dim = 1, zhName = "下界要塞", enName = "Nether Fortress"),
         BASTION("bastion", 30084232, 30, 4, true, dim = 1, zhName = "堡垒遗迹", enName = "Bastion"),
         END_CITY("endCity", 10387313, 20, 11, false, dim = 2, zhName = "末地城", enName = "End City"),
+
+        /*
+         * 要塞（2026-12-23 补）。
+         *
+         * 基岩版的要塞分两部分（见 Chunkbase 的 `mc.create`）：
+         *   · `jc` —— 地形扫描版（3 个，找村庄附近的）← 需要噪声引擎，做不了
+         *   · `kc` —— 纯公式版（每 200×200 区块一个 tile，25% 概率）
+         * 这里只做 `kc` 这部分 —— 已经用 wasm 跑出的真实坐标验证过。
+         *
+         * ⚠️ 这不是「全部要塞」：还有 3 个由地形扫描决定的要塞看不到。
+         * 但 `kc` 那部分是精确的。
+         */
+        STRONGHOLD("stronghold", 0, 200, 0, true,
+            zhName = "要塞", enName = "Stronghold"),
+
+        /*
+         * 埋藏宝藏（2026-12-23 补）。
+         * spacing 4 / separation 2 / salt 16842397 / 三角分布。
+         * 群系：沙滩 + 雪滩 + 石岸 + 蘑菇岛岸（Chunkbase 的 Ao）。
+         */
+        BURIED_TREASURE("buriedTreasure", 16842397, 4, 2, false,
+            zhName = "埋藏的宝藏", enName = "Buried Treasure",
+            biomes = intArrayOf(16, 26, 25, 15)),
         ;
 
         companion object {
@@ -264,10 +287,48 @@ object StructureFinder {
         }
     }
 
+    /**
+     * 要塞（Stronghold）的纯公式版（Chunkbase 的 `kc`）。
+     *
+     * 和通用模型的差别很大：
+     *   · tile 是 **200 区块**（不是 spacing 区块）
+     *   · 种子 = imul(-1683231919, tx*200+100) - imul(1100435783, tz*200+100)
+     *            + worldSeed + 97858791，再用 MT19937
+     *   · 坐标 = nextIntRange(200t+50, 200t+150)  ← **方块**，不是区块
+     *   · 还有 25% 的概率判定（nextFloat() < 0.25）
+     *
+     * 验证：种子 1718294400000，Chunkbase wasm 跑出的
+     *   [[272,-292], [-295,-108], [117,336]] 和这里逐位一致。
+     *
+     * ⚠️ 基岩版要塞还包含「地形扫描版」（`jc`，3 个，在村庄附近）——
+     *    那个需要噪声引擎，这里做不了。
+     */
+    private fun strongholdAt(seed: Long, tx: Int, tz: Int): Pair<Int, Int>? {
+        val r = tx * 200 + 100
+        val i = tz * 200 + 100
+        // JS 的 Math.imul：32 位有符号乘法
+        val v = (imul(-1683231919, r) - imul(1100435783, i) +
+            seed.toInt() + 97858791).toLong()
+        val mt = Mt19937(v.toInt())
+        val ox = 200 * tx + 50
+        val oz = 200 * tz + 50
+        // nextIntRange(a,b) 的语义在 wasm 里是 [a,b) 均匀
+        val u = ox + (mt.nextInt().toLong() and 0xFFFFFFFFL).toInt() % 100
+        val d = oz + (mt.nextInt().toLong() and 0xFFFFFFFFL).toInt() % 100
+        val f = mt.nextFloat() < 0.25f
+        return if (f) Pair(u, d) else null
+    }
+
+    /** JS Math.imul（32 位有符号乘法）。 */
+    private fun imul(a: Int, b: Int): Int = a * b
+
     fun positionAt(
         kind: Kind, seed: Long, regX: Int, regZ: Int,
         ver: Version = Version.V26_70,
     ): Pair<Int, Int> {
+        if (kind == Kind.STRONGHOLD) {
+            return strongholdAt(seed, regX, regZ) ?: Pair(Int.MIN_VALUE, Int.MIN_VALUE)
+        }
         val p = paramsOf(kind, ver)
         val r = p.spacing - p.separation
         val off = if (p.javaRng) {
@@ -296,15 +357,22 @@ object StructureFinder {
         val z0 = minOf(minZ, maxZ); val z1 = maxOf(minZ, maxZ)
 
         val p = paramsOf(kind, ver)
-        val rx0 = Math.floorDiv(x0, p.spacing * 16) - 1
-        val rx1 = Math.floorDiv(x1, p.spacing * 16) + 1
-        val rz0 = Math.floorDiv(z0, p.spacing * 16) - 1
-        val rz1 = Math.floorDiv(z1, p.spacing * 16) + 1
+        /*
+         * 要塞的 tile 是 200 区块（不是 spacing 区块）。
+         * 见 [strongholdAt]。
+         */
+        val tileBlocks = if (kind == Kind.STRONGHOLD) 200 * 16 else p.spacing * 16
+        val rx0 = Math.floorDiv(x0, tileBlocks) - 1
+        val rx1 = Math.floorDiv(x1, tileBlocks) + 1
+        val rz0 = Math.floorDiv(z0, tileBlocks) - 1
+        val rz1 = Math.floorDiv(z1, tileBlocks) + 1
 
         val out = ArrayList<Found>()
         for (rz in rz0..rz1) {
             for (rx in rx0..rx1) {
                 val (x, z) = positionAt(kind, seed, rx, rz, ver)
+                // MIN_VALUE = 这个 tile 不生成（要塞的 25% 概率判定）
+                if (x == Int.MIN_VALUE) continue
                 if (x in x0..x1 && z in z0..z1) {
                     out.add(Found(kind, x, z, rx, rz))
                 }
@@ -340,7 +408,8 @@ object StructureFinder {
          * 所以按 region 数量算出来再逐个算位置 —— 比按方块扫描快得多
          * （方块级扫描在 radius=10000 时要查 4 亿个点）。
          */
-        val cell = paramsOf(kind, ver).spacing * 16
+        val cell = if (kind == Kind.STRONGHOLD) 200 * 16
+                   else paramsOf(kind, ver).spacing * 16
         val r0 = Math.floorDiv(centerX - radius, cell) - 1
         val r1 = Math.floorDiv(centerX + radius, cell) + 1
         val s0 = Math.floorDiv(centerZ - radius, cell) - 1
@@ -350,6 +419,7 @@ object StructureFinder {
         for (rz in s0..s1) {
             for (rx in r0..r1) {
                 val (x, z) = positionAt(kind, seed, rx, rz, ver)
+                if (x == Int.MIN_VALUE) continue
                 val dx = (x - centerX).toLong()
                 val dz = (z - centerZ).toLong()
                 if (dx * dx + dz * dz > radius.toLong() * radius.toLong()) continue
@@ -458,6 +528,9 @@ object StructureFinder {
             y = y xor (y ushr 18)
             return y
         }
+
+        /** 24 位浮点（Java 语义：nextInt()>>8 / 2^24）。 */
+        fun nextFloat(): Float = (nextInt() ushr 8) / 16777216f
 
         private fun twist() {
             for (i in 0 until 624) {

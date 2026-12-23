@@ -1588,6 +1588,8 @@ class MapPageController(
         StructureFinder.Kind.NETHER_FORTRESS -> R.drawable.ic_struct_nether_fortress
         StructureFinder.Kind.BASTION -> R.drawable.ic_struct_bastion
         StructureFinder.Kind.END_CITY -> R.drawable.ic_struct_end_city
+        StructureFinder.Kind.STRONGHOLD -> R.drawable.ic_struct_stronghold
+        StructureFinder.Kind.BURIED_TREASURE -> R.drawable.ic_struct_buried_treasure
     }
 
 

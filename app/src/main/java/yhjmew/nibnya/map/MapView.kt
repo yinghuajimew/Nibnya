@@ -2551,6 +2551,8 @@ class MapView @JvmOverloads constructor(
             StructureFinder.Kind.NETHER_FORTRESS -> R.drawable.ic_struct_nether_fortress
             StructureFinder.Kind.BASTION -> R.drawable.ic_struct_bastion
             StructureFinder.Kind.END_CITY -> R.drawable.ic_struct_end_city
+            StructureFinder.Kind.STRONGHOLD -> R.drawable.ic_struct_stronghold
+            StructureFinder.Kind.BURIED_TREASURE -> R.drawable.ic_struct_buried_treasure
         }
         return structureIcons.getOrPut(res) {
             try {
@@ -2604,6 +2606,8 @@ class MapView @JvmOverloads constructor(
         StructureFinder.Kind.NETHER_FORTRESS -> 0xFFB71C1C.toInt()
         StructureFinder.Kind.BASTION -> 0xFF424242.toInt()
         StructureFinder.Kind.END_CITY -> 0xFF6A1B9A.toInt()
+        StructureFinder.Kind.STRONGHOLD -> 0xFFC62828.toInt()
+        StructureFinder.Kind.BURIED_TREASURE -> 0xFF8D6E63.toInt()
     }
 
     /** 圆点上的单字母缩写。 */
@@ -2626,6 +2630,8 @@ class MapView @JvmOverloads constructor(
         StructureFinder.Kind.NETHER_FORTRESS -> "堡"
         StructureFinder.Kind.BASTION -> "堡"
         StructureFinder.Kind.END_CITY -> "城"
+        StructureFinder.Kind.STRONGHOLD -> "堡"
+        StructureFinder.Kind.BURIED_TREASURE -> "宝"
     }
 
     private val structureDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
