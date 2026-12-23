@@ -1307,8 +1307,12 @@ The file will be removed permanently.</string>
     <string name="structure_filter_title">Which structures</string>
     <string name="structure_filter_empty">No structures in this dimension</string>
     <string name="structure_filter_count">%1$d structures</string>
+    <string name="structure_filter_search">Search structures…</string>
     <!-- Structure menu & search (2026-12-23) -->
     <string name="structure_menu_title">Structures</string>
+    <string name="structure_menu_version">Version: %1$s</string>
+    <string name="structure_version_title">Structure search version</string>
+    <string name="structure_version_auto">Auto (%1$s)</string>
     <string name="structure_menu_filter">Filter structures…</string>
     <string name="structure_menu_find_nearest">Nearest %1$s</string>
     <string name="structure_no_seed">No world seed — cannot search</string>

@@ -37,6 +37,97 @@ import kotlin.math.abs
  */
 object StructureFinder {
 
+    /**
+     * 基岩版版本档位（2026-12-23）。
+     *
+     * ## 为什么需要它
+     * 用户原话：「我记得它里面是可以选择版本的，可以把选择版本给添加进去，
+     * 这样子就不会说不能选择对应的种子版本而搜索到不对应的版本」。
+     *
+     * 结构参数（spacing / separation / 线性 or 三角 / RNG 类型）在版本之间
+     * **会变**。举几个从 Chunkbase worker.js 里读到的例子：
+     *
+     *   村庄     <1.18: 27/10 三角      ≥1.18: 34/8 三角
+     *   沉船     <1.18: 10/5  三角      ≥1.18: 24/4 线性
+     *   海底废墟 <1.18: 12/7  三角      ≥1.18: 20/8 线性
+     *   古迹废墟 <1.20.60: MT19937      ≥1.20.60: Java LCG
+     *   下界要塞 永远 spacing=30（Java 是 27）
+     *
+     * 用错版本 → 算出来的坐标整个偏掉。
+     *
+     * ## 值
+     * 用 `major*10000 + minor*100 + patch` 编码（1.18.0 = 101800），
+     * 和 Chunkbase 的 `$e.V1_18 = 101800` 一致 —— 方便对照。
+     */
+    enum class Version(val code: Int, val label: String) {
+        V1_14(101400, "1.14"),
+        V1_16(101600, "1.16"),
+        V1_17(101700, "1.17"),
+        V1_18(101800, "1.18"),
+        V1_19(101900, "1.19"),
+        V1_20(102000, "1.20"),
+        V1_20_60(102006, "1.20.60"),
+        V1_21(102100, "1.21"),
+        V1_21_40(102104, "1.21.40"),
+        V1_21_50(102105, "1.21.50"),
+        V1_21_60(102106, "1.21.60"),
+        V1_21_70(102107, "1.21.70"),
+        V1_21_80(102108, "1.21.80"),
+        V1_21_90(102109, "1.21.90"),
+        V1_21_110(102111, "1.21.110"),
+        V1_21_120(102112, "1.21.120"),
+        V26_30(263000, "26.30"),
+        V26_40(264000, "26.40"),
+        V26_50(265000, "26.50"),
+        V26_60(266000, "26.60"),
+        V26_70(267000, "26.70"),
+        ;
+
+        companion object {
+            /**
+             * 从存档版本号（如 "1.26.70" / "1.21.120"）映射到档位。
+             *
+             * 游戏 1.26.x 之后改名成 26.x —— 所以 major 是 1 时看 minor，
+             * major 是 26/27 时看 major 本身。
+             */
+            fun fromVersionString(v: String?): Version {
+                if (v.isNullOrBlank()) return V26_70
+                val p = v.split('.')
+                val a = p.getOrNull(0)?.toIntOrNull() ?: return V26_70
+                val b = p.getOrNull(1)?.toIntOrNull() ?: 0
+                val c = p.getOrNull(2)?.toIntOrNull() ?: 0
+                if (a >= 26) {
+                    return when {
+                        a >= 26 && b >= 70 -> V26_70
+                        a >= 26 && b >= 60 -> V26_60
+                        a >= 26 && b >= 50 -> V26_50
+                        a >= 26 && b >= 40 -> V26_40
+                        else -> V26_30
+                    }
+                }
+                if (a != 1) return V26_70
+                return when {
+                    b >= 21 && c >= 120 -> V1_21_120
+                    b >= 21 && c >= 110 -> V1_21_110
+                    b >= 21 && c >= 90 -> V1_21_90
+                    b >= 21 && c >= 80 -> V1_21_80
+                    b >= 21 && c >= 70 -> V1_21_70
+                    b >= 21 && c >= 60 -> V1_21_60
+                    b >= 21 && c >= 50 -> V1_21_50
+                    b >= 21 && c >= 40 -> V1_21_40
+                    b >= 21 -> V1_21
+                    b == 20 && c >= 60 -> V1_20_60
+                    b == 20 -> V1_20
+                    b == 19 -> V1_19
+                    b == 18 -> V1_18
+                    b == 17 -> V1_17
+                    b == 16 -> V1_16
+                    else -> V1_14
+                }
+            }
+        }
+    }
+
     /** 结构 id（和 Chunkbase 的 key 一致，便于对照）。 */
     enum class Kind(
         val id: String,
@@ -52,21 +143,50 @@ object StructureFinder {
         /** 中文显示名（读屏 / 筛选菜单用）。 */
         val zhName: String = id,
         val enName: String = id,
+        /**
+         * 允许生成的群系（Java/cubiomes id）。
+         *
+         * ## 为什么必须有这个
+         * 用户截图：「陆地上哪来的沉船，还有深海里哪来的女巫小屋以及村庄？」
+         *
+         * 结构位置只是**候选**：游戏还会检查落点的群系，不对就不生成。
+         * 我们之前只算了位置、没做这一步，于是把「候选」当成了「一定存在」，
+         * 陆地上出现沉船、深海里出现村庄。
+         *
+         * 数据来源：Chunkbase 的 `allowedBiomes` 表（worker.js）。
+         * 空数组 = 不检查（该结构不看群系，或还没收录）。
+         *
+         * 值是 **Java/cubiomes id** —— 因为 SeedTerrainSource.biomeAt()
+         * 返回的就是这套（cubiomes 是 Java 版引擎）。
+         */
+        val biomes: IntArray = IntArray(0),
     ) {
-        VILLAGE("village", 10387312, 34, 8, false, zhName = "村庄", enName = "Village"),
-        WITCH_HUT("witchHut", 14357617, 32, 8, true, zhName = "女巫小屋", enName = "Witch Hut"),
-        DESERT_TEMPLE("desertTemple", 14357617, 32, 8, true, zhName = "沙漠神殿", enName = "Desert Temple"),
-        JUNGLE_TEMPLE("jungleTemple", 14357619, 32, 8, true, zhName = "丛林神庙", enName = "Jungle Temple"),
-        IGLOO("igloo", 14357618, 32, 8, true, zhName = "雪屋", enName = "Igloo"),
+        VILLAGE("village", 10387312, 34, 8, false, zhName = "村庄", enName = "Village",
+            biomes = intArrayOf(1, 129, 2, 17, 35, 36, 163, 5, 19, 30, 31, 12, 179)),
+        WITCH_HUT("witchHut", 14357617, 32, 8, true, zhName = "女巫小屋", enName = "Witch Hut",
+            biomes = intArrayOf(6, 134)),
+        DESERT_TEMPLE("desertTemple", 14357617, 32, 8, true, zhName = "沙漠神殿", enName = "Desert Temple",
+            biomes = intArrayOf(2, 17)),
+        JUNGLE_TEMPLE("jungleTemple", 14357619, 32, 8, true, zhName = "丛林神庙", enName = "Jungle Temple",
+            biomes = intArrayOf(21, 22)),
+        IGLOO("igloo", 14357618, 32, 8, true, zhName = "雪屋", enName = "Igloo",
+            biomes = intArrayOf(12, 30, 179)),
         TRIAL_CHAMBER("trialChamber", 94251327, 34, 12, true, javaRng = true, zhName = "试炼之地", enName = "Trial Chamber"),
         RUINED_PORTAL("ruinedPortal", 40552231, 40, 15, true, zhName = "废弃传送门", enName = "Ruined Portal"),
-        SHIPWRECK("shipwreck", 165745295, 24, 4, true, zhName = "沉船", enName = "Shipwreck"),
-        OCEAN_RUIN("oceanRuin", 14357621, 20, 8, true, zhName = "海底废墟", enName = "Ocean Ruin"),
-        OCEAN_MONUMENT("oceanMonument", 10387313, 32, 5, false, zhName = "海底神殿", enName = "Ocean Monument"),
-        WOODLAND_MANSION("woodlandMansion", 10387319, 80, 20, false, zhName = "林地府邸", enName = "Woodland Mansion"),
-        PILLAGER_OUTPOST("pillagerOutpost", 165745296, 80, 24, false, zhName = "掠夺者前哨站", enName = "Pillager Outpost"),
-        ANCIENT_CITY("ancientCity", 20083232, 24, 8, false, zhName = "远古城市", enName = "Ancient City"),
-        TRAIL_RUIN("trailRuin", 83469867, 34, 8, true, zhName = "古迹废墟", enName = "Trail Ruin"),
+        SHIPWRECK("shipwreck", 165745295, 24, 4, true, zhName = "沉船", enName = "Shipwreck",
+            biomes = intArrayOf(16, 26, 25, 0, 24, 46, 49, 45, 48, 10, 50, 44)),
+        OCEAN_RUIN("oceanRuin", 14357621, 20, 8, true, zhName = "海底废墟", enName = "Ocean Ruin",
+            biomes = intArrayOf(0, 24, 44, 45, 46, 48, 49, 10, 50, 47)),
+        OCEAN_MONUMENT("oceanMonument", 10387313, 32, 5, false, zhName = "海底神殿", enName = "Ocean Monument",
+            biomes = intArrayOf(0, 24, 44, 45, 46, 48, 49, 10, 50, 47)),
+        WOODLAND_MANSION("woodlandMansion", 10387319, 80, 20, false, zhName = "林地府邸", enName = "Woodland Mansion",
+            biomes = intArrayOf(4, 18, 27, 28, 29, 157, 132, 155, 156)),
+        PILLAGER_OUTPOST("pillagerOutpost", 165745296, 80, 24, false, zhName = "掠夺者前哨站", enName = "Pillager Outpost",
+            biomes = intArrayOf(1, 2, 17, 35, 36, 5, 19, 12, 30, 31, 32, 33, 160, 161, 179)),
+        ANCIENT_CITY("ancientCity", 20083232, 24, 8, false, zhName = "远古城市", enName = "Ancient City",
+            biomes = intArrayOf(190)),
+        TRAIL_RUIN("trailRuin", 83469867, 34, 8, true, zhName = "古迹废墟", enName = "Trail Ruin",
+            biomes = intArrayOf(1, 5, 12, 30, 35, 36, 179, 163, 186, 192, 185)),
         MINESHAFT("mineshaft", 30084232, 30, 4, true, zhName = "废弃矿井", enName = "Mineshaft"),
         NETHER_FORTRESS("netherFortress", 30084232, 30, 4, true, dim = 1, zhName = "下界要塞", enName = "Nether Fortress"),
         BASTION("bastion", 30084232, 30, 4, true, dim = 1, zhName = "堡垒遗迹", enName = "Bastion"),
@@ -98,15 +218,65 @@ object StructureFinder {
      * @return 方块坐标 (x, z)；这个 region 不生成该结构时返回 null
      *         （只有「密集结构」需要概率判定，目前未实现）。
      */
-    fun positionAt(kind: Kind, seed: Long, regX: Int, regZ: Int): Pair<Int, Int> {
-        val r = kind.spacing - kind.separation
-        val off = if (kind.javaRng) {
+    /**
+     * 一个结构在某个版本下的实际参数（2026-12-23）。
+     *
+     * Chunkbase 的结构表里，部分结构按版本给出不同的
+     * spacing / separation / 线性or三角 / RNG 类型 —— 见
+     * [Version] 的注释。这里集中做这层解析，[positionAt] 只认结果。
+     */
+    data class Params(
+        val spacing: Int,
+        val separation: Int,
+        val linear: Boolean,
+        val javaRng: Boolean,
+    )
+
+    /** 按版本取结构参数；没有版本差异的结构直接返回默认值。 */
+    fun paramsOf(kind: Kind, ver: Version): Params {
+        val code = ver.code
+        return when (kind) {
+            // 村庄：1.18 前 27/10，之后 34/8。始终三角分布。
+            Kind.VILLAGE -> if (code >= 101800)
+                Params(34, 8, false, false) else Params(27, 10, false, false)
+
+            // 沉船：1.18 前 10/5 三角，之后 24/4 线性。
+            Kind.SHIPWRECK -> if (code >= 101800)
+                Params(24, 4, true, false) else Params(10, 5, false, false)
+
+            // 海底废墟：1.18 前 12/7 三角，之后 20/8 线性。
+            Kind.OCEAN_RUIN -> if (code >= 101800)
+                Params(20, 8, true, false) else Params(12, 7, false, false)
+
+            // 古迹废墟：1.20.60 起改用 Java RNG。
+            Kind.TRAIL_RUIN -> if (code >= 102006)
+                Params(34, 8, true, true) else Params(34, 8, true, false)
+
+            // 试炼之地：始终 Java RNG。
+            Kind.TRIAL_CHAMBER -> Params(34, 12, true, true)
+
+            // 下界要塞 / 堡垒：基岩 spacing 30（Java 27）。
+            Kind.NETHER_FORTRESS -> Params(30, 4, true, false)
+            Kind.BASTION -> Params(30, 4, true, false)
+
+            // 其余结构没有版本差异，用枚举里写死的值。
+            else -> Params(kind.spacing, kind.separation, kind.linear, kind.javaRng)
+        }
+    }
+
+    fun positionAt(
+        kind: Kind, seed: Long, regX: Int, regZ: Int,
+        ver: Version = Version.V26_70,
+    ): Pair<Int, Int> {
+        val p = paramsOf(kind, ver)
+        val r = p.spacing - p.separation
+        val off = if (p.javaRng) {
             javaOffset(seed, kind, regX, regZ, r)
         } else {
-            mtOffset(seed, kind, regX, regZ, r)
+            mtOffset(seed, kind, regX, regZ, r, p.linear)
         }
-        val cx = regX * kind.spacing + off.first
-        val cz = regZ * kind.spacing + off.second
+        val cx = regX * p.spacing + off.first
+        val cz = regZ * p.spacing + off.second
         return Pair(cx * 16 + 8, cz * 16 + 8)
     }
 
@@ -120,19 +290,21 @@ object StructureFinder {
         kind: Kind,
         seed: Long,
         minX: Int, minZ: Int, maxX: Int, maxZ: Int,
+        ver: Version = Version.V26_70,
     ): List<Found> {
         val x0 = minOf(minX, maxX); val x1 = maxOf(minX, maxX)
         val z0 = minOf(minZ, maxZ); val z1 = maxOf(minZ, maxZ)
 
-        val rx0 = Math.floorDiv(x0, kind.spacing * 16) - 1
-        val rx1 = Math.floorDiv(x1, kind.spacing * 16) + 1
-        val rz0 = Math.floorDiv(z0, kind.spacing * 16) - 1
-        val rz1 = Math.floorDiv(z1, kind.spacing * 16) + 1
+        val p = paramsOf(kind, ver)
+        val rx0 = Math.floorDiv(x0, p.spacing * 16) - 1
+        val rx1 = Math.floorDiv(x1, p.spacing * 16) + 1
+        val rz0 = Math.floorDiv(z0, p.spacing * 16) - 1
+        val rz1 = Math.floorDiv(z1, p.spacing * 16) + 1
 
         val out = ArrayList<Found>()
         for (rz in rz0..rz1) {
             for (rx in rx0..rx1) {
-                val (x, z) = positionAt(kind, seed, rx, rz)
+                val (x, z) = positionAt(kind, seed, rx, rz, ver)
                 if (x in x0..x1 && z in z0..z1) {
                     out.add(Found(kind, x, z, rx, rz))
                 }
@@ -161,13 +333,14 @@ object StructureFinder {
         centerZ: Int,
         radius: Int,
         limit: Int = 20,
+        ver: Version = Version.V26_70,
     ): List<Found> {
         /*
          * region 的大小是 spacing*16 方块。圈的范围要覆盖到，
          * 所以按 region 数量算出来再逐个算位置 —— 比按方块扫描快得多
          * （方块级扫描在 radius=10000 时要查 4 亿个点）。
          */
-        val cell = kind.spacing * 16
+        val cell = paramsOf(kind, ver).spacing * 16
         val r0 = Math.floorDiv(centerX - radius, cell) - 1
         val r1 = Math.floorDiv(centerX + radius, cell) + 1
         val s0 = Math.floorDiv(centerZ - radius, cell) - 1
@@ -176,7 +349,7 @@ object StructureFinder {
         val out = ArrayList<Found>()
         for (rz in s0..s1) {
             for (rx in r0..r1) {
-                val (x, z) = positionAt(kind, seed, rx, rz)
+                val (x, z) = positionAt(kind, seed, rx, rz, ver)
                 val dx = (x - centerX).toLong()
                 val dz = (z - centerZ).toLong()
                 if (dx * dx + dz * dz > radius.toLong() * radius.toLong()) continue
@@ -207,8 +380,9 @@ object StructureFinder {
         radius: Int,
         exclude: Set<String>,
         limit: Int = 1,
+        ver: Version = Version.V26_70,
     ): List<Found> {
-        val all = findNear(kind, seed, centerX, centerZ, radius, limit = 200)
+        val all = findNear(kind, seed, centerX, centerZ, radius, limit = 200, ver = ver)
         return all.filter { "${it.x},${it.z}" !in exclude }.take(limit)
     }
 
@@ -226,7 +400,10 @@ object StructureFinder {
         return Pair(ox, oz)
     }
 
-    private fun mtOffset(seed: Long, kind: Kind, rx: Int, rz: Int, r: Int): Pair<Int, Int> {
+    private fun mtOffset(
+        seed: Long, kind: Kind, rx: Int, rz: Int, r: Int,
+        linear: Boolean,
+    ): Pair<Int, Int> {
         val s = seed + rx * 341873128712L + rz * 132897987541L + kind.salt
         val mt = Mt19937(s.toInt())
 
@@ -242,7 +419,7 @@ object StructureFinder {
          */
         fun ni(): Int = ((mt.nextInt().toLong() and 0xFFFFFFFFL) % r).toInt()
 
-        return if (kind.linear) {
+        return if (linear) {
             Pair(ni(), ni())
         } else {
             /*

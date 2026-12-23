@@ -121,6 +121,13 @@ class MapPageController(
     /** 结构筛选：空集 = 全部。 */
     private var structureFilter: Set<String> = emptySet()
     private var structureFilterExclude = false
+
+    /**
+     * 结构查找用的版本档位（2026-12-23）。
+     *
+     * null = 自动（跟随存档版本）。用户可以在结构菜单里手动指定。
+     */
+    private var structureVerManual: StructureFinder.Version? = null
     private var biomesOn = false
 
     /** 已选的群系 id；空 = 全部（2026-12-12）。 */
@@ -278,6 +285,9 @@ class MapPageController(
         playerOn = activity.prefs?.getBoolean("map_show_player", true) ?: true
         entitiesOn = activity.prefs?.getBoolean("map_show_entities", true) ?: true
         structuresOn = activity.prefs?.getBoolean("map_show_structures", false) ?: false
+        activity.prefs?.getString("structure_version", null)?.let {
+            structureVerManual = runCatching { StructureFinder.Version.valueOf(it) }.getOrNull()
+        }
         biomesOn = activity.prefs?.getBoolean("map_show_biomes", false) ?: false
         // 群系高亮是**临时操作**，不跨会话保留（2026-12-12）
         biomeFilter = emptySet()
@@ -1519,6 +1529,69 @@ class MapPageController(
     // ── 结构筛选（2026-12-23）──
 
     /**
+     * 当前该用哪个版本档位查找结构。
+     *
+     * 手动指定优先；否则跟随存档版本（[structureVerAuto]）。
+     */
+    private fun effectiveStructureVer(): StructureFinder.Version =
+        structureVerManual ?: structureVerAuto
+
+    /** 从存档读到的版本（openWorld 里填）。 */
+    private var structureVerAuto: StructureFinder.Version = StructureFinder.Version.V26_70
+
+    /**
+     * 打开「选择结构查找版本」菜单。
+     */
+    private fun openStructureVersionMenu() {
+        val versions = StructureFinder.Version.entries
+        val labels = ArrayList<String>()
+        labels.add(activity.getString(R.string.structure_version_auto, structureVerAuto.label))
+        versions.forEach { labels.add(it.label) }
+
+        val cur = structureVerManual
+        val checked = if (cur == null) 0 else versions.indexOf(cur) + 1
+
+        FontAlertDialog.DlgBuilder(activity)
+            .setTitle(activity.getString(R.string.structure_version_title))
+            .setSingleChoiceItems(labels.toTypedArray(), checked) { d, which ->
+                structureVerManual = if (which == 0) null else versions[which - 1]
+                activity.prefs?.edit()?.putString(
+                    "structure_version", structureVerManual?.name,
+                )?.apply()
+                mapView?.structureVer = effectiveStructureVer()
+                mapView?.invalidate()
+                d.dismiss()
+                applyChips()
+            }
+            .setNegativeButton(activity.getString(R.string.btn_cancel), null)
+            .show()
+    }
+
+
+    /** 结构 → 图标资源 id（筛选对话框用；MapView 里有同名私有实现）。 */
+    private fun structureIconRes(k: StructureFinder.Kind): Int = when (k) {
+        StructureFinder.Kind.VILLAGE -> R.drawable.ic_struct_village
+        StructureFinder.Kind.WITCH_HUT -> R.drawable.ic_struct_witch_hut
+        StructureFinder.Kind.DESERT_TEMPLE -> R.drawable.ic_struct_desert_temple
+        StructureFinder.Kind.JUNGLE_TEMPLE -> R.drawable.ic_struct_jungle_temple
+        StructureFinder.Kind.IGLOO -> R.drawable.ic_struct_igloo
+        StructureFinder.Kind.TRIAL_CHAMBER -> R.drawable.ic_struct_trial_chamber
+        StructureFinder.Kind.RUINED_PORTAL -> R.drawable.ic_struct_ruined_portal
+        StructureFinder.Kind.SHIPWRECK -> R.drawable.ic_struct_shipwreck
+        StructureFinder.Kind.OCEAN_RUIN -> R.drawable.ic_struct_ocean_ruin
+        StructureFinder.Kind.OCEAN_MONUMENT -> R.drawable.ic_struct_ocean_monument
+        StructureFinder.Kind.WOODLAND_MANSION -> R.drawable.ic_struct_mansion
+        StructureFinder.Kind.PILLAGER_OUTPOST -> R.drawable.ic_struct_outpost
+        StructureFinder.Kind.ANCIENT_CITY -> R.drawable.ic_struct_ancient_city
+        StructureFinder.Kind.TRAIL_RUIN -> R.drawable.ic_struct_trail_ruin
+        StructureFinder.Kind.MINESHAFT -> R.drawable.ic_struct_mineshaft
+        StructureFinder.Kind.NETHER_FORTRESS -> R.drawable.ic_struct_nether_fortress
+        StructureFinder.Kind.BASTION -> R.drawable.ic_struct_bastion
+        StructureFinder.Kind.END_CITY -> R.drawable.ic_struct_end_city
+    }
+
+
+    /**
      * 长按结构 chip → 操作菜单。
      *
      * 用户原话：「可以允许开关，以及支持进行按大范围寻找这个范围没有，
@@ -1548,15 +1621,15 @@ class MapPageController(
                 if (zh) k.zhName else k.enName,
             ))
         }
+        items.add(activity.getString(R.string.structure_menu_version, effectiveStructureVer().label))
 
         FontAlertDialog.DlgBuilder(activity)
             .setTitle(activity.getString(R.string.structure_menu_title))
             .setItems(items.toTypedArray()) { _, which ->
-                if (which == 0) {
-                    openStructurePicker()
-                } else {
-                    val k = active[which - 1]
-                    findAndJumpToStructure(k)
+                when {
+                    which == 0 -> openStructurePicker()
+                    which <= active.size -> findAndJumpToStructure(active[which - 1])
+                    else -> openStructureVersionMenu()
                 }
             }
             .setNegativeButton(activity.getString(R.string.btn_cancel), null)
@@ -1591,6 +1664,7 @@ class MapPageController(
                 kind, seed, cx, cz, radius,
                 exclude = structureSeen,
                 limit = 1,
+                ver = effectiveStructureVer(),
             )
             hit = got.firstOrNull()
             if (hit == null) radius *= 2
@@ -1641,8 +1715,20 @@ class MapPageController(
             selected = structureFilter,
             exclude = structureFilterExclude,
             labels = labels,
+            /*
+             * 结构图标（2026-12-23 补）。
+             *
+             * 用户截图：筛选对话框里每个条目左边是个灰方块。
+             * 因为 EntityPickerDialog 默认走 MinecraftIcons.entity(id)，
+             * 而结构 id（"village" 等）在实体表里查不到 → 兜底灰块。
+             *
+             * 这里把结构图标表传进去。
+             */
+            iconOf = { id -> StructureFinder.Kind.byId(id)?.let { structureIconRes(it) } },
             titleRes = R.string.structure_filter_title,
             emptyRes = R.string.structure_filter_empty,
+            searchHint = activity.getString(R.string.structure_filter_search),
+            showManual = false,
             onPreview = { ids, ex -> mv.setStructureFilter(ids, ex) },
             onDone = { ids, ex ->
                 structureFilter = ids
@@ -3037,6 +3123,7 @@ class MapPageController(
                     mapView?.structureDim = currentDim
                     mapView?.worldSeed = s.seedSourceOrNull()?.worldSeed
                     mapView?.structureDim = currentDim
+                    mapView?.structureVer = effectiveStructureVer()
                     mapView?.showStructures = structuresOn
                     mapView?.setStructureFilter(structureFilter, structureFilterExclude)
                     syncPlayerMarker()
@@ -4267,8 +4354,19 @@ class MapPageController(
                      *    于是「刚打开地图」时 worldSeed 一直是 null，
                      *    结构层提示「读不到世界种子」。
                      */
+                    mapView?.clearStructureBiomeCache()
                     mapView?.worldSeed = s.seedSourceOrNull()?.worldSeed
                     mapView?.structureDim = currentDim
+                    /*
+                     * 版本档位（2026-12-23）。
+                     * 用户：「可以把选择版本给添加进去，这样子就不会说
+                     * 不能选择对应的种子版本而搜索到不对应的版本」。
+                     * 自动档 = 读存档的 InventoryVersion；用户可在结构菜单里改。
+                     */
+                    structureVerAuto = StructureFinder.Version.fromVersionString(
+                        s.worldVersionString()
+                    )
+                    mapView?.structureVer = effectiveStructureVer()
                     mapView?.showStructures = structuresOn
                     mapView?.setStructureFilter(structureFilter, structureFilterExclude)
                     syncPlayerMarker()

@@ -769,7 +769,7 @@ class MapSession private constructor(
     }
 
     /** level.dat 里地图需要的两个字段。 */
-    private class LevelMeta(val seed: Long, val mcLevel: Int)
+    private class LevelMeta(val seed: Long, val mcLevel: Int, val version: String?)
 
     private fun readLevelMeta(): LevelMeta? = try {
         val json = yhjmew.nibnya.nbt.BedrockParser.parse(levelDatFile.absolutePath)
@@ -792,7 +792,7 @@ class MapSession private constructor(
             ?.asJsonObject?.get("v")?.takeIf { it.isJsonPrimitive }
         val version = verEl?.asString
 
-        LevelMeta(seed, SeedTerrainSource.fromVersionString(version))
+        LevelMeta(seed, SeedTerrainSource.fromVersionString(version), version)
     } catch (_: Throwable) {
         null
     }
@@ -1613,6 +1613,9 @@ class MapSession private constructor(
 
     /** 已建好的种子层。**不**触发创建。 */
     fun seedSourceOrNull(): SeedTerrainSource? = seedSource
+
+    /** 存档的版本号（"1.26.70" 这种）；读不到返回 null。结构查找用它选版本档位。 */
+    fun worldVersionString(): String? = runCatching { readLevelMeta()?.version }.getOrNull()
 
     /**
      * 当前会话用的 level.dat 若是**我们自己复制的**，返回它的路径；

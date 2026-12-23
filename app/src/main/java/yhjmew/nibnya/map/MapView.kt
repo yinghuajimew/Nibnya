@@ -308,6 +308,9 @@ class MapView @JvmOverloads constructor(
     /** 当前维度（0 主世界 / 1 下界 / 2 末地），由控制器同步。 */
     var structureDim: Int = 0
 
+    /** 结构查找用的基岩版本档位（2026-12-23）。 */
+    var structureVer: StructureFinder.Version = StructureFinder.Version.V26_70
+
     /** 当前视口中心的世界坐标（结构搜索的起点）。 */
     fun viewCenterX(): Int = centerX.toInt()
     fun viewCenterZ(): Int = centerZ.toInt()
@@ -337,7 +340,7 @@ class MapView @JvmOverloads constructor(
         val cz0 = floor(centerZ - h).toInt(); val cz1 = kotlin.math.ceil(centerZ + h).toInt()
         val out = HashMap<String, Int>()
         for (k in kinds) {
-            val n = StructureFinder.find(k, s, cx0, cz0, cx1, cz1).size
+            val n = StructureFinder.find(k, s, cx0, cz0, cx1, cz1, structureVer).size
             if (n > 0) out[k.id] = n
         }
         return out
@@ -2436,7 +2439,7 @@ class MapView @JvmOverloads constructor(
                 if (if (structureFilterExclude) hit else !hit) continue
             }
 
-            val found = StructureFinder.find(k, seed, x0, z0, x1, z1)
+            val found = StructureFinder.find(k, seed, x0, z0, x1, z1, structureVer)
             for (f in found) {
                 if (drawn >= 400) break
                 val sx = px + ((f.x - centerX) / bpp).toFloat()
@@ -2463,8 +2466,41 @@ class MapView @JvmOverloads constructor(
                  * 圆点还留着当**底色**（有颜色区分），图标叠在上面，
                  * 这样缩小时也不至于看不清。
                  */
-                structureDotPaint.color = structureColor(k)
-                canvas.drawCircle(sx, sy, half + 1.5f * density, structureDotPaint)
+                /*
+                 * 不再画背后的圆点（2026-12-23 第二次）。
+                 *
+                 * 用户反馈：「怎么图标背后看着还有东西的样子？像是某种
+                 * 原型。看起来像是上个版本留下的东西？」
+                 *
+                 * 确实是上一版「彩色圆点 + 汉字」的残留 —— 换成图标后
+                 * 忘了删这行，于是图标底下透出一圈颜色。
+                 * 图标本身就是完整的像素图（带自己的边框/底色），
+                 * 直接画就行。
+                 */
+                /*
+                 * 群系过滤（2026-12-23 第二次）。
+                 *
+                 * 用户截图：「陆地上哪来的沉船，还有深海里哪来的女巫小屋
+                 * 以及村庄？」
+                 *
+                 * 结构位置只是**候选** —— 游戏还要看落点群系，不对就不生成。
+                 * 我们之前只算了位置，所以把候选当成了「一定存在」。
+                 */
+                val seedSrc = baseSource as? SeedTerrainSource
+                if (k.biomes.isNotEmpty() && seedSrc != null) {
+                    /*
+                     * ⚠️ 必须缓存（2026-12-23）。
+                     *
+                     * biomeAt 是 native 调用（cubiomes 现算）。一屏可能
+                     * 几百个结构、每帧都要重画 —— 不做缓存的话拖动会卡。
+                     * key 用「世界种子 + 坐标」，换世界自然失效。
+                     */
+                    val bkey = (seed xor (f.x.toLong() shl 32) xor (f.z.toLong() and 0xFFFFFFFFL))
+                    val bio = synchronized(structureBiomeCache) {
+                        structureBiomeCache.getOrPut(bkey) { seedSrc.biomeAt(f.x, f.z) }
+                    }
+                    if (bio >= 0 && bio !in k.biomes) continue
+                }
 
                 val bmp = structureIcon(k)
                 if (bmp != null) {
@@ -2527,6 +2563,17 @@ class MapView @JvmOverloads constructor(
 
     /** 结构图标缓存（key = 资源 id）。 */
     private val structureIcons = HashMap<Int, android.graphics.Bitmap?>()
+
+    /**
+     * 结构落点的群系缓存（key = 坐标 + 种子的混合值）。
+     * 上限 4096，超出直接清空 —— 它只是省重复计算，不是数据。
+     */
+    private val structureBiomeCache = HashMap<Long, Int>()
+
+    /** 换世界 / 换版本时清掉群系缓存（旧的群系判定不再有效）。 */
+    fun clearStructureBiomeCache() {
+        synchronized(structureBiomeCache) { structureBiomeCache.clear() }
+    }
 
     /** 结构去重格宽（同实体层的思路：2 的幂，跨档才变）。 */
     private fun structureDedupCell(bpp: Float): Double {

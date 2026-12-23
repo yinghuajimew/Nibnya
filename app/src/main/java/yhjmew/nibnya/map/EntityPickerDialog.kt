@@ -57,8 +57,12 @@ object EntityPickerDialog {
          * 所以这里开三个可选参数，不传就是原来的实体行为。
          */
         labels: Map<String, String>? = null,
+        /** 条目图标（结构筛选用结构图标；不传 = 走实体图标表）。 */
+        iconOf: ((String) -> Int?)? = null,
         titleRes: Int = yhjmew.nibnya.R.string.entity_filter_title,
         emptyRes: Int = yhjmew.nibnya.R.string.entity_filter_empty,
+        searchHint: String? = null,
+        showManual: Boolean = true,
         onPreview: (Set<String>, Boolean) -> Unit,
         onDone: (Set<String>, Boolean) -> Unit,
     ) {
@@ -95,7 +99,7 @@ object EntityPickerDialog {
 
         // ── 搜索框 ──
         val search = EditText(ctx).apply {
-            hint = ctx.getString(yhjmew.nibnya.R.string.entity_filter_search)
+            hint = searchHint ?: ctx.getString(yhjmew.nibnya.R.string.entity_filter_search)
             setSingleLine()
             textSize = 14f
         }
@@ -126,6 +130,7 @@ object EntityPickerDialog {
 
         val tvManual = TextView(ctx).apply {
             text = ctx.getString(yhjmew.nibnya.R.string.filter_manual_entity)
+            visibility = if (showManual) View.VISIBLE else View.GONE
             textSize = 13f
             setPadding(dp(ctx, 10), dp(ctx, 6), dp(ctx, 10), dp(ctx, 6))
             setOnClickListener {
@@ -201,7 +206,7 @@ object EntityPickerDialog {
                 val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
                 val idA = shown[i]
                 row.addView(
-                    makeItem(ctx, idA, all[idA] ?: 0, chosen, labels) {
+                    makeItem(ctx, idA, all[idA] ?: 0, chosen, labels, iconOf) {
                         toggle(chosen, idA) { onPreview(it, excludeMode) }
                         rebuild(search.text.toString())
                     },
@@ -210,7 +215,7 @@ object EntityPickerDialog {
                 if (i + 1 < shown.size) {
                     val idB = shown[i + 1]
                     row.addView(
-                        makeItem(ctx, idB, all[idB] ?: 0, chosen, labels) {
+                        makeItem(ctx, idB, all[idB] ?: 0, chosen, labels, iconOf) {
                             toggle(chosen, idB) { onPreview(it, excludeMode) }
                             rebuild(search.text.toString())
                         },
@@ -298,6 +303,7 @@ object EntityPickerDialog {
         count: Int,
         chosen: Set<String>,
         labels: Map<String, String>?,
+        iconOf: ((String) -> Int?)?,
         onClick: () -> Unit,
     ): View {
         val row = LinearLayout(ctx).apply {
@@ -333,7 +339,7 @@ object EntityPickerDialog {
          * 图标：查不到就画一个小圆点。
          * 不能留空 —— 空位会让整行看起来没渲染好。
          */
-        val iconRes = MinecraftIcons.entity(id)
+        val iconRes = iconOf?.invoke(id) ?: MinecraftIcons.entity(id)
         row.addView(if (iconRes != null) {
             ImageView(ctx).apply {
                 setImageResource(iconRes)
