@@ -205,6 +205,19 @@ object StructureFinder {
          * spacing/separation 留 0（占位，不走通用路径）。
          */
         MINESHAFT("mineshaft", 0, 0, 0, true, zhName = "废弃矿井", enName = "Mineshaft"),
+
+        /*
+         * 废弃营地（2026-12-23 第三轮）。
+         *
+         * 普通区域网格 + Java LCG（seedcracker 的 structures.json）：
+         * salt 91231127 / spacing 37 / separation 8 / linear。
+         * 1.26.50+ 才有（Chunkbase 的 supportsWorld 要求 bedrock >= V26_50）。
+         *
+         * 验证：Chunkbase wasm 给出的 149 个营地，按 4-chunk grid
+         * 全都能对上（建筑跨区块，CB 记的是实际放置块）。
+         */
+        ABANDONED_CAMP("abandonedCamp", 91231127, 37, 8, true, javaRng = true,
+            zhName = "废弃营地", enName = "Abandoned Camp"),
         NETHER_FORTRESS("netherFortress", 30084232, 30, 4, true, dim = 1, zhName = "下界要塞", enName = "Nether Fortress"),
         BASTION("bastion", 30084232, 30, 4, true, dim = 1, zhName = "堡垒遗迹", enName = "Bastion"),
         END_CITY("endCity", 10387313, 20, 11, false, dim = 2, zhName = "末地城", enName = "End City"),
