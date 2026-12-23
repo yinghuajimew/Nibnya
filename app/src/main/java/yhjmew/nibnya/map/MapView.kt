@@ -2553,6 +2553,9 @@ class MapView @JvmOverloads constructor(
             StructureFinder.Kind.END_CITY -> R.drawable.ic_struct_end_city
             StructureFinder.Kind.STRONGHOLD -> R.drawable.ic_struct_stronghold
             StructureFinder.Kind.BURIED_TREASURE -> R.drawable.ic_struct_buried_treasure
+            StructureFinder.Kind.DESERT_WELL -> R.drawable.ic_struct_desert_well
+            StructureFinder.Kind.AMETHYST_GEODE -> R.drawable.ic_struct_amethyst
+            StructureFinder.Kind.RUINED_PORTAL_NETHER -> R.drawable.ic_struct_ruined_portal
         }
         return structureIcons.getOrPut(res) {
             try {
@@ -2608,6 +2611,9 @@ class MapView @JvmOverloads constructor(
         StructureFinder.Kind.END_CITY -> 0xFF6A1B9A.toInt()
         StructureFinder.Kind.STRONGHOLD -> 0xFFC62828.toInt()
         StructureFinder.Kind.BURIED_TREASURE -> 0xFF8D6E63.toInt()
+        StructureFinder.Kind.DESERT_WELL -> 0xFFD4A53A.toInt()
+        StructureFinder.Kind.AMETHYST_GEODE -> 0xFF7E57C2.toInt()
+        StructureFinder.Kind.RUINED_PORTAL_NETHER -> 0xFF7B1FA2.toInt()
     }
 
     /** 圆点上的单字母缩写。 */
@@ -2632,6 +2638,9 @@ class MapView @JvmOverloads constructor(
         StructureFinder.Kind.END_CITY -> "城"
         StructureFinder.Kind.STRONGHOLD -> "堡"
         StructureFinder.Kind.BURIED_TREASURE -> "宝"
+        StructureFinder.Kind.DESERT_WELL -> "井"
+        StructureFinder.Kind.AMETHYST_GEODE -> "紫"
+        StructureFinder.Kind.RUINED_PORTAL_NETHER -> "门"
     }
 
     private val structureDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

@@ -173,6 +173,13 @@ object StructureFinder {
             biomes = intArrayOf(12, 30, 179)),
         TRIAL_CHAMBER("trialChamber", 94251327, 34, 12, true, javaRng = true, zhName = "试炼之地", enName = "Trial Chamber"),
         RUINED_PORTAL("ruinedPortal", 40552231, 40, 15, true, zhName = "废弃传送门", enName = "Ruined Portal"),
+        /*
+         * 下界废弃传送门（2026-12-23 补）。
+         * spacing 25 / separation 10（主世界是 40/15）——
+         * 来自 MCBE-seedcracker 的 structures.json。
+         */
+        RUINED_PORTAL_NETHER("ruinedPortalNether", 40552231, 25, 10, true, dim = 1,
+            zhName = "废弃传送门（下界）", enName = "Ruined Portal (Nether)"),
         SHIPWRECK("shipwreck", 165745295, 24, 4, true, zhName = "沉船", enName = "Shipwreck",
             biomes = intArrayOf(16, 26, 25, 0, 24, 46, 49, 45, 48, 10, 50, 44)),
         OCEAN_RUIN("oceanRuin", 14357621, 20, 8, true, zhName = "海底废墟", enName = "Ocean Ruin",
@@ -187,7 +194,17 @@ object StructureFinder {
             biomes = intArrayOf(190)),
         TRAIL_RUIN("trailRuin", 83469867, 34, 8, true, zhName = "古迹废墟", enName = "Trail Ruin",
             biomes = intArrayOf(1, 5, 12, 30, 35, 36, 179, 163, 186, 192, 185)),
-        MINESHAFT("mineshaft", 30084232, 30, 4, true, zhName = "废弃矿井", enName = "Mineshaft"),
+        /*
+         * 废弃矿井：**不走区域网格**，是 carver RNG 逐区块判定
+         * （2026-12-23 发现）。
+         *
+         * 之前按「spacing 30 / salt 30084232」算，那是错的 ——
+         * 查 Chunkbase 的 wasm 输出发现坐标对不上，才会去翻
+         * MCBE-seedcracker 的实现。见 [perChunk]。
+         *
+         * spacing/separation 留 0（占位，不走通用路径）。
+         */
+        MINESHAFT("mineshaft", 0, 0, 0, true, zhName = "废弃矿井", enName = "Mineshaft"),
         NETHER_FORTRESS("netherFortress", 30084232, 30, 4, true, dim = 1, zhName = "下界要塞", enName = "Nether Fortress"),
         BASTION("bastion", 30084232, 30, 4, true, dim = 1, zhName = "堡垒遗迹", enName = "Bastion"),
         END_CITY("endCity", 10387313, 20, 11, false, dim = 2, zhName = "末地城", enName = "End City"),
@@ -214,6 +231,27 @@ object StructureFinder {
         BURIED_TREASURE("buriedTreasure", 16842397, 4, 2, false,
             zhName = "埋藏的宝藏", enName = "Buried Treasure",
             biomes = intArrayOf(16, 26, 25, 15)),
+
+        /*
+         * 以下是「逐区块」结构（2026-12-23 补，第二轮）。
+         *
+         * 它们不走区域网格（region grid），而是**每个区块**用
+         * decoration / carver RNG 判一次。算法来自开源项目
+         * Alist2930/MCBE-seedcracker 的 core/native_src/crack_low32.c
+         * （注释里写明是对真实存档验证过的），并用 Chunkbase 的 wasm
+         * 引擎逐点核过：
+         *
+         *   沙漠水井  121/121  ✓
+         *   紫水晶洞  54872/54872 ✓
+         *   废弃矿井  5766/5766 ✓
+         *
+         * 它们都只看世界种子的**低 32 位**（MT19937 的 setSeed 会截断）。
+         */
+        DESERT_WELL("desertWell", 0, 0, 0, true,
+            zhName = "沙漠水井", enName = "Desert Well",
+            biomes = intArrayOf(2)),          // desert
+        AMETHYST_GEODE("amethystGeode", 0, 0, 0, true,
+            zhName = "紫水晶洞", enName = "Amethyst Geode"),
         ;
 
         companion object {
@@ -287,6 +325,118 @@ object StructureFinder {
         }
     }
 
+    // ────────────────────────────────────────────────────────────
+    // 逐区块结构（2026-12-23，第二轮）
+    //
+    // 沙漠水井 / 紫水晶洞 / 废弃矿井 不走区域网格，而是**每个区块**
+    // 掷一次骰子。算法来自 Alist2930/MCBE-seedcracker 的
+    // core/native_src/crack_low32.c（注释里写明对真实存档验证过），
+    // 我又用 Chunkbase 的 wasm 引擎逐点核过：
+    //
+    //   沙漠水井  121 / 121   ✓
+    //   紫水晶洞  54872 / 54872 ✓
+    //   废弃矿井  5766 / 5766 ✓
+    //
+    // 它们只看世界种子的**低 32 位**（MT19937.setSeed 会截断）。
+    // ────────────────────────────────────────────────────────────
+
+    /**
+     * 给逐区块结构生成「段内种子」用的前两个 MT(w) 输出（各右移 1 位）。
+     *
+     * ⚠️ 一定要缓存（2026-12-23）：这一对值只取决于世界种子，
+     * 而 [perChunkAt] 每个区块都要用 —— 不缓存的话每区块都要重建一次
+     * 624 项的 MT 状态（一屏上万个区块 = 白算几千万次）。
+     */
+    private fun decoAB(seed: Long): LongArray {
+        val key = seed.toInt()
+        decoAbCache[key]?.let { return it }
+        val m = Mt19937(key)
+        // 注意：这里要的是「右移 1 位」后的原始输出，不是 24 位浮点
+        val a = (m.nextInt().toLong() and 0xFFFFFFFFL) ushr 1
+        val b = (m.nextInt().toLong() and 0xFFFFFFFFL) ushr 1
+        val r = longArrayOf(a, b)
+        synchronized(decoAbCache) {
+            if (decoAbCache.size > 4) decoAbCache.clear()
+            decoAbCache[key] = r
+        }
+        return r
+    }
+
+    private val decoAbCache = HashMap<Int, LongArray>()
+
+    /**
+     * decoration RNG 的段种子（setDecorationSeed 的等价物）。
+     *
+     * ```c
+     * ds = (cx * (a|1) + cz * (b|1)) ^ w;
+     * ds = ((ds>>2) + (ds<<6) + salt - 1640531527) ^ ds;
+     * ```
+     */
+    private fun decoSeed(w: Int, cx: Int, cz: Int, salt: Int, a: Long, b: Long): Int {
+        var ds = ((cx.toLong() * (a or 1L) + cz.toLong() * (b or 1L)) xor
+            (w.toLong() and 0xFFFFFFFFL)).toInt()
+        return (((ds ushr 2) + (ds shl 6) + salt - 1640531527) xor ds)
+    }
+
+    /** 无符号取模（MT 的输出当 uint32 用）。 */
+    private fun umod(v: Int, n: Int): Int =
+        ((v.toLong() and 0xFFFFFFFFL) % n).toInt()
+
+    /**
+     * 逐区块结构在**某一区块**的落点；不是这里生成则返回 null。
+     *
+     * 返回的是**方块**坐标。
+     */
+    fun perChunkAt(kind: Kind, seed: Long, cx: Int, cz: Int): Pair<Int, Int>? {
+        val w = seed.toInt()
+        val ab = decoAB(seed)
+        val a = ab[0]; val b = ab[1]
+        return when (kind) {
+            Kind.DESERT_WELL -> {
+                // salt -1160484816
+                val ds = decoSeed(w, cx, cz, -1160484816, a, b)
+                val m = Mt19937(ds)
+                if (umod(m.nextInt(), 500) != 0) return null
+                // 顺序：先 dz 再 dx（真实游戏顺序，见 seedcracker 注释）
+                val dz = umod(m.nextInt(), 16)
+                val dx = umod(m.nextInt(), 16)
+                Pair(cx * 16 + dx, cz * 16 + dz)
+            }
+
+            Kind.AMETHYST_GEODE -> {
+                // salt 1974035328；1.18+ rarity 24（1.17 是 53）
+                val ds = decoSeed(w, cx, cz, 1974035328, a, b)
+                val m = Mt19937(ds)
+                if (umod(m.nextInt(), 24) != 0) return null
+                // 位置固定：区块角 + (4,4)
+                Pair(cx * 16 + 4, cz * 16 + 4)
+            }
+
+            Kind.MINESHAFT -> {
+                // carver RNG：carver = (cx*a) ^ (cz*b) ^ w（注意是 a/b 原值）
+                val carver = ((cx.toLong() * a) xor (cz.toLong() * b) xor
+                    (w.toLong() and 0xFFFFFFFFL)).toInt()
+                val m = Mt19937(carver)
+                m.nextInt()                        // skip 1
+                // nextFloat() < 0.004
+                // 0.004 * 2^32 = 17179869.184，float 舍入后阈值是 17179870
+                if ((m.nextInt().toLong() and 0xFFFFFFFFL) >= 17179870L) return null
+                // nextInt(80) < max(|cx|, |cz|)
+                val d = maxOf(kotlin.math.abs(cx), kotlin.math.abs(cz))
+                if (umod(m.nextInt(), 80) >= d) return null
+                Pair(cx * 16 + 8, cz * 16 + 8)
+            }
+
+            else -> null
+        }
+    }
+
+    /** 这个 Kind 是不是逐区块结构。 */
+    fun isPerChunk(kind: Kind): Boolean = when (kind) {
+        Kind.DESERT_WELL, Kind.AMETHYST_GEODE, Kind.MINESHAFT -> true
+        else -> false
+    }
+
     /**
      * 要塞（Stronghold）的纯公式版（Chunkbase 的 `kc`）。
      *
@@ -356,6 +506,29 @@ object StructureFinder {
         val x0 = minOf(minX, maxX); val x1 = maxOf(minX, maxX)
         val z0 = minOf(minZ, maxZ); val z1 = maxOf(minZ, maxZ)
 
+        /*
+         * 逐区块结构（2026-12-23）：不在区域网格里，每个区块判一次。
+         * 见 [perChunkAt]。
+         */
+        if (isPerChunk(kind)) {
+            val out = ArrayList<Found>()
+            val cx0 = Math.floorDiv(x0, 16) - 1
+            val cx1 = Math.floorDiv(x1, 16) + 1
+            val cz0 = Math.floorDiv(z0, 16) - 1
+            val cz1 = Math.floorDiv(z1, 16) + 1
+            // 安全阀：一屏最多这么多区块（避免大范围时爆）
+            if ((cx1 - cx0 + 1).toLong() * (cz1 - cz0 + 1) > 65536L) return out
+            for (cz in cz0..cz1) {
+                for (cx in cx0..cx1) {
+                    val p = perChunkAt(kind, seed, cx, cz) ?: continue
+                    if (p.first in x0..x1 && p.second in z0..z1) {
+                        out.add(Found(kind, p.first, p.second, cx, cz))
+                    }
+                }
+            }
+            return out
+        }
+
         val p = paramsOf(kind, ver)
         /*
          * 要塞的 tile 是 200 区块（不是 spacing 区块）。
@@ -408,6 +581,26 @@ object StructureFinder {
          * 所以按 region 数量算出来再逐个算位置 —— 比按方块扫描快得多
          * （方块级扫描在 radius=10000 时要查 4 亿个点）。
          */
+        if (isPerChunk(kind)) {
+            val out = ArrayList<Found>()
+            val cx0 = Math.floorDiv(centerX - radius, 16) - 1
+            val cx1 = Math.floorDiv(centerX + radius, 16) + 1
+            val cz0 = Math.floorDiv(centerZ - radius, 16) - 1
+            val cz1 = Math.floorDiv(centerZ + radius, 16) + 1
+            if ((cx1 - cx0 + 1).toLong() * (cz1 - cz0 + 1) > 65536L) return out
+            for (cz in cz0..cz1) {
+                for (cx in cx0..cx1) {
+                    val p = perChunkAt(kind, seed, cx, cz) ?: continue
+                    val dx = (p.first - centerX).toLong()
+                    val dz = (p.second - centerZ).toLong()
+                    if (dx * dx + dz * dz > radius.toLong() * radius.toLong()) continue
+                    out.add(Found(kind, p.first, p.second, cx, cz))
+                }
+            }
+            out.sortBy { val dx = (it.x - centerX).toLong(); val dz = (it.z - centerZ).toLong(); dx * dx + dz * dz }
+            return if (out.size > limit) ArrayList(out.subList(0, limit)) else out
+        }
+
         val cell = if (kind == Kind.STRONGHOLD) 200 * 16
                    else paramsOf(kind, ver).spacing * 16
         val r0 = Math.floorDiv(centerX - radius, cell) - 1

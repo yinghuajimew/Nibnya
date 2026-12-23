@@ -1590,6 +1590,9 @@ class MapPageController(
         StructureFinder.Kind.END_CITY -> R.drawable.ic_struct_end_city
         StructureFinder.Kind.STRONGHOLD -> R.drawable.ic_struct_stronghold
         StructureFinder.Kind.BURIED_TREASURE -> R.drawable.ic_struct_buried_treasure
+        StructureFinder.Kind.DESERT_WELL -> R.drawable.ic_struct_desert_well
+        StructureFinder.Kind.AMETHYST_GEODE -> R.drawable.ic_struct_amethyst
+        StructureFinder.Kind.RUINED_PORTAL_NETHER -> R.drawable.ic_struct_ruined_portal
     }
 
 
