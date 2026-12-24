@@ -2559,6 +2559,11 @@ class MapView @JvmOverloads constructor(
             StructureFinder.Kind.ABANDONED_CAMP -> R.drawable.ic_struct_abandoned_camp
             StructureFinder.Kind.RAVINE -> R.drawable.ic_struct_ravine
             StructureFinder.Kind.DUNGEON -> R.drawable.ic_struct_dungeon
+            StructureFinder.Kind.FOSSIL -> R.drawable.ic_struct_fossil
+            StructureFinder.Kind.FOSSIL_NETHER -> R.drawable.ic_struct_fossil_ghast
+            StructureFinder.Kind.ORE_VEIN -> R.drawable.ic_struct_amethyst
+            StructureFinder.Kind.CAVE -> R.drawable.ic_struct_ravine
+            StructureFinder.Kind.LAVA_POOL -> R.drawable.ic_struct_lava
         }
         return structureIcons.getOrPut(res) {
             try {
@@ -2620,6 +2625,11 @@ class MapView @JvmOverloads constructor(
         StructureFinder.Kind.ABANDONED_CAMP -> 0xFF8D6E63.toInt()
         StructureFinder.Kind.RAVINE -> 0xFF546E7A.toInt()
         StructureFinder.Kind.DUNGEON -> 0xFF8D6E63.toInt()
+        StructureFinder.Kind.FOSSIL -> 0xFF9E9E9E.toInt()
+        StructureFinder.Kind.FOSSIL_NETHER -> 0xFF7E57C2.toInt()
+        StructureFinder.Kind.ORE_VEIN -> 0xFF00695C.toInt()
+        StructureFinder.Kind.CAVE -> 0xFF455A64.toInt()
+        StructureFinder.Kind.LAVA_POOL -> 0xFFE65100.toInt()
     }
 
     /** 圆点上的单字母缩写。 */
@@ -2650,6 +2660,11 @@ class MapView @JvmOverloads constructor(
         StructureFinder.Kind.ABANDONED_CAMP -> "营"
         StructureFinder.Kind.RAVINE -> "峡"
         StructureFinder.Kind.DUNGEON -> "牢"
+        StructureFinder.Kind.FOSSIL -> "骨"
+        StructureFinder.Kind.FOSSIL_NETHER -> "骨"
+        StructureFinder.Kind.ORE_VEIN -> "矿"
+        StructureFinder.Kind.CAVE -> "洞"
+        StructureFinder.Kind.LAVA_POOL -> "浆"
     }
 
     private val structureDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

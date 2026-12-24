@@ -177,6 +177,33 @@ class SeedTerrainSource(
             }
         }
 
+        /**
+         * 调 Chunkbase 引擎（wasm2c 编进 so）做各种结构的 find。
+         *
+         * @param version Chunkbase 的 bedrockVersion 码（如 267000）
+         * @param kind    0=地牢 1=化石 2=下界化石 3=矿脉 4=洞穴 5=岩浆池
+         * @return JSON 字符串（由 wasm 侧原样给出）；失败返回 null
+         *
+         * 见 nibnya_wasm.c 的 [nativeWasmFind]。
+         */
+        fun wasmFind(
+            seed: Long, version: Int, kind: Int,
+            x: Int, z: Int, sizeX: Int, sizeZ: Int,
+        ): String? {
+            if (!available) return null
+            return try {
+                nativeWasmFind(seed, version, 2, kind, x, z, sizeX, sizeZ)
+            } catch (t: Throwable) {
+                Log.w(TAG, "wasmFind 失败 kind=$kind", t)
+                null
+            }
+        }
+
+        private external fun nativeWasmFind(
+            seed: Long, version: Int, edition: Int, kind: Int,
+            x: Int, z: Int, sizeX: Int, sizeZ: Int,
+        ): String?
+
         /** native 统计：{成功瓦片数, 失败瓦片数, 累计毫秒}。失败返回 null。 */
         fun stats(): LongArray? {
             if (!available) return null

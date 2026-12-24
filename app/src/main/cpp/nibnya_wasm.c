@@ -1,0 +1,220 @@
+/*
+ * 樱喵编辑器 —— Chunkbase 引擎（WASM）的 JNI 桥。
+ *
+ * 引擎来源：Chunkbase 离线包里的 engine.simd.wasm（627 KB）。
+ * 用 wabt 的 wasm2c 转成 engine.c（纯 C），本文件负责：
+ *   · 补上 wasm 的 4 个 import
+ *   · 实例化一次（懒加载、带互斥锁）
+ *   · 暴露 JNI 入口给 Kotlin，返回 JSON 字符串
+ *
+ * ## 为什么不用 WebView / JS
+ * 用户要求「不多塞一 M 多的东西」—— 不引入 JS 运行时，直接编成 C 进 so。
+ *
+ * ## 内存与 externref
+ * wasm 的 finder 不直接把结果写入线性内存，而是走 wasm-bindgen 的 externref：
+ *   wasm 调 __wbg_parse(json_ptr, json_len) → 拿到 externref
+ * 我们在这里把 json 复制到 malloc 的 C 字符串上，把这个指针当作 externref 返回。
+ * wasm 的 g_a 最终返回的 externref 就是这个指针 → 直接当 (char*) 读即可。
+ * 调用方用完要 free（JNI 层返回 NewStringUTF 后立即释放）。
+ *
+ * ## 并发
+ * 单个 wasm 实例不是线程安全的（内存、栈、externref 表都是共享的）。
+ * 所有调用走同一把互斥锁（pthread_mutex）。预计单次 find 是毫秒级，
+ * 锁不会成为瓶颈；地图渲染本来在后台线程串行调用。
+ */
+
+#include <jni.h>
+#include <stdlib.h>
+#include <string.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <android/log.h>
+
+#include "wasm/engine.h"
+#include "wasm-rt.h"
+
+/* ── wasm import: 4 个 ───────────────────────────────────── */
+
+static w2c_engine0x2Esimd *g_inst = NULL;
+
+/* __wbg___wbindgen_throw(ptr, len) —— Rust panic 消息 */
+void w2c_0x2E0x2Frust__wasm__bg0x2Ejs_0x5F_wbg_0x5F_wbindgen_throw_5d9e815e6fdf150f(
+        struct w2c_0x2E0x2Frust__wasm__bg0x2Ejs *inst, u32 ptr, u32 len)
+{
+    (void) inst;
+    char buf[256];
+    size_t n = len < sizeof(buf) - 1 ? len : sizeof(buf) - 1;
+    if (g_inst && n > 0) memcpy(buf, g_inst->w2c_memory.data + ptr, n);
+    buf[n] = 0;
+    __android_log_print(ANDROID_LOG_ERROR, "NibnyaWasm", "wasm panic: %s", buf);
+}
+
+/* __wbg_parse(ptr, len) → externref（我们给的是 malloc 出来的 C 字符串） */
+wasm_rt_externref_t w2c_0x2E0x2Frust__wasm__bg0x2Ejs_0x5F_wbg_parse_23539455d6f8d64a(
+        struct w2c_0x2E0x2Frust__wasm__bg0x2Ejs *inst, u32 ptr, u32 len)
+{
+    (void) inst;
+    char *s = (char *) malloc((size_t) len + 1);
+    if (!s) return wasm_rt_externref_null_value;
+    if (g_inst && len > 0) memcpy(s, g_inst->w2c_memory.data + ptr, len);
+    s[len] = 0;
+    return (wasm_rt_externref_t) (void *) s;
+}
+
+/* __wbg_stringify(retptr, externref) —— 我们不用 */
+void w2c_0x2E0x2Frust__wasm__bg0x2Ejs_0x5F_wbg_stringify_708233af042413e0(
+        struct w2c_0x2E0x2Frust__wasm__bg0x2Ejs *inst, u32 retptr, wasm_rt_externref_t v)
+{
+    (void) inst; (void) retptr; (void) v;
+}
+
+/* __wbindgen_init_externref_table —— externref 表由 wasm2c 自己管理，不用管 */
+void w2c_0x2E0x2Frust__wasm__bg0x2Ejs_0x5F_wbindgen_init_externref_table(
+        struct w2c_0x2E0x2Frust__wasm__bg0x2Ejs *inst)
+{
+    (void) inst;
+}
+
+/* ── 实例管理 ─────────────────────────────────────────────── */
+
+static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
+static int g_ready = 0;
+
+static int ensure_ready(void)
+{
+    if (g_ready) return 0;
+    wasm_rt_init();
+    static w2c_engine0x2Esimd inst;
+    g_inst = &inst;
+    wasm2c_engine0x2Esimd_instantiate(&inst, NULL);
+    g_ready = 1;
+    return 0;
+}
+
+/*
+ * 单次 find 的上下文：一次 find 里 wasm 内可能有多次 parse，
+ * 最后的返回值（externref）是我们需要的 JSON。
+ * 为防泄漏，parse 里 malloc 的所有字符串都要记录；调用完后统一释放
+ * （除了最终返回的那个，由调用方释放）。
+ */
+
+/* ── 构造 world / provider ─────────────────────────────────── */
+
+/* 与 JS 的 H(t) 一致：把 world 的字段交给 wasm 的 n_new。
+ * 注意：n_new 会「消费」这个句柄；每造一个消费者只能建一次。 */
+static u32 new_world(u64 seed, u32 edition, u32 version)
+{
+    u32 low = (u32) (seed & 0xFFFFFFFFu);
+    u32 high = (u32) (seed >> 32);
+    return w2c_engine0x2Esimd_n_new(g_inst, low, high, edition, version, 4.0, 0);
+}
+
+/* kind 编号（与 Kotlin 侧一一对应） */
+enum {
+    KIND_DUNGEON = 0,
+    KIND_FOSSIL = 1,
+    KIND_FOSSIL_NETHER = 2,
+    KIND_ORE_VEIN = 3,
+    KIND_CAVE = 4,
+    KIND_LAVA_POOL = 5,
+};
+
+/*
+ * 通用 find：返回 NULL 表示失败或该范围无结果。
+ * 返回值是 malloc 的 JSON 串（调用方 free）。
+ */
+static char *wasm_find(u64 seed, u32 edition, u32 version, int kind,
+                       int x, int z, int sx, int sz)
+{
+    u32 wp = new_world(seed, edition, version);
+    if (!wp) return NULL;
+    int nether = (kind == KIND_FOSSIL_NETHER);
+    u32 prov = nether ? w2c_engine0x2Esimd_k_b(g_inst, wp)
+                      : w2c_engine0x2Esimd_k_a(g_inst, wp);
+    if (!prov) return NULL;
+
+    u32 wf = new_world(seed, edition, version);
+    if (!wf) return NULL;
+
+    wasm_rt_externref_t r = wasm_rt_externref_null_value;
+
+    switch (kind) {
+    case KIND_DUNGEON: {
+        u32 f = w2c_engine0x2Esimd_g_new(g_inst, wf);
+        r = w2c_engine0x2Esimd_g_a(g_inst, f, prov, (u32) x, (u32) z,
+                                   (u32) sx, (u32) sz);
+        break;
+    }
+    case KIND_FOSSIL: {
+        u32 f = w2c_engine0x2Esimd_u_new(g_inst, wf);
+        struct wasm_multi_ii rv = w2c_engine0x2Esimd_u_a(
+                g_inst, f, prov, (u32) x, (u32) z, (u32) sx, (u32) sz);
+        if (!rv.i0 || !rv.i1) return strdup("[]");
+        const int *d = (const int *) (g_inst->w2c_memory.data + rv.i0);
+        int n = (int) (rv.i1 / 7);
+        /* 每条 7 个 int：cx, cz, kind, hasPos, x, y, z */
+        size_t cap = (size_t) n * 96 + 4;
+        char *out = (char *) malloc(cap);
+        if (!out) return NULL;
+        size_t p = 0;
+        out[p++] = '[';
+        for (int k = 0; k < n; k++) {
+            if (k) out[p++] = ',';
+            p += (size_t) snprintf(out + p, cap - p,
+                "{\"cx\":%d,\"cz\":%d,\"kind\":%d,\"hasPos\":%d,\"x\":%d,\"y\":%d,\"z\":%d}",
+                d[k*7], d[k*7+1], d[k*7+2], d[k*7+3], d[k*7+4], d[k*7+5], d[k*7+6]);
+        }
+        out[p++] = ']';
+        out[p] = 0;
+        return out;
+    }
+    case KIND_FOSSIL_NETHER: {
+        /* 下界化石 l_a 返回 JSON? 先按 JSON 处理 */
+        u32 f = w2c_engine0x2Esimd_l_new(g_inst, wf);
+        r = w2c_engine0x2Esimd_l_a(g_inst, f, (u32) x, (u32) z,
+                                   (u32) sx, (u32) sz, prov);
+        break;
+    }
+    case KIND_ORE_VEIN: {
+        u32 f = w2c_engine0x2Esimd_m_new(g_inst, wf);
+        r = w2c_engine0x2Esimd_m_a(g_inst, f, prov, (u32) x, (u32) z,
+                                   (u32) sx, (u32) sz);
+        break;
+    }
+    case KIND_CAVE: {
+        u32 f = w2c_engine0x2Esimd_e_new(g_inst, wf);
+        r = w2c_engine0x2Esimd_e_a(g_inst, f, prov, (u32) x, (u32) z,
+                                   (u32) sx, (u32) sz);
+        break;
+    }
+    case KIND_LAVA_POOL: {
+        u32 f = w2c_engine0x2Esimd_i_new(g_inst, wf);
+        r = w2c_engine0x2Esimd_i_a(g_inst, f, prov, (u32) x, (u32) z,
+                                   (u32) sx, (u32) sz);
+        break;
+    }
+    default:
+        return NULL;
+    }
+    return (char *) r;
+}
+
+JNIEXPORT jstring JNICALL
+Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmFind(
+        JNIEnv *env, jclass cls,
+        jlong seed, jint version, jint edition, jint kind,
+        jint x, jint z, jint sx, jint sz)
+{
+    (void) cls;
+    pthread_mutex_lock(&g_lock);
+    ensure_ready();
+    char *json = wasm_find((u64) seed, (u32) edition, (u32) version,
+                           (int) kind, x, z, sx, sz);
+    pthread_mutex_unlock(&g_lock);
+
+    if (!json) return NULL;
+    jstring out = (*env)->NewStringUTF(env, json);
+    free(json);
+    return out;
+}

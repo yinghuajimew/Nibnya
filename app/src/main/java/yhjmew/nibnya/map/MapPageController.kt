@@ -1596,6 +1596,11 @@ class MapPageController(
         StructureFinder.Kind.ABANDONED_CAMP -> R.drawable.ic_struct_abandoned_camp
         StructureFinder.Kind.RAVINE -> R.drawable.ic_struct_ravine
         StructureFinder.Kind.DUNGEON -> R.drawable.ic_struct_dungeon
+        StructureFinder.Kind.FOSSIL -> R.drawable.ic_struct_fossil
+        StructureFinder.Kind.FOSSIL_NETHER -> R.drawable.ic_struct_fossil_ghast
+        StructureFinder.Kind.ORE_VEIN -> R.drawable.ic_struct_amethyst
+        StructureFinder.Kind.CAVE -> R.drawable.ic_struct_ravine
+        StructureFinder.Kind.LAVA_POOL -> R.drawable.ic_struct_lava
     }
 
 

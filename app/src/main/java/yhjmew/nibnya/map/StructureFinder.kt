@@ -283,6 +283,23 @@ object StructureFinder {
          */
         DUNGEON("dungeon", 0, 0, 0, true,
             zhName = "地牢", enName = "Dungeon"),
+
+        /*
+         * 以下是「Chunkbase 引擎」版结构（2026-12-24）。
+         *
+         * 它们都需要 **方块级地形**（洞穴/空气/石头），cubiomes 做不了。
+         * 实现方式：把 Chunkbase 的 engine.simd.wasm 用 wasm2c 转成 C
+         * 编进 so（见 cpp/wasm/），通过 SeedTerrainSource.wasmFind 调。
+         * 所以这些结构的 [StructureFinder.find] 会走 wasm 分支。
+         *
+         * spacing/separation 留 0（不走区域网格）。
+         */
+        FOSSIL("fossil", 0, 0, 0, true, zhName = "化石", enName = "Fossil"),
+        FOSSIL_NETHER("fossilNether", 0, 0, 0, true, dim = 1,
+            zhName = "下界化石", enName = "Nether Fossil"),
+        ORE_VEIN("oreVein", 0, 0, 0, true, zhName = "矿脉", enName = "Ore Vein"),
+        CAVE("cave", 0, 0, 0, true, zhName = "洞穴", enName = "Cave"),
+        LAVA_POOL("lavaPool", 0, 0, 0, true, zhName = "岩浆池", enName = "Lava Pool"),
         ;
 
         companion object {
@@ -622,6 +639,104 @@ object StructureFinder {
      * @param minX 最小方块 X（可小于 maxX，自动交换）
      * @return 按到 (centerX,centerZ) 距离排序的结果
      */
+    /**
+     * 走 wasm 引擎的结构（化石/下界化石/矿脉/洞穴/岩浆池）。
+     *
+     * ## 为什么单独一条路
+     * 这些都是「要方块级地形」的结构 —— 群系/高度不够（cubiomes 做不了）。
+     * 所以我们把 Chunkbase 的 engine.simd.wasm（wasm2c 转 C）编进 so，
+     * 经 [SeedTerrainSource.wasmFind] 取 JSON 结果。
+     *
+     * @return 方块坐标列表；失败或没有返回空
+     */
+    private fun wasmFindKinds(): Set<Kind> = setOf(
+        Kind.DUNGEON, Kind.FOSSIL, Kind.FOSSIL_NETHER, Kind.ORE_VEIN, Kind.CAVE, Kind.LAVA_POOL,
+    )
+
+    /** JNI 的 kind 编号（与 nibnya_wasm.c 的 enum 一致）。 */
+    private fun wasmKindId(kind: Kind): Int = when (kind) {
+        Kind.DUNGEON -> 0
+        Kind.FOSSIL -> 1
+        Kind.FOSSIL_NETHER -> 2
+        Kind.ORE_VEIN -> 3
+        Kind.CAVE -> 4
+        Kind.LAVA_POOL -> 5
+        else -> -1
+    }
+
+    /** Chunkbase 的 bedrockVersion 码（与 [Version] 的 code 一致）。 */
+    private fun wasmVersion(ver: Version): Int = ver.code
+
+    /**
+     * 调 wasm 引擎 find 并解析 JSON。
+     *
+     * @param cx/cz 区块坐标，sx/sz 区块数
+     * @return 原始 JSON 里的条目 (x,z) 列表
+     */
+    /** wasm find 结果缓存（key → 结果）。上限 256，超出直接清空。 */
+    private val wasmCache = object : LinkedHashMap<String, List<Pair<Int, Int>>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Pair<Int, Int>>>?) =
+            size > 256
+    }
+
+    private fun wasmFind(
+        kind: Kind, seed: Long, cx: Int, cz: Int, sx: Int, sz: Int, ver: Version,
+    ): List<Pair<Int, Int>> {
+        val key = "$seed|${ver.code}|${kind.id}|$cx|$cz|$sx|$sz"
+        synchronized(wasmCache) {
+            wasmCache[key]?.let { return it }
+        }
+        val json = SeedTerrainSource.wasmFind(
+            seed, wasmVersion(ver), wasmKindId(kind), cx, cz, sx, sz,
+        ) ?: return emptyList()
+        val pts = parseWasmJson(kind, json)
+        synchronized(wasmCache) { wasmCache[key] = pts }
+        return pts
+    }
+
+    /**
+     * 解析 wasm finder 的 JSON。
+     *
+     * 各结构的字段不同：
+     *   地牢   [{"x":..,"y":..,"z":..,"dungeon_type":"ZOMBIE"}]
+     *   化石   [{"cx":..,"cz":..,"kind":1|2,"hasPos":0|1,"x":..,"y":..,"z":..}]
+     *   矿脉   [{"min":[..],"max":[..],"reference":{"pos":[..]},..}]  （reference 是参考点）
+     *   洞穴   [{"min":[..],"max":[..],"reference":{"pos":[..],"value":..},"count":..}]
+     *   岩浆池 [{"type":..,"pos":[..],..}]
+     *
+     * 我们只关心 (x,z)：能取参考点/reference 就取它，化石取区块中心。
+     */
+    private fun parseWasmJson(kind: Kind, json: String): List<Pair<Int, Int>> {
+        return try {
+            val arr = org.json.JSONArray(json)
+            val out = ArrayList<Pair<Int, Int>>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                var x = Int.MIN_VALUE; var z = Int.MIN_VALUE
+                if (o.has("x")) x = o.optInt("x", Int.MIN_VALUE)
+                if (o.has("z")) z = o.optInt("z", Int.MIN_VALUE)
+                if (x == Int.MIN_VALUE || z == Int.MIN_VALUE) {
+                    // reference.pos / reference(数组) / pos / min
+                    val pos = o.optJSONObject("reference")?.optJSONArray("pos")
+                        ?: o.optJSONArray("reference")
+                        ?: o.optJSONArray("pos")
+                        ?: o.optJSONArray("min")
+                    if (pos != null && pos.length() >= 3) {
+                        x = pos.optInt(0); z = pos.optInt(2)
+                    }
+                }
+                if (kind == Kind.FOSSIL && (x == Int.MIN_VALUE || z == Int.MIN_VALUE)) {
+                    x = o.optInt("cx") * 16 + 8
+                    z = o.optInt("cz") * 16 + 8
+                }
+                if (x != Int.MIN_VALUE && z != Int.MIN_VALUE) out.add(Pair(x, z))
+            }
+            out
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
     fun find(
         kind: Kind,
         seed: Long,
@@ -630,6 +745,20 @@ object StructureFinder {
     ): List<Found> {
         val x0 = minOf(minX, maxX); val x1 = maxOf(minX, maxX)
         val z0 = minOf(minZ, maxZ); val z1 = maxOf(minZ, maxZ)
+
+        /* wasm 引擎的结构（化石/矿脉/洞穴/岩浆池）走单独的通道 */
+        if (kind in wasmFindKinds()) {
+            val cx0 = Math.floorDiv(x0, 16)
+            val cx1 = Math.floorDiv(x1, 16)
+            val cz0 = Math.floorDiv(z0, 16)
+            val cz1 = Math.floorDiv(z1, 16)
+            val out = ArrayList<Found>()
+            val pts = wasmFind(kind, seed, cx0, cz0, cx1 - cx0 + 1, cz1 - cz0 + 1, ver)
+            for ((x, z) in pts) {
+                if (x in x0..x1 && z in z0..z1) out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16)))
+            }
+            return out
+        }
 
         /*
          * 逐区块结构（2026-12-23）：不在区域网格里，每个区块判一次。
@@ -714,6 +843,25 @@ object StructureFinder {
          * 所以按 region 数量算出来再逐个算位置 —— 比按方块扫描快得多
          * （方块级扫描在 radius=10000 时要查 4 亿个点）。
          */
+        /* wasm 引擎的结构（化石/矿脉/洞穴/岩浆池）走单独的通道 */
+        if (kind in wasmFindKinds()) {
+            val cx0 = Math.floorDiv(centerX - radius, 16)
+            val cx1 = Math.floorDiv(centerX + radius, 16)
+            val cz0 = Math.floorDiv(centerZ - radius, 16)
+            val cz1 = Math.floorDiv(centerZ + radius, 16)
+            val out = ArrayList<Found>()
+            if ((cx1 - cx0 + 1).toLong() * (cz1 - cz0 + 1) <= 65536L) {
+                val pts = wasmFind(kind, seed, cx0, cz0, cx1 - cx0 + 1, cz1 - cz0 + 1, ver)
+                for ((x, z) in pts) {
+                    val dx = (x - centerX).toLong(); val dz = (z - centerZ).toLong()
+                    if (dx * dx + dz * dz > radius.toLong() * radius.toLong()) continue
+                    out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16)))
+                }
+            }
+            out.sortBy { val dx = (it.x - centerX).toLong(); val dz = (it.z - centerZ).toLong(); dx * dx + dz * dz }
+            return if (out.size > limit) ArrayList(out.subList(0, limit)) else out
+        }
+
         if (isPerChunk(kind)) {
             val out = ArrayList<Found>()
             val cx0 = Math.floorDiv(centerX - radius, 16) - 1

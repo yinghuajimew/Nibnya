@@ -48,3 +48,31 @@ target_compile_options(nibnya PRIVATE
         -Wall
         -Wno-unused-parameter
 )
+
+# ── Chunkbase 引擎（wasm2c） ─────────────────────────────────
+#
+# engine.simd.wasm 用 wabt 的 wasm2c 转成 C（app/src/main/cpp/wasm/）。
+# 它的 SIMD 运算走 simde（wasm/simde/ 下只保留用到的 12 个头文件）。
+# 另外还带 wabt 的 wasm-rt 运行时（wasm-rt-impl.c / wasm-rt-mem-impl.c）。
+set(WASM_DIR ${CMAKE_CURRENT_SOURCE_DIR}/wasm)
+target_sources(nibnya PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/nibnya_wasm.c
+        ${WASM_DIR}/engine.c
+        ${WASM_DIR}/wasm-rt-impl.c
+        ${WASM_DIR}/wasm-rt-mem-impl.c
+)
+target_include_directories(nibnya PRIVATE
+        ${WASM_DIR}
+        ${WASM_DIR}/simde
+)
+# wasm2c 的代码默认不定义 WASM_RT_SIMD；用的是 simde 的 v128 类型（不需要额外宏）
+# WASM_RT_USE_MMAP=0：Android 上没有现成的 mmap 保护页实现，走普通 malloc
+target_compile_definitions(nibnya PRIVATE
+        WASM_RT_USE_MMAP=0
+        WASM_RT_SIMD=1
+)
+# wasm2c 生成的 engine.c 很大（28 万行），开 -O2 会很慢；用 -O1 兼顾速度
+set_source_files_properties(${WASM_DIR}/engine.c PROPERTIES COMPILE_OPTIONS "-O1")
+# 依赖 pthread（wasm-rt-impl.c 用了）
+find_package(Threads REQUIRED)
+target_link_libraries(nibnya Threads::Threads)
