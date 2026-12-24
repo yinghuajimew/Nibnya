@@ -1601,6 +1601,8 @@ class MapPageController(
         StructureFinder.Kind.ORE_VEIN -> R.drawable.ic_struct_amethyst
         StructureFinder.Kind.CAVE -> R.drawable.ic_struct_ravine
         StructureFinder.Kind.LAVA_POOL -> R.drawable.ic_struct_lava
+        StructureFinder.Kind.END_GATEWAY -> R.drawable.ic_struct_end_gateway
+        StructureFinder.Kind.GOLDEN_APPLE -> R.drawable.ic_struct_golden_apple
     }
 
 

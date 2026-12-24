@@ -204,6 +204,108 @@ class SeedTerrainSource(
             x: Int, z: Int, sizeX: Int, sizeZ: Int,
         ): String?
 
+        /**
+         * wasm 的 chunkGen.buildHeightmap(cx, cz) → 256 个高度（行优先）。
+         *
+         * 末地折跃门的算法（JS 层）要用它。失败返回 null。
+         */
+        fun wasmHeightmap(seed: Long, version: Int, cx: Int, cz: Int): IntArray? {
+            if (!available) return null
+            return try {
+                nativeWasmHeightmap(seed, version, cx, cz)
+            } catch (t: Throwable) {
+                Log.w(TAG, "wasmHeightmap 失败", t)
+                null
+            }
+        }
+
+        private external fun nativeWasmHeightmap(
+            seed: Long, version: Int, cx: Int, cz: Int,
+        ): IntArray?
+
+        /**
+         * wasm 的 End provider.getBiomeArea(x, z, w, h, scale) → 群系 id 数组。
+         *
+         * 末地折跃门要用它判断区块是不是末地高地（the_end）。
+         */
+        fun wasmEndBiomeArea(
+            seed: Long, version: Int,
+            x: Int, z: Int, w: Int, h: Int, scale: Int,
+        ): IntArray? {
+            if (!available) return null
+            return try {
+                nativeWasmEndBiomeArea(seed, version, x, z, w, h, scale)
+            } catch (t: Throwable) {
+                Log.w(TAG, "wasmEndBiomeArea 失败", t)
+                null
+            }
+        }
+
+        private external fun nativeWasmEndBiomeArea(
+            seed: Long, version: Int,
+            x: Int, z: Int, w: Int, h: Int, scale: Int,
+        ): IntArray?
+
+        /**
+         * getPreliminarySurfaceLevel(x*4, z*4)（wasm k_l）。
+         *
+         * ⚠️ 参数是 **1:4 缩尺坐标**（区块坐标 ×4），不是区块坐标！
+         * JS：`noise().getPreliminarySurfaceLevel(n*4, r*4)`。
+         * 返回 2147483647 = sinkhole（调用方按 312 处理）。
+         */
+        fun wasmPrelimSurface(seed: Long, version: Int, cx: Int, cz: Int): Int {
+            if (!available) return 24
+            return try {
+                nativeWasmPrelimSurface(seed, version, cx, cz)
+            } catch (t: Throwable) {
+                Log.w(TAG, "wasmPrelimSurface 失败", t)
+                24
+            }
+        }
+
+        private external fun nativeWasmPrelimSurface(
+            seed: Long, version: Int, cx: Int, cz: Int,
+        ): Int
+
+        /**
+         * getNoiseBiomeBlock(x, y, z, 'direct')（wasm k_d）。
+         */
+        fun wasmBiomeBlock(seed: Long, version: Int, x: Int, y: Int, z: Int): Int {
+            if (!available) return -1
+            return try {
+                nativeWasmBiomeBlock(seed, version, x, y, z)
+            } catch (t: Throwable) {
+                Log.w(TAG, "wasmBiomeBlock 失败", t)
+                -1
+            }
+        }
+
+        private external fun nativeWasmBiomeBlock(
+            seed: Long, version: Int, x: Int, y: Int, z: Int,
+        ): Int
+
+        /**
+         * 一个区块 16×16 的 getSurfaceBlock(x, z, htype, stype)（wasm k_g）。
+         *
+         * @param htype 1 = worldSurface；stype 3 = enhanced
+         * @return 256 个高度（int，按 x 主序 z 次序：i*16+j），失败返回 null
+         */
+        fun wasmSurfaceBlockRow(
+            seed: Long, version: Int, chunkX: Int, chunkZ: Int, htype: Int, stype: Int,
+        ): IntArray? {
+            if (!available) return null
+            return try {
+                nativeWasmSurfaceBlockRow(seed, version, chunkX, chunkZ, htype, stype)
+            } catch (t: Throwable) {
+                Log.w(TAG, "wasmSurfaceBlockRow 失败", t)
+                null
+            }
+        }
+
+        private external fun nativeWasmSurfaceBlockRow(
+            seed: Long, version: Int, chunkX: Int, chunkZ: Int, htype: Int, stype: Int,
+        ): IntArray?
+
         /** native 统计：{成功瓦片数, 失败瓦片数, 累计毫秒}。失败返回 null。 */
         fun stats(): LongArray? {
             if (!available) return null

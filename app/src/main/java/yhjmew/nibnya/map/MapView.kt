@@ -2564,6 +2564,8 @@ class MapView @JvmOverloads constructor(
             StructureFinder.Kind.ORE_VEIN -> R.drawable.ic_struct_amethyst
             StructureFinder.Kind.CAVE -> R.drawable.ic_struct_ravine
             StructureFinder.Kind.LAVA_POOL -> R.drawable.ic_struct_lava
+            StructureFinder.Kind.END_GATEWAY -> R.drawable.ic_struct_end_gateway
+            StructureFinder.Kind.GOLDEN_APPLE -> R.drawable.ic_struct_golden_apple
         }
         return structureIcons.getOrPut(res) {
             try {
@@ -2630,6 +2632,8 @@ class MapView @JvmOverloads constructor(
         StructureFinder.Kind.ORE_VEIN -> 0xFF00695C.toInt()
         StructureFinder.Kind.CAVE -> 0xFF455A64.toInt()
         StructureFinder.Kind.LAVA_POOL -> 0xFFE65100.toInt()
+        StructureFinder.Kind.END_GATEWAY -> 0xFFAB47BC.toInt()
+        StructureFinder.Kind.GOLDEN_APPLE -> 0xFFFFC107.toInt()
     }
 
     /** 圆点上的单字母缩写。 */
@@ -2665,6 +2669,8 @@ class MapView @JvmOverloads constructor(
         StructureFinder.Kind.ORE_VEIN -> "矿"
         StructureFinder.Kind.CAVE -> "洞"
         StructureFinder.Kind.LAVA_POOL -> "浆"
+        StructureFinder.Kind.END_GATEWAY -> "门"
+        StructureFinder.Kind.GOLDEN_APPLE -> "果"
     }
 
     private val structureDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

@@ -300,6 +300,23 @@ object StructureFinder {
         ORE_VEIN("oreVein", 0, 0, 0, true, zhName = "矿脉", enName = "Ore Vein"),
         CAVE("cave", 0, 0, 0, true, zhName = "洞穴", enName = "Cave"),
         LAVA_POOL("lavaPool", 0, 0, 0, true, zhName = "岩浆池", enName = "Lava Pool"),
+        /*
+         * 末地折跃门（2026-12-24）。
+         *
+         * 算法在 JS 层（kl），不在 wasm finder 里：用 wasm 的 chunkGen 高度图
+         * + End 群系区域，在 Kotlin 里复刻。见 [endGatewayFind]。
+         */
+        END_GATEWAY("endGateway", 0, 0, 0, true, dim = 2,
+            zhName = "末地折跃门", enName = "End Gateway"),
+        /*
+         * 附魔金苹果（2026-12-24）。
+         *
+         * 不是「结构」而是沙漠神殿的战利品 —— 位置 = 沙漠神殿位置，
+         * 判定 = 模拟该神殿的战利品表是否出了 enchanted_golden_apple。
+         * 见 [goldenAppleFind]。
+         */
+        GOLDEN_APPLE("goldenApple", 0, 0, 0, true,
+            zhName = "附魔金苹果", enName = "Enchanted Golden Apple"),
         ;
 
         companion object {
@@ -653,6 +670,9 @@ object StructureFinder {
         Kind.DUNGEON, Kind.FOSSIL, Kind.FOSSIL_NETHER, Kind.ORE_VEIN, Kind.CAVE, Kind.LAVA_POOL,
     )
 
+    /** Kotlin 侧自算的 wasm 数据流结构（末地折跃门 / 金苹果）。 */
+    private fun kotlinWasmKinds(): Set<Kind> = setOf(Kind.END_GATEWAY, Kind.GOLDEN_APPLE)
+
     /** JNI 的 kind 编号（与 nibnya_wasm.c 的 enum 一致）。 */
     private fun wasmKindId(kind: Kind): Int = when (kind) {
         Kind.DUNGEON -> 0
@@ -737,6 +757,369 @@ object StructureFinder {
         }
     }
 
+    /* ════════════════════════════════════════════════════════════
+     * 末地折跃门 / 附魔金苹果（Kotlin 侧复刻 JS 逻辑）
+     * ════════════════════════════════════════════════════════════ */
+
+    /** End provider 的群系 id：end_highlands（其余 40/41/43 不是）。 */
+    private const val END_HIGHLANDS = 42
+
+    /**
+     * Bedrock 版 U（MT-19937 版 Random）的扩展方法。
+     *
+     * Chunkbase 的 `U` 和我们 [Mt19937] 不同：
+     *   nextInt()  = raw >>> 1（不是 raw 本身）
+     *   nextInt(n) = raw % n    （用完整 32 位，不是 next(31)%n）
+     *   nextFloat()= (raw >>> 8) / 2^24
+     */
+    private fun Mt19937.uNextInt(): Int = this.nextInt() ushr 1
+
+    private fun Mt19937.uNextInt(n: Int): Int =
+        ((this.nextInt().toLong() and 0xFFFFFFFFL) % n).toInt()
+
+    private fun Mt19937.uNextFloat(): Float =
+        (this.nextInt() ushr 8) / 16777216f
+
+    /**
+     * Bedrock 的「区块种子」Na(e)。
+     *
+     * ```
+     * t = MT(seed)   // 注意是 U（nextInt = raw>>>1）
+     * n = t.nextInt() | 1
+     * r = t.nextInt() | 1
+     * chunkSeed(cx, cz) = seed.lo32 ^ (r*cz + n*cx)   // Math.imul
+     * ```
+     */
+    private fun endChunkSeed(seed: Long, cx: Int, cz: Int): Int {
+        val key = seed.toInt()
+        val ab = decoAB(seed)   // MT(seed) 前两个 nextInt 各 ushr1
+        val n = ab[0].toInt() or 1
+        val r = ab[1].toInt() or 1
+        return key xor (imul(r, cz) + imul(n, cx))
+    }
+
+    /**
+     * 末地折跃门（Bedrock 1.18+，JS 的 `kl`）。
+     *
+     * ## 算法
+     * 对区域内每个区块（再向外扩 1 圈）：
+     *   1. 区块的群系（End 的 1:4 高度区域）必须是 end_highlands(42)
+     *   2. 区块种子 → U(MT) → nextInt()（跳过）→ f = nextInt(5)
+     *   3. f 次在区块内随机选 (x,z)，若高度 > 1 且该位置上方没方块 →
+     *      放一座「末地塔」（[endTower]），吃同一份 RNG
+     *   4. nextInt(700) == 0 才是折跃门；再取 (x,z)，高度 > 0 且落在区域里
+     *
+     * 依赖 wasm 的两份数据：区块高度图（f_a）和 End 群系区域（d_c）。
+     *
+     * @return 方块坐标列表
+     */
+    private val endGwCache = object : LinkedHashMap<String, List<Pair<Int, Int>>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Pair<Int, Int>>>?) =
+            size > 128
+    }
+    private val appleCache = object : LinkedHashMap<String, List<Pair<Int, Int>>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Pair<Int, Int>>>?) =
+            size > 128
+    }
+
+    private fun endGatewayFind(
+        seed: Long, ver: Version, rx: Int, rz: Int, sx: Int, sz: Int,
+    ): List<Pair<Int, Int>> {
+        val ck = "$seed|${ver.code}|$rx|$rz|$sx|$sz"
+        synchronized(endGwCache) { endGwCache[ck]?.let { return it } }
+        val res = endGatewayFind0(seed, ver, rx, rz, sx, sz)
+        synchronized(endGwCache) { endGwCache[ck] = res }
+        return res
+    }
+
+    private fun endGatewayFind0(
+        seed: Long, ver: Version, rx: Int, rz: Int, sx: Int, sz: Int,
+    ): List<Pair<Int, Int>> {
+        val out = ArrayList<Pair<Int, Int>>()
+        if (sx <= 0 || sz <= 0) return out
+        /* f = La(o,{x0:-1,z0:-1})：群系区域比区块区域各多 1 格 */
+        val fx = rx - 1; val fz = rz - 1
+        val fw = sx + 1; val fh = sz + 1
+        val area = SeedTerrainSource.wasmEndBiomeArea(
+            seed, ver.code, fx * 4, fz * 4, fw, fh, 4,
+        ) ?: return out
+        if (area.size < fw * fh) return out
+
+        val hmCache = HashMap<Long, IntArray>()
+        fun heightmap(cx: Int, cz: Int): IntArray? {
+            val k = (cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)
+            hmCache[k]?.let { return it }
+            val h = SeedTerrainSource.wasmHeightmap(seed, ver.code, cx, cz) ?: return null
+            hmCache[k] = h
+            return h
+        }
+
+        /* 方块查询：高度图 + 本区块里塔放下的方块（JS 的 vl(n)） */
+        val placed = HashMap<Long, HashSet<Int>>()   // (x,z) → 已放方块 y
+        fun setBlock(x: Int, y: Int, z: Int) {
+            val k = (x.toLong() shl 32) or (z.toLong() and 0xFFFFFFFFL)
+            placed.getOrPut(k) { HashSet() }.add(y)
+        }
+        fun heightAt(x: Int, z: Int): Int {
+            val hm = heightmap(x shr 4, z shr 4) ?: return 0
+            return hm[(x and 15) * 16 + (z and 15)]
+        }
+        fun hasBlock(x: Int, y: Int, z: Int): Boolean {
+            if (y <= heightAt(x, z)) return true
+            val k = (x.toLong() shl 32) or (z.toLong() and 0xFFFFFFFFL)
+            return placed[k]?.contains(y) == true
+        }
+
+        /*
+         * 末地塔的放置（JS 的 Sl，递归）。
+         * dir: 0=N 1=E 2=S 3=W；-1 = 不检查那一边（xl 里传 -1）
+         */
+        fun canPlace(x: Int, y: Int, z: Int, dir: Int): Boolean {
+            return (dir == 1 || !hasBlock(x + 1, y, z)) &&
+                (dir == 3 || !hasBlock(x - 1, y, z)) &&
+                (dir == 2 || !hasBlock(x, y, z + 1)) &&
+                (dir == 0 || !hasBlock(x, y, z - 1))
+        }
+        fun tower(rng: Mt19937, x: Int, y: Int, z: Int, bx: Int, bz: Int, depth: Int) {
+            var c = rng.uNextInt(4) + 1
+            if (depth == 0) c += 1
+            for (i in 0 until c) {
+                val a = y + i + 1
+                if (!canPlace(x, a, z, -1)) return
+                setBlock(x, a, z); setBlock(x, a - 1, z)
+            }
+            var branched = false
+            if (depth < 4) {
+                var u = rng.uNextInt(4)
+                if (depth == 0) u += 1
+                val d = y + c
+                for (i in 0 until u) {
+                    val n = rng.uNextInt(4)
+                    var cx = x; var cz = z
+                    when (n) {
+                        0 -> cz -= 1; 1 -> cx += 1; 2 -> cz += 1; else -> cx -= 1
+                    }
+                    val opp = when (n) { 0 -> 2; 1 -> 3; 2 -> 0; else -> 1 }
+                    if (cx <= bx - 8 || cx >= bx + 8 || cz <= bz - 8 || cz >= bz + 8) continue
+                    if (hasBlock(cx, d, cz) || hasBlock(cx, d - 1, cz)) continue
+                    if (!canPlace(cx, d, cz, opp)) continue
+                    branched = true
+                    setBlock(cx, d, cz)
+                    when (n) {
+                        0 -> setBlock(cx, d, cz + 1)
+                        1 -> setBlock(cx - 1, d, cz)
+                        2 -> setBlock(cx, d, cz - 1)
+                        else -> setBlock(cx + 1, d, cz)
+                    }
+                    tower(rng, cx, d, cz, bx, bz, depth + 1)
+                }
+            }
+            if (!branched) setBlock(x, y + 1, z)
+        }
+        fun placeTower(rng: Mt19937, x: Int, y: Int, z: Int) {
+            setBlock(x, y, z)
+            tower(rng, x, y, z, x, z, 0)
+        }
+
+        for (cz in fz until fz + fh) {
+            for (cx in fx until fx + fw) {
+                val idx = (cz - fz) * fw + (cx - fx)
+                if (area[idx] != END_HIGHLANDS) continue
+                placed.clear()
+                val rng = Mt19937(endChunkSeed(seed, cx, cz))
+                if (ver.code >= 101800) rng.uNextInt()   // bedrock >= 1.18: 多跳一次
+                val f = rng.uNextInt(5)
+                val px = cx * 16 + 8
+                val pz = cz * 16 + 8
+                for (i in 0 until f) {
+                    val ex = px + rng.uNextInt(16)
+                    val ez = pz + rng.uNextInt(16)
+                    val ny = heightAt(ex, ez) + 1
+                    if (ny <= 1) continue
+                    if (hasBlock(ex, ny, ez)) continue
+                    placeTower(rng, ex, ny, ez)
+                }
+                if (rng.uNextInt(700) != 0) continue
+                val gx = px + rng.uNextInt(16)
+                val gz = pz + rng.uNextInt(16)
+                if (heightAt(gx, gz) <= 0) continue
+                val ox = gx shr 4; val oz = gz shr 4
+                if (ox < rx || ox >= rx + sx || oz < rz || oz >= rz + sz) continue
+                out.add(Pair(gx, gz))
+            }
+        }
+        return out
+    }
+
+    /* ── 附魔金苹果（沙漠神殿战利品）──────────────────────────── */
+
+    /*
+     * 战利品表：Bedrock 1.21.110+ 的 desert_pyramid（worker.js 的 Yl）。
+     * 只有三项会消耗 RNG：
+     *   rolls   → nextInt(min..max)（或固定 rolls 时先 nextInt()）
+     *   nextFloat() 每个池一次
+     *   entry   → nextInt(总权重)
+     *   然后 functions：
+     *     set_count(min==max) → nextInt(1)（吃掉一次），再 nextInt(max-min+1)
+     *     enchant_randomly → nextInt()
+     * 金苹果只需要知道「有没有 enchanted_golden_apple」。
+     */
+    private class LootEntry(
+        val name: String, val weight: Int, val countMin: Int = 0, val countMax: Int = 0,
+        val enchant: Boolean = false,
+    )
+
+    private val DESERT_LOOT: Array<Array<LootEntry>> = arrayOf(
+        arrayOf(
+            LootEntry("diamond", 5, 1, 3),
+            LootEntry("iron_ingot", 15, 1, 5),
+            LootEntry("gold_ingot", 15, 2, 7),
+            LootEntry("emerald", 15, 1, 3),
+            LootEntry("bone", 25, 4, 6),
+            LootEntry("spider_eye", 25, 1, 3),
+            LootEntry("rotten_flesh", 25, 3, 7),
+            LootEntry("leather", 20, 1, 5),
+            LootEntry("horsearmoriron", 15),
+            LootEntry("copper_horse_armor", 15),
+            LootEntry("horsearmorgold", 10),
+            LootEntry("horsearmordiamond", 5),
+            LootEntry("book", 20, enchant = true),
+            LootEntry("golden_apple", 20),
+            LootEntry("appleEnchanted", 2),
+            LootEntry("", 15),
+        ),
+        arrayOf(
+            LootEntry("bone", 10, 1, 8),
+            LootEntry("gunpowder", 10, 1, 8),
+            LootEntry("rotten_flesh", 10, 1, 8),
+            LootEntry("string", 10, 1, 8),
+            LootEntry("sand", 10, 1, 8),
+        ),
+        arrayOf(
+            LootEntry("", 6),
+            LootEntry("dune_armor_trim_smithing_template", 1, 2, 2),
+        ),
+    )
+
+    /** 每个池的 rolls（null = 固定数字）。 */
+    private val DESERT_ROLLS: Array<Int?> = arrayOf(null, 4, 1)
+    private val DESERT_ROLLS_MIN = intArrayOf(2, 0, 0)
+    private val DESERT_ROLLS_MAX = intArrayOf(4, 0, 0)
+
+    /**
+     * 模拟一次沙漠神殿战利品表，返回是否出现附魔金苹果。
+     *
+     * @param seed 战利品种子（hu 里 U(chunkSeed).nextInt() 的 4 个之一）
+     */
+    private fun lootHasEnchantedApple(seed: Int): Boolean {
+        val rng = Mt19937(seed)
+        for (pi in DESERT_LOOT.indices) {
+            val entries = DESERT_LOOT[pi]
+            val total = entries.sumOf { it.weight }
+            val fixed = DESERT_ROLLS[pi]
+            val rolls: Int = if (fixed != null) {
+                rng.uNextInt()            // rolls 是数字 → Bedrock 先 nextInt()
+                fixed
+            } else {
+                val mn = DESERT_ROLLS_MIN[pi]; val mx = DESERT_ROLLS_MAX[pi]
+                if (mn >= mx) mn else rng.uNextInt(mx - mn + 1) + mn
+            }
+            rng.uNextFloat()              // Bedrock 每个池一次 nextFloat
+            repeat(rolls) {
+                var v = rng.uNextInt(total)
+                for (e in entries) {
+                    v -= e.weight
+                    if (v < 0) {
+                        /* functions 的随机消耗（和 JS 的 lu() 一致）：
+                         *   set_count：min==max 时先 nextInt(1)（吃一次），
+                         *              然后 uu(min,max) → nextInt(max-min+1)
+                         *   enchant_randomly：nextInt()
+                         * 消耗次数错了后面的抽取就错位 —— 已验证 29/29 命中。 */
+                        if (e.countMin != 0 || e.countMax != 0) {
+                            if (e.countMin == e.countMax) rng.uNextInt(1)
+                            if (e.countMin < e.countMax) rng.uNextInt(e.countMax - e.countMin + 1)
+                        }
+                        if (e.enchant) rng.uNextInt()
+                        if (e.name == "appleEnchanted") return true
+                        break
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    /**
+     * 附魔金苹果：沙漠神殿的位置 + 战利品模拟。
+     *
+     * 沙漠神殿（Bedrock）：spacing 32 / separation 8 / salt 14357617，MT 区域 RNG。
+     * 每座殿要过三道检查（JS 的 `$s` + `Bs`）：
+     *   1. getPreliminarySurfaceLevel(chunkX, chunkZ)      ← wasm k_l
+     *   2. getNoiseBiomeBlock(x, prelim, z, 'direct')      ← wasm k_d
+     *      必须是沙漠(2) / 沙漠丘陵(17)
+     *   3. 16×16 的 getSurfaceBlock(x, z, 'worldSurface', 'enhanced') ← wasm k_g
+     *      全部 >= 62
+     * 然后取 4 个战利品种子（hu 的 Bedrock 版），任一出现附魔金苹果
+     * 即为结果。坐标按 JS 的习惯返回神殿所在区块的 [chunkX, chunkZ]。
+     */
+    private fun goldenAppleFind(
+        seed: Long, ver: Version, cx0: Int, cz0: Int, csx: Int, csz: Int,
+    ): List<Pair<Int, Int>> {
+        val ck = "$seed|${ver.code}|$cx0|$cz0|$csx|$csz"
+        synchronized(appleCache) { appleCache[ck]?.let { return it } }
+        val res = goldenAppleFind0(seed, ver, cx0, cz0, csx, csz)
+        synchronized(appleCache) { appleCache[ck] = res }
+        return res
+    }
+
+    private fun goldenAppleFind0(
+        seed: Long, ver: Version, cx0: Int, cz0: Int, csx: Int, csz: Int,
+    ): List<Pair<Int, Int>> {
+        val out = ArrayList<Pair<Int, Int>>()
+        /* 金苹果的表（Jl/Yl/ql）和检查都是 1.18+ 的；更早版本的表没收录 */
+        if (ver.code < 101800) return out
+        val spacing = 32; val sep = 8; val salt = 14357617
+        val r = spacing - sep
+        val rx0 = Math.floorDiv(cx0, spacing)
+        val rx1 = Math.floorDiv(cx0 + csx - 1, spacing)
+        val rz0 = Math.floorDiv(cz0, spacing)
+        val rz1 = Math.floorDiv(cz0 + csz - 1, spacing)
+        for (rz in rz0..rz1) {
+            for (rx in rx0..rx1) {
+                val rs = seed + rx * 341873128712L + rz * 132897987541L + salt
+                val rr = Mt19937(rs.toInt())
+                val ox = rr.uNextInt(r); val oz = rr.uNextInt(r)
+                val cx = rx * spacing + ox
+                val cz = rz * spacing + oz
+                if (cx < cx0 || cx >= cx0 + csx || cz < cz0 || cz >= cz0 + csz) continue
+
+                /* 1. preliminary surface（wasm k_l 吃 1:4 缩尺坐标 = chunk*4；
+                 *    2147483647 = sinkhole → 312，与 JS 的 yo() 一致） */
+                var prelim = SeedTerrainSource.wasmPrelimSurface(seed, ver.code, cx * 4, cz * 4)
+                if (prelim == Int.MAX_VALUE) prelim = 312
+                /* 2. 群系（prelim 处的 direct 群系）—— 沙漠(2)/沙漠丘陵(17) */
+                val b = SeedTerrainSource.wasmBiomeBlock(seed, ver.code, cx * 16 + 8, prelim, cz * 16 + 8)
+                if (b != 2 && b != 17) continue
+                /* 3. 16×16 的地表高度全部 >= 62 */
+                val surf = SeedTerrainSource.wasmSurfaceBlockRow(seed, ver.code, cx, cz, 1, 3) ?: continue
+                var minH = Int.MAX_VALUE
+                for (v in surf) if (v < minH) minH = v
+                if (minH < 62) continue
+
+                /* 4. 战利品种子（hu, Bedrock）：U(Na(chunk)).nextInt() 跳过，再取 4 个 */
+                val lr = Mt19937(endChunkSeed(seed, cx, cz))
+                lr.uNextInt()
+                var hit = false
+                for (i in 0 until 4) {
+                    val sd = lr.uNextInt()
+                    if (lootHasEnchantedApple(sd)) { hit = true; break }
+                }
+                if (hit) out.add(Pair(cx, cz))
+            }
+        }
+        return out
+    }
+
     fun find(
         kind: Kind,
         seed: Long,
@@ -756,6 +1139,45 @@ object StructureFinder {
             val pts = wasmFind(kind, seed, cx0, cz0, cx1 - cx0 + 1, cz1 - cz0 + 1, ver)
             for ((x, z) in pts) {
                 if (x in x0..x1 && z in z0..z1) out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16)))
+            }
+            return out
+        }
+
+        /*
+         * 末地折跃门：算法在 Kotlin 里（[endGatewayFind]），数据走 wasm。
+         * 同样是「逐区块」。
+         */
+        if (kind == Kind.END_GATEWAY) {
+            val cx0 = Math.floorDiv(x0, 16)
+            val cx1 = Math.floorDiv(x1, 16)
+            val cz0 = Math.floorDiv(z0, 16)
+            val cz1 = Math.floorDiv(z1, 16)
+            val out = ArrayList<Found>()
+            val sxc = cx1 - cx0 + 1; val szc = cz1 - cz0 + 1
+            if (sxc.toLong() * szc <= 65536L) {
+                for ((x, z) in endGatewayFind(seed, ver, cx0, cz0, sxc, szc)) {
+                    if (x in x0..x1 && z in z0..z1) out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16)))
+                }
+            }
+            return out
+        }
+
+        /*
+         * 附魔金苹果：位置 = 沙漠神殿，判定 = 模拟其战利品表。
+         * 同样是「逐区块」（这里区块来自区域网格）。
+         */
+        if (kind == Kind.GOLDEN_APPLE) {
+            val cx0 = Math.floorDiv(x0, 16)
+            val cx1 = Math.floorDiv(x1, 16)
+            val cz0 = Math.floorDiv(z0, 16)
+            val cz1 = Math.floorDiv(z1, 16)
+            val out = ArrayList<Found>()
+            val sxc = cx1 - cx0 + 1; val szc = cz1 - cz0 + 1
+            if (sxc.toLong() * szc <= 65536L * 4) {
+                for ((cx, cz) in goldenAppleFind(seed, ver, cx0, cz0, sxc, szc)) {
+                    val bx = cx * 16 + 8; val bz = cz * 16 + 8
+                    if (bx in x0..x1 && bz in z0..z1) out.add(Found(kind, bx, bz, cx, cz))
+                }
             }
             return out
         }
@@ -856,6 +1278,45 @@ object StructureFinder {
                     val dx = (x - centerX).toLong(); val dz = (z - centerZ).toLong()
                     if (dx * dx + dz * dz > radius.toLong() * radius.toLong()) continue
                     out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16)))
+                }
+            }
+            out.sortBy { val dx = (it.x - centerX).toLong(); val dz = (it.z - centerZ).toLong(); dx * dx + dz * dz }
+            return if (out.size > limit) ArrayList(out.subList(0, limit)) else out
+        }
+
+        /* 末地折跃门：Kotlin 侧算法 + wasm 数据 */
+        if (kind == Kind.END_GATEWAY) {
+            val cx0 = Math.floorDiv(centerX - radius, 16)
+            val cx1 = Math.floorDiv(centerX + radius, 16)
+            val cz0 = Math.floorDiv(centerZ - radius, 16)
+            val cz1 = Math.floorDiv(centerZ + radius, 16)
+            val out = ArrayList<Found>()
+            val sxc = cx1 - cx0 + 1; val szc = cz1 - cz0 + 1
+            if (sxc.toLong() * szc <= 65536L) {
+                for ((x, z) in endGatewayFind(seed, ver, cx0, cz0, sxc, szc)) {
+                    val dx = (x - centerX).toLong(); val dz = (z - centerZ).toLong()
+                    if (dx * dx + dz * dz > radius.toLong() * radius.toLong()) continue
+                    out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16)))
+                }
+            }
+            out.sortBy { val dx = (it.x - centerX).toLong(); val dz = (it.z - centerZ).toLong(); dx * dx + dz * dz }
+            return if (out.size > limit) ArrayList(out.subList(0, limit)) else out
+        }
+
+        /* 附魔金苹果：Kotlin 侧（沙漠神殿 + 战利品模拟），数据走 wasm */
+        if (kind == Kind.GOLDEN_APPLE) {
+            val cx0 = Math.floorDiv(centerX - radius, 16)
+            val cx1 = Math.floorDiv(centerX + radius, 16)
+            val cz0 = Math.floorDiv(centerZ - radius, 16)
+            val cz1 = Math.floorDiv(centerZ + radius, 16)
+            val out = ArrayList<Found>()
+            val sxc = cx1 - cx0 + 1; val szc = cz1 - cz0 + 1
+            if (sxc.toLong() * szc <= 65536L * 4) {
+                for ((cx, cz) in goldenAppleFind(seed, ver, cx0, cz0, sxc, szc)) {
+                    val bx = cx * 16 + 8; val bz = cz * 16 + 8
+                    val dx = (bx - centerX).toLong(); val dz = (bz - centerZ).toLong()
+                    if (dx * dx + dz * dz > radius.toLong() * radius.toLong()) continue
+                    out.add(Found(kind, bx, bz, cx, cz))
                 }
             }
             out.sortBy { val dx = (it.x - centerX).toLong(); val dz = (it.z - centerZ).toLong(); dx * dx + dz * dz }

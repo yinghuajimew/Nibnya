@@ -218,3 +218,158 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmFind(
     free(json);
     return out;
 }
+
+/* ── 末地折跃门 / 金苹果要用的两个数据接口 ─────────────────────
+ *
+ * 末地折跃门（Bedrock）的算法在 JS 层，用的是：
+ *   1. chunkGen.buildHeightmap(cx, cz) → 256 个高度（wasm f_a）
+ *   2. End provider.getBiomeArea(x, z, w, h, scale) → u8[]（wasm d_c）
+ * 我们把这两个做成 JNI 直接暴露给 Kotlin，由 Kotlin 复刻 JS 的算法。
+ */
+
+JNIEXPORT jintArray JNICALL
+Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmHeightmap(
+        JNIEnv *env, jclass cls,
+        jlong seed, jint version, jint cx, jint cz)
+{
+    (void) cls;
+    pthread_mutex_lock(&g_lock);
+    ensure_ready();
+
+    u32 w = new_world((u64) seed, 2, (u32) version);
+    jintArray out = NULL;
+    if (w) {
+        u32 cg = w2c_engine0x2Esimd_f_new(g_inst, w);
+        struct wasm_multi_ii hm = w2c_engine0x2Esimd_f_a(
+                g_inst, cg, (u32) cx, (u32) cz);
+        if (hm.i0 && hm.i1 >= 256) {
+            out = (*env)->NewIntArray(env, 256);
+            if (out) {
+                jint buf[256];
+                const int *d = (const int *) (g_inst->w2c_memory.data + hm.i0);
+                for (int i = 0; i < 256; i++) buf[i] = (jint) d[i];
+                (*env)->SetIntArrayRegion(env, out, 0, 256, buf);
+            }
+        }
+    }
+    pthread_mutex_unlock(&g_lock);
+    return out;
+}
+
+JNIEXPORT jintArray JNICALL
+Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmEndBiomeArea(
+        JNIEnv *env, jclass cls,
+        jlong seed, jint version, jint x, jint z, jint w, jint h, jint scale)
+{
+    (void) cls;
+    pthread_mutex_lock(&g_lock);
+    ensure_ready();
+
+    u32 ww = new_world((u64) seed, 2, (u32) version);
+    jintArray out = NULL;
+    if (ww) {
+        u32 prov = w2c_engine0x2Esimd_d_new(g_inst, ww);
+        struct wasm_multi_ii r = w2c_engine0x2Esimd_d_c(
+                g_inst, prov, (u32) x, (u32) z, (u32) w, (u32) h, (u32) scale);
+        if (r.i0 && r.i1 > 0) {
+            out = (*env)->NewIntArray(env, (jsize) r.i1);
+            if (out) {
+                jint *buf = (jint *) malloc((size_t) r.i1 * sizeof(jint));
+                if (buf) {
+                    const uint8_t *d = g_inst->w2c_memory.data + r.i0;
+                    for (u32 i = 0; i < r.i1; i++) buf[i] = (jint) d[i];
+                    (*env)->SetIntArrayRegion(env, out, 0, (jsize) r.i1, buf);
+                    free(buf);
+                }
+            }
+        }
+    }
+    pthread_mutex_unlock(&g_lock);
+    return out;
+}
+
+/* ── 附魔金苹果（沙漠神殿）要的 3 个 provider 查询 ──────────────
+ *
+ * 沙漠神殿的 Bedrock 检查（JS 的 $s + Bs）：
+ *   1. prelim = getPreliminarySurfaceLevel(chunkX, chunkZ)   ← k_l
+ *   2. getNoiseBiomeBlock(blockX, prelim, blockZ, 'direct')  ← k_d（worldSurface=1, direct=1）
+ *      ∈ allowedBiomes（沙漠 2 / 沙漠丘陵 17）
+ *   3. 16×16 个 getSurfaceBlock(x, z, 'worldSurface', 'enhanced')  ← k_g
+ *      全部 >= 62
+ * 以前这两步都是 cubiomes 没有的东西（需要 wasm）。
+ */
+
+JNIEXPORT jint JNICALL
+Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmPrelimSurface(
+        JNIEnv *env, jclass cls,
+        jlong seed, jint version, jint cx, jint cz)
+{
+    (void) env; (void) cls;
+    pthread_mutex_lock(&g_lock);
+    ensure_ready();
+    jint out = 0;
+    u32 w = new_world((u64) seed, 2, (u32) version);
+    if (w) {
+        u32 prov = w2c_engine0x2Esimd_k_a(g_inst, w);
+        if (prov) {
+            out = (jint) w2c_engine0x2Esimd_k_l(g_inst, prov, (u32) cx, (u32) cz);
+        }
+    }
+    pthread_mutex_unlock(&g_lock);
+    return out;
+}
+
+JNIEXPORT jint JNICALL
+Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmBiomeBlock(
+        JNIEnv *env, jclass cls,
+        jlong seed, jint version, jint x, jint y, jint z)
+{
+    (void) env; (void) cls;
+    pthread_mutex_lock(&g_lock);
+    ensure_ready();
+    jint out = -1;
+    u32 w = new_world((u64) seed, 2, (u32) version);
+    if (w) {
+        u32 prov = w2c_engine0x2Esimd_k_a(g_inst, w);
+        if (prov) {
+            /* d = getNoiseBiomeBlock(x, y, z, Hi.direct=1) */
+            out = (jint) w2c_engine0x2Esimd_k_d(g_inst, prov,
+                    (u32) x, (u32) y, (u32) z, 1u);
+        }
+    }
+    pthread_mutex_unlock(&g_lock);
+    return out;
+}
+
+JNIEXPORT jintArray JNICALL
+Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmSurfaceBlockRow(
+        JNIEnv *env, jclass cls,
+        jlong seed, jint version,
+        jint chunkX, jint chunkZ, jint htype, jint stype)
+{
+    (void) cls;
+    pthread_mutex_lock(&g_lock);
+    ensure_ready();
+    jintArray out = NULL;
+    u32 w = new_world((u64) seed, 2, (u32) version);
+    if (w) {
+        u32 prov = w2c_engine0x2Esimd_k_a(g_inst, w);
+        if (prov) {
+            out = (*env)->NewIntArray(env, 256);
+            if (out) {
+                jint buf[256];
+                int bx = chunkX * 16, bz = chunkZ * 16;
+                for (int i = 0; i < 16; i++) {
+                    for (int j = 0; j < 16; j++) {
+                        buf[i * 16 + j] = (jint) w2c_engine0x2Esimd_k_g(
+                                g_inst, prov, (u32) (bx + i), (u32) (bz + j),
+                                (u32) htype, (u32) stype);
+                    }
+                }
+                (*env)->SetIntArrayRegion(env, out, 0, 256, buf);
+            }
+        }
+    }
+    pthread_mutex_unlock(&g_lock);
+    return out;
+}
