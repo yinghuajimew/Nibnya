@@ -59,6 +59,12 @@ object BiomePickerDialog {
         var excludeMode = exclude
         val ids = BiomeColors.ALL_IDS
         val chosen = HashSet(selected)
+        /*
+         * 上次由「手动输入」贡献的群系 id（用于下次编辑文本时增 / 删同步）。
+         * 初值从 ManualFilterDialog 取（跨对话框重开也记得）→ 删也能生效。
+         */
+        var manualAdded: Set<Int> =
+            ManualFilterDialog.lastBiomes(yhjmew.nibnya.R.string.filter_manual_biome)
 
         /*
          * rebuild 定义在后面（要先有 grid/scroll 才能重建），
@@ -106,17 +112,31 @@ object BiomePickerDialog {
                     yhjmew.nibnya.R.string.filter_manual_biome_hint,
                 ) { text ->
                     val got = ManualFilterDialog.resolveBiomes(text)
-                    if (got.isEmpty()) {
+                    /*
+                     * 手动输入 =「接着添加或者删除」（2026-12-24）。
+                     *
+                     * 文本框会预填上次输入（ManualFilterDialog 记住的）。
+                     * 确认时按「这次解析出的集合」同步上次手动加的那些：
+                     *   上次手动加过、这次文本里没了的 → 从 chosen 里去掉（= 删）
+                     *   这次文本里新增的 → 加进 chosen（= 添）
+                     * 只动「手动贡献」的那部分，用户自己勾的不会被误删。
+                     */
+                    val added = HashSet(got)
+                    chosen.removeAll(manualAdded - added)
+                    chosen.addAll(added)
+                    manualAdded = added
+                    ManualFilterDialog.rememberBiomes(
+                        yhjmew.nibnya.R.string.filter_manual_biome, added,
+                    )
+                    if (got.isEmpty() && added.isEmpty()) {
                         android.widget.Toast.makeText(
                             ctx,
                             ctx.getString(yhjmew.nibnya.R.string.filter_manual_none),
                             android.widget.Toast.LENGTH_SHORT,
                         ).show()
-                    } else {
-                        chosen.addAll(got)
-                        rebuild(search.text.toString())
-                        onPreview(HashSet(chosen), excludeMode)
                     }
+                    rebuild(search.text.toString())
+                    onPreview(HashSet(chosen), excludeMode)
                 }
             }
         }

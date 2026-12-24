@@ -1681,37 +1681,58 @@ class MapPageController(
 
         val cx = mv.viewCenterX()
         val cz = mv.viewCenterZ()
+        val ver = effectiveStructureVer()
+        val seenSnapshot = HashSet(structureSeen)
 
-        // 一圈一圈往外扩：1000 → 2000 → 4000 → 8000 方块
-        var radius = 1000
-        var hit: StructureFinder.Found? = null
-        while (radius <= 16000 && hit == null) {
-            val got = StructureFinder.findNextAfter(
-                kind, seed, cx, cz, radius,
-                exclude = structureSeen,
-                limit = 1,
-                ver = effectiveStructureVer(),
-            )
-            hit = got.firstOrNull()
-            if (hit == null) radius *= 2
+        /*
+         * ⚠️ 必须在后台算（2026-12-24）。
+         *
+         * 用户反馈：「点结构直接无响应」—— findNextAfter → findNear
+         * 对 wasm 结构是在 UI 线程里跑几百毫秒到几十秒（地牢 16×16 区块
+         * 约 1.2 秒、32×32 约 4.4 秒）。
+         * 这里丢到单线程 executor，算完再回主线程去居中/设状态。
+         */
+        setStatus(activity.getString(R.string.structure_searching))
+        structureSearchPool.execute {
+            var radius = 1000
+            var hit: StructureFinder.Found? = null
+            try {
+                while (radius <= 16000 && hit == null) {
+                    val got = StructureFinder.findNextAfter(
+                        kind, seed, cx, cz, radius,
+                        exclude = seenSnapshot,
+                        limit = 1,
+                        ver = ver,
+                    )
+                    hit = got.firstOrNull()
+                    if (hit == null) radius *= 2
+                }
+            } catch (_: Throwable) {
+                hit = null
+            }
+            // 只在本次会话内生效，不写 prefs
+            val f = hit
+            activity.runOnUiThread {
+                if (f == null) {
+                    setStatus(activity.getString(R.string.structure_not_found))
+                    return@runOnUiThread
+                }
+                structureSeen.add("${f.x},${f.z}")
+                mapView?.centerOn(f.x, f.z)
+                val zh = activity.resources.configuration.locales[0].language == "zh"
+                setStatus(activity.getString(
+                    R.string.structure_found,
+                    if (zh) kind.zhName else kind.enName,
+                    f.x, f.z,
+                ))
+            }
         }
-
-        val f = hit
-        if (f == null) {
-            setStatus(activity.getString(R.string.structure_not_found))
-            return
-        }
-
-        structureSeen.add("${f.x},${f.z}")
-        mv.centerOn(f.x, f.z)
-        val zh = activity.resources.configuration.locales[0].language == "zh"
-        setStatus(activity.getString(
-            R.string.structure_found,
-            if (zh) kind.zhName else kind.enName,
-            f.x, f.z,
-        ))
     }
 
+    /** 结构搜索的后台线程（单线程：wasm 有全局锁，串行即可）。 */
+    private val structureSearchPool = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "structure-search").apply { isDaemon = true }
+    }
 
     /**
      * 打开结构筛选（长按结构 chip）。

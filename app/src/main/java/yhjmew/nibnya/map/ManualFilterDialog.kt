@@ -224,7 +224,43 @@ object ManualFilterDialog {
     // ── UI ────────────────────────────────────────────────
 
     /**
-     * 弹出手动输入框。
+     * 上次手动输入的内容（按 titleRes 分键：群系一份、实体一份）。
+     *
+     * 用户原话：「群系和实体就是手动输入的时候，记住手动输入的内容而不丢失，
+     * 这样子用户还能接着添加或者删除」。
+     *
+     * 以前每次打开都是空框 —— 用户想再补一个 / 删一个就得全部重打一遍。
+     * 现在按上次输入**预填**，用户可以接着改。
+     *
+     * 只存在内存里（跨会话不保留）：跟结构层/群系筛选一样是临时操作。
+     */
+    private val lastInput = HashMap<Int, String>()
+
+    fun lastText(titleRes: Int): String = lastInput[titleRes] ?: ""
+
+    /*
+     * 上次手动输入「解析出来的 id」。跨对话框重开也保留（只存在内存里）。
+     *
+     * 群系用 Int，实体用 String —— 混在一个表里用 Any 太脏，分两张。
+     * 这样重新打开对话框后，用户改文本时「删」也能生效：
+     *   dialog 里 manualAdded 的初值 = 这里上次的结果。
+     */
+    private val lastBiomeIds = HashMap<Int, Set<Int>>()
+    private val lastEntityIds = HashMap<Int, Set<String>>()
+
+    fun lastBiomes(titleRes: Int): Set<Int> = lastBiomeIds[titleRes] ?: emptySet()
+    fun lastEntities(titleRes: Int): Set<String> = lastEntityIds[titleRes] ?: emptySet()
+
+    fun rememberBiomes(titleRes: Int, ids: Set<Int>) {
+        lastBiomeIds[titleRes] = ids
+    }
+
+    fun rememberEntities(titleRes: Int, ids: Set<String>) {
+        lastEntityIds[titleRes] = ids
+    }
+
+    /**
+     * 弹出手动输入框（会预填上次输入）。
      *
      * @param titleRes 标题
      * @param hintRes  输入框提示
@@ -244,11 +280,18 @@ object ManualFilterDialog {
             maxLines = 8
             setPadding(24, 24, 24, 24)
         }
+        // 预填上次输入（2026-12-24）
+        val prev = lastInput[titleRes]
+        if (!prev.isNullOrEmpty()) {
+            input.setText(prev)
+            input.setSelection(prev.length)
+        }
 
         FontAlertDialog.DlgBuilder(ctx)
             .setTitle(ctx.getString(titleRes))
             .setView(input)
             .setPositiveButton(ctx.getString(R.string.btn_confirm)) { _, _ ->
+                lastInput[titleRes] = input.text.toString()
                 onOk(input.text.toString())
             }
             .setNegativeButton(ctx.getString(R.string.btn_cancel), null)

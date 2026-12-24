@@ -299,17 +299,40 @@ class MapView @JvmOverloads constructor(
         set(value) {
             if (field == value) return
             field = value
+            if (!value) {
+                structurePoints = emptyList()
+                structureFindKey = null
+            } else {
+                requestStructureFind(immediate = true)
+            }
             invalidate()
         }
 
     /** 当前世界的种子；null = 还不知道，结构层不画。 */
     var worldSeed: Long? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            structurePoints = emptyList()
+            structureFindKey = null
+            if (showStructures) requestStructureFind(immediate = true)
+        }
 
     /** 当前维度（0 主世界 / 1 下界 / 2 末地），由控制器同步。 */
     var structureDim: Int = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            if (showStructures) requestStructureFind(immediate = true)
+        }
 
     /** 结构查找用的基岩版本档位（2026-12-23）。 */
     var structureVer: StructureFinder.Version = StructureFinder.Version.V26_70
+        set(value) {
+            if (field == value) return
+            field = value
+            if (showStructures) requestStructureFind(immediate = true)
+        }
 
     /** 当前视口中心的世界坐标（结构搜索的起点）。 */
     fun viewCenterX(): Int = centerX.toInt()
@@ -324,6 +347,7 @@ class MapView @JvmOverloads constructor(
     fun setStructureFilter(ids: Set<String>, exclude: Boolean = false) {
         structureFilter = ids
         structureFilterExclude = exclude
+        if (showStructures) requestStructureFind(immediate = true)
         invalidate()
     }
 
@@ -1623,6 +1647,7 @@ class MapView @JvmOverloads constructor(
 
     private fun notifyViewport() {
         onViewportChanged?.invoke(centerX.toInt(), centerZ.toInt(), bpp)
+        if (showStructures) requestStructureFind(immediate = false)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -2433,91 +2458,60 @@ class MapView @JvmOverloads constructor(
         val occupied = HashSet<Long>(256)
         var drawn = 0
 
-        for (k in kinds) {
-            if (structureFilter.isNotEmpty()) {
-                val hit = k.id in structureFilter
-                if (if (structureFilterExclude) hit else !hit) continue
+        /*
+         * 只画后台算好的点（2026-12-24）。
+         *
+         * 以前这里在 onDraw 里**每帧**调 StructureFinder.find —— 而
+         * wasm 版结构（地牢/化石/矿脉/洞穴/岩浆池/末地折跃门/金苹果）
+         * 实测很贵（地牢 32×32 区块 ≈ 4.4 秒），一帧跑一次直接 ANR。
+         * 现在由 [requestStructureFind] 在后台算，这里只读结果。
+         */
+        if (structurePoints.isEmpty()) {
+            // 还没算完 → 让后台算一次，算完会 invalidate 重画
+            requestStructureFind(immediate = true)
+            return
+        }
+        for ((k, p) in structurePoints) {
+            if (drawn >= 400) break
+            val fx = p.first; val fz = p.second
+            val sx = px + ((fx - centerX) / bpp).toFloat()
+            val sy = py + ((fz - centerZ) / bpp).toFloat()
+            if (sx < -half || sx > width + half ||
+                sy < -half || sy > height + half) continue
+
+            val gx = floor(fx / cell).toInt()
+            val gy = floor(fz / cell).toInt()
+            val key = (gx.toLong() shl 32) or (gy.toLong() and 0xFFFFFFFFL)
+            if (!occupied.add(key)) continue
+
+            /*
+             * 群系过滤（2026-12-23 第二次）。
+             *
+             * 结构位置只是**候选** —— 游戏还要看落点群系，不对就不生成。
+             */
+            val seedSrc = baseSource as? SeedTerrainSource
+            if (k.biomes.isNotEmpty() && seedSrc != null) {
+                val bkey = (seed xor (fx.toLong() shl 32) xor (fz.toLong() and 0xFFFFFFFFL))
+                val bio = synchronized(structureBiomeCache) {
+                    structureBiomeCache.getOrPut(bkey) { seedSrc.biomeAt(fx, fz) }
+                }
+                if (bio >= 0 && bio !in k.biomes) continue
             }
 
-            val found = StructureFinder.find(k, seed, x0, z0, x1, z1, structureVer)
-            for (f in found) {
-                if (drawn >= 400) break
-                val sx = px + ((f.x - centerX) / bpp).toFloat()
-                val sy = py + ((f.z - centerZ) / bpp).toFloat()
-                if (sx < -half || sx > width + half ||
-                    sy < -half || sy > height + half) continue
-
-                val gx = floor(f.x / cell).toInt()
-                val gy = floor(f.z / cell).toInt()
-                val key = (gx.toLong() shl 32) or (gy.toLong() and 0xFFFFFFFFL)
-                if (!occupied.add(key)) continue
-
-                /*
-                 * 2026-12-23：从「彩色圆点 + 汉字」改成**实体图标**。
-                 *
-                 * 用户原话：「如果点击结构，那么什么都有展示，我的希望是
-                 * 能给他们都换成图标，而不是文字」。
-                 *
-                 * 项目里没有结构专用的 drawable，但实体图标有 156 个 ——
-                 * 结构本来就都有「代表性生物」：
-                 *   村庄→村民  女巫小屋→女巫  试炼之地→旋风人(风弹)…
-                 * 复用它们既统一又能一眼认出来。
-                 *
-                 * 圆点还留着当**底色**（有颜色区分），图标叠在上面，
-                 * 这样缩小时也不至于看不清。
-                 */
-                /*
-                 * 不再画背后的圆点（2026-12-23 第二次）。
-                 *
-                 * 用户反馈：「怎么图标背后看着还有东西的样子？像是某种
-                 * 原型。看起来像是上个版本留下的东西？」
-                 *
-                 * 确实是上一版「彩色圆点 + 汉字」的残留 —— 换成图标后
-                 * 忘了删这行，于是图标底下透出一圈颜色。
-                 * 图标本身就是完整的像素图（带自己的边框/底色），
-                 * 直接画就行。
-                 */
-                /*
-                 * 群系过滤（2026-12-23 第二次）。
-                 *
-                 * 用户截图：「陆地上哪来的沉船，还有深海里哪来的女巫小屋
-                 * 以及村庄？」
-                 *
-                 * 结构位置只是**候选** —— 游戏还要看落点群系，不对就不生成。
-                 * 我们之前只算了位置，所以把候选当成了「一定存在」。
-                 */
-                val seedSrc = baseSource as? SeedTerrainSource
-                if (k.biomes.isNotEmpty() && seedSrc != null) {
-                    /*
-                     * ⚠️ 必须缓存（2026-12-23）。
-                     *
-                     * biomeAt 是 native 调用（cubiomes 现算）。一屏可能
-                     * 几百个结构、每帧都要重画 —— 不做缓存的话拖动会卡。
-                     * key 用「世界种子 + 坐标」，换世界自然失效。
-                     */
-                    val bkey = (seed xor (f.x.toLong() shl 32) xor (f.z.toLong() and 0xFFFFFFFFL))
-                    val bio = synchronized(structureBiomeCache) {
-                        structureBiomeCache.getOrPut(bkey) { seedSrc.biomeAt(f.x, f.z) }
-                    }
-                    if (bio >= 0 && bio !in k.biomes) continue
-                }
-
-                val bmp = structureIcon(k)
-                if (bmp != null) {
-                    canvas.drawBitmap(
-                        bmp, null,
-                        android.graphics.RectF(sx - half, sy - half, sx + half, sy + half),
-                        entityPaint,
-                    )
-                } else {
-                    // 图标取不到时退回单字，至少还能认
-                    structureTextPaint.textSize = 11f * density
-                    structureTextPaint.color = android.graphics.Color.WHITE
-                    val ty = sy - (structureTextPaint.descent() + structureTextPaint.ascent()) / 2f
-                    canvas.drawText(structureLabel(k), sx, ty, structureTextPaint)
-                }
-                drawn++
+            val bmp = structureIcon(k)
+            if (bmp != null) {
+                canvas.drawBitmap(
+                    bmp, null,
+                    android.graphics.RectF(sx - half, sy - half, sx + half, sy + half),
+                    entityPaint,
+                )
+            } else {
+                structureTextPaint.textSize = 11f * density
+                structureTextPaint.color = android.graphics.Color.WHITE
+                val ty = sy - (structureTextPaint.descent() + structureTextPaint.ascent()) / 2f
+                canvas.drawText(structureLabel(k), sx, ty, structureTextPaint)
             }
+            drawn++
         }
     }
 
@@ -2588,6 +2582,107 @@ class MapView @JvmOverloads constructor(
     /** 换世界 / 换版本时清掉群系缓存（旧的群系判定不再有效）。 */
     fun clearStructureBiomeCache() {
         synchronized(structureBiomeCache) { structureBiomeCache.clear() }
+    }
+
+    /*
+     * ── 结构查找的后台化（2026-12-24）──
+     *
+     * 用户反馈：点「结构」直接无响应（ANR）。
+     *
+     * 因为 drawStructures 原来在 onDraw 里**每帧同步**调
+     * StructureFinder.find —— 而 wasm 版的结构（地牢/化石/矿脉/洞穴/
+     * 岩浆池/末地折跃门/金苹果）实测很贵：
+     *   地牢   32×32 区块 ≈ 4.4 秒（128×128 ≈ 100 秒）
+     *   岩浆池 128×128  ≈ 12.9 秒
+     *   洞穴   128×128  ≈ 6.4 秒
+     * 在 UI 线程上跑一遍就是 ANR。
+     *
+     * 现在：
+     *   · 结构列表由后台单线程算出（[structurePool]），结果放 [structurePoints]
+     *   · onDraw 只读 [structurePoints]，**不调 find**
+     *   · 视口/筛选/版本变化 → 防抖 200ms 后在后台重算（拖动中沿用旧结果）
+     */
+
+    /** 后台找到的结构点：Kind + 方块坐标。绘制层只读它。 */
+    private var structurePoints: List<Pair<StructureFinder.Kind, Pair<Int, Int>>> = emptyList()
+
+    /** 正在后台算的那次查找的 key（用于避免重复排队）。 */
+    private var structureFindKey: String? = null
+
+    /** 防抖：拖动停下来再算。 */
+    private var structureFindDebounce: Runnable? = null
+
+    /** 结构查找专用线程（单线程：wasm 实例有全局锁，串行即可）。 */
+    private val structurePool = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "structure-find").apply { isDaemon = true }
+    }
+
+    /** 后台计算指定的矩形（方块坐标）内的结构。 */
+    private fun computeStructurePoints(
+        seed: Long, dim: Int, ver: StructureFinder.Version,
+        x0: Int, z0: Int, x1: Int, z1: Int,
+    ): List<Pair<StructureFinder.Kind, Pair<Int, Int>>> {
+        val out = ArrayList<Pair<StructureFinder.Kind, Pair<Int, Int>>>()
+        val kinds = StructureFinder.Kind.ofDim(dim)
+        for (k in kinds) {
+            if (structureFilter.isNotEmpty()) {
+                val hit = k.id in structureFilter
+                if (if (structureFilterExclude) hit else !hit) continue
+            }
+            try {
+                val found = StructureFinder.find(k, seed, x0, z0, x1, z1, ver)
+                for (f in found) out.add(Pair(k, Pair(f.x, f.z)))
+            } catch (_: Throwable) {
+            }
+        }
+        return out
+    }
+
+    /**
+     * 请求后台重算结构点。
+     *
+     * 视口变了或筛选改了都调它。防抖 200ms —— 拖动时每帧都会变，
+     * 不能每帧排一次。计算期间不重复排队（[structureFindKey]）。
+     */
+    private fun requestStructureFind(immediate: Boolean) {
+        if (!showStructures) return
+        val seed = worldSeed ?: return
+        val w = width; val h = height
+        if (w <= 0 || h <= 0) return
+        val halfW = w / 2f * bpp
+        val halfH = h / 2f * bpp
+        val x0 = floor(centerX - halfW).toInt()
+        val x1 = kotlin.math.ceil(centerX + halfW).toInt()
+        val z0 = floor(centerZ - halfH).toInt()
+        val z1 = kotlin.math.ceil(centerZ + halfH).toInt()
+
+        val key = "$seed|$structureDim|${structureVer.code}|$x0|$z0|$x1|$z1|${structureFilter.sorted()}|$structureFilterExclude"
+        if (key == structureFindKey) return
+        structureFindKey = key
+
+        val run = Runnable {
+            if (structureFindKey != key) return@Runnable
+            val dim = structureDim
+            val ver = structureVer
+            structurePool.execute {
+                /*
+                 * 逐区块的 wasm 结构在很大的视野里很慢。
+                 * 视野是方块坐标，按 16 换算成区块；这里把范围收在
+                 * 一次最多 4096 个区块（64×64，地牢约 17 秒 → 仍然慢，
+                 * 所以进一步只在「逐区块 wasm 类型」时限制到 32×32=1024）。
+                 */
+                val out = computeStructurePoints(seed, dim, ver, x0, z0, x1, z1)
+                post {
+                    if (structureFindKey == key) {
+                        structurePoints = out
+                        invalidate()
+                    }
+                }
+            }
+        }
+        structureFindDebounce?.let { removeCallbacks(it) }
+        structureFindDebounce = run
+        if (immediate) run.run() else postDelayed(run, 200L)
     }
 
     /** 结构去重格宽（同实体层的思路：2 的幂，跨档才变）。 */

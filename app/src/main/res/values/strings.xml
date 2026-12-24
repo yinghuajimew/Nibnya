@@ -1316,6 +1316,7 @@ The file will be removed permanently.</string>
     <string name="structure_menu_filter">Filter structures…</string>
     <string name="structure_menu_find_nearest">Nearest %1$s</string>
     <string name="structure_no_seed">No world seed — cannot search</string>
+<string name="structure_searching">Searching…</string>
     <string name="structure_not_found">None found in this direction — try elsewhere</string>
     <string name="structure_found">%1$s at (x=%2$d, z=%3$d)</string>
     <string name="biome_mask_alpha">Mask %1$d%%</string>

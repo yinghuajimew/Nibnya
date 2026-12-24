@@ -84,6 +84,12 @@ object EntityPickerDialog {
 
         val ids = all.keys.sorted()
         val chosen = HashSet(selected)
+        /*
+         * 上次由「手动输入」贡献的实体 id（跨对话框重开也记得，
+         * 这样改文本时的「删」也能生效）。
+         */
+        var manualAdded: Set<String> =
+            ManualFilterDialog.lastEntities(yhjmew.nibnya.R.string.filter_manual_entity)
 
         /*
          * rebuild 定义在后面（要先有 grid/scroll 才能重建），
@@ -144,17 +150,28 @@ object EntityPickerDialog {
                         text,
                         all.keys + ManualFilterDialog.allKnownEntityIds(),
                     )
-                    if (got.isEmpty()) {
+                    /*
+                     * 手动输入 =「接着添加或者删除」（2026-12-24）。
+                     * 文本框会预填上次输入；确认时按这次解析结果同步上次手动
+                     * 加过的那些：没了的去掉（删），新出现的加上（添）。
+                     * 只动「手动贡献」部分，用户自己勾的不会被误删。
+                     */
+                    val added = HashSet(got)
+                    chosen.removeAll(manualAdded - added)
+                    chosen.addAll(added)
+                    manualAdded = added
+                    ManualFilterDialog.rememberEntities(
+                        yhjmew.nibnya.R.string.filter_manual_entity, added,
+                    )
+                    if (got.isEmpty() && added.isEmpty()) {
                         android.widget.Toast.makeText(
                             ctx,
                             ctx.getString(yhjmew.nibnya.R.string.filter_manual_none),
                             android.widget.Toast.LENGTH_SHORT,
                         ).show()
-                    } else {
-                        chosen.addAll(got)
-                        rebuild(search.text.toString())
-                        onPreview(HashSet(chosen), excludeMode)
                     }
+                    rebuild(search.text.toString())
+                    onPreview(HashSet(chosen), excludeMode)
                 }
             }
         }

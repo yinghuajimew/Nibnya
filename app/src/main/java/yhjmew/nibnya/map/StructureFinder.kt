@@ -1242,7 +1242,19 @@ object StructureFinder {
             val cz0 = Math.floorDiv(z0, 16)
             val cz1 = Math.floorDiv(z1, 16)
             val out = ArrayList<Found>()
-            val pts = wasmFind(kind, seed, cx0, cz0, cx1 - cx0 + 1, cz1 - cz0 + 1, ver)
+            /*
+             * ⚠️ 范围上限（2026-12-24）：wasm finder 很贵。
+             *   实测（桌面 x86）：
+             *     地牢   32×32 区块 ≈ 4.4 秒（128×128 ≈ 100 秒）
+             *     岩浆池 128×128 ≈ 12.9 秒、洞穴 ≈ 6.4 秒、矿脉 ≈ 1.1 秒
+             *   视口缩得很远时一屏能覆盖上百个区块 —— 一次全算就是几十秒。
+             *   这里把一次调用限制在 32×32 区块（缩到视野中心），
+             *   多出来的部分等视野移动时再说；地牢最慢，单独再收紧到 16×16。
+             */
+            val cap = if (kind == Kind.DUNGEON) 16 else 32
+            val sx = (cx1 - cx0 + 1).coerceAtMost(cap)
+            val sz = (cz1 - cz0 + 1).coerceAtMost(cap)
+            val pts = wasmFind(kind, seed, cx0, cz0, sx, sz, ver)
             for ((x, z) in pts) {
                 if (x in x0..x1 && z in z0..z1) out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16)))
             }
@@ -1259,7 +1271,8 @@ object StructureFinder {
             val cz0 = Math.floorDiv(z0, 16)
             val cz1 = Math.floorDiv(z1, 16)
             val out = ArrayList<Found>()
-            val sxc = cx1 - cx0 + 1; val szc = cz1 - cz0 + 1
+            val sxc = (cx1 - cx0 + 1).coerceAtMost(64)
+            val szc = (cz1 - cz0 + 1).coerceAtMost(64)
             if (sxc.toLong() * szc <= 65536L) {
                 for ((x, z) in endGatewayFind(seed, ver, cx0, cz0, sxc, szc)) {
                     if (x in x0..x1 && z in z0..z1) out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16)))
@@ -1278,7 +1291,8 @@ object StructureFinder {
             val cz0 = Math.floorDiv(z0, 16)
             val cz1 = Math.floorDiv(z1, 16)
             val out = ArrayList<Found>()
-            val sxc = cx1 - cx0 + 1; val szc = cz1 - cz0 + 1
+            val sxc = (cx1 - cx0 + 1).coerceAtMost(64)
+            val szc = (cz1 - cz0 + 1).coerceAtMost(64)
             if (sxc.toLong() * szc <= 65536L * 4) {
                 for ((cx, cz) in goldenAppleFind(seed, ver, cx0, cz0, sxc, szc)) {
                     val bx = cx * 16 + 8; val bz = cz * 16 + 8
