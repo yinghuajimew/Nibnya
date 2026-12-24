@@ -373,3 +373,62 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmSurfaceBlockRow(
     pthread_mutex_unlock(&g_lock);
     return out;
 }
+
+/* ── 要塞「地形扫描版」（JS 的 jc）要的村庄检查 ─────────────────
+ *
+ * Bedrock 的村庄检查 = wo(noise,'direct', bx=chunkX*16+8, prelim, bz=chunkZ*16+8, 2, Ss)：
+ *   以 (bx, prelim, bz) 为中心、半径 2（步长 4）的立方体采样点，
+ *   全部 getNoiseBiomeBlock(x, y, z, 'direct') 都要 ∈ Ss（村庄群系表）。
+ *   JS 的循环顺序：y 外层、x 中层、z 内层。
+ *
+ * 一次 JNI 调用在 C 里把整圈查完（125 次 wasm 调用），避免 Kotlin 侧
+ * 来回 JNI 125 次。
+ *
+ * 参数：
+ *   返回 1 = 通过，0 = 不通过，-1 = 失败
+ */
+JNIEXPORT jint JNICALL
+Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmVillageOk(
+        JNIEnv *env, jclass cls,
+        jlong seed, jint version, jint chunkX, jint chunkZ)
+{
+    (void) env; (void) cls;
+    pthread_mutex_lock(&g_lock);
+    ensure_ready();
+    jint ok = -1;
+
+    /* 村庄群系表（Js 的 Ss）：平原1/向日葵129/热带草原35/雪原12/针叶林5/
+     * 针叶林丘陵19/积雪针叶林30/积雪针叶林丘陵31/沙漠2/草甸177 */
+    static const int VILLAGE_BIOMES[] = { 1, 129, 35, 12, 5, 19, 30, 31, 2, 177 };
+
+    u32 w = new_world((u64) seed, 2, (u32) version);
+    if (w) {
+        u32 prov = w2c_engine0x2Esimd_k_a(g_inst, w);
+        if (prov) {
+            u32 prelim = w2c_engine0x2Esimd_k_l(g_inst, prov,
+                    (u32) (chunkX * 4), (u32) (chunkZ * 4));
+            if (prelim == 2147483647u) prelim = 312;
+            int bx = chunkX * 16 + 8;
+            int bz = chunkZ * 16 + 8;
+            int c = bx - 2, d = bx + 2;
+            int l = (int) prelim - 2, f = (int) prelim + 2;
+            int u = bz - 2, p = bz + 2;
+            ok = 1;
+            for (int y = l; y <= f && ok; y += 4) {
+                for (int x = c; x <= d && ok; x += 4) {
+                    for (int z = u; z <= p; z += 4) {
+                        int b = (int) w2c_engine0x2Esimd_k_d(g_inst, prov,
+                                (u32) x, (u32) y, (u32) z, 1u);
+                        int hit = 0;
+                        for (size_t i = 0; i < sizeof(VILLAGE_BIOMES) / sizeof(VILLAGE_BIOMES[0]); i++) {
+                            if (VILLAGE_BIOMES[i] == b) { hit = 1; break; }
+                        }
+                        if (!hit) { ok = 0; break; }
+                    }
+                }
+            }
+        }
+    }
+    pthread_mutex_unlock(&g_lock);
+    return ok;
+}

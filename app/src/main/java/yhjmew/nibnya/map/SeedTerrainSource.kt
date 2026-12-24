@@ -306,6 +306,31 @@ class SeedTerrainSource(
             seed: Long, version: Int, chunkX: Int, chunkZ: Int, htype: Int, stype: Int,
         ): IntArray?
 
+        /**
+         * Bedrock 的「村庄检查」（JS 的 wo，半径 2、村庄群系表 Ss）。
+         *
+         * 要塞的地形扫描版（jc）用它判定某个区块有没有村庄。
+         *
+         * @return true 通过，false 不通过，null 失败
+         */
+        fun wasmVillageOk(seed: Long, version: Int, chunkX: Int, chunkZ: Int): Boolean? {
+            if (!available) return null
+            return try {
+                when (nativeWasmVillageOk(seed, version, chunkX, chunkZ)) {
+                    1 -> true
+                    0 -> false
+                    else -> null
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "wasmVillageOk 失败", t)
+                null
+            }
+        }
+
+        private external fun nativeWasmVillageOk(
+            seed: Long, version: Int, chunkX: Int, chunkZ: Int,
+        ): Int
+
         /** native 统计：{成功瓦片数, 失败瓦片数, 累计毫秒}。失败返回 null。 */
         fun stats(): LongArray? {
             if (!available) return null

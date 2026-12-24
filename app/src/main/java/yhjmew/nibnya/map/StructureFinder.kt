@@ -1120,6 +1120,112 @@ object StructureFinder {
         return out
     }
 
+    /* ── 要塞「地形扫描版」（Bedrock 的 jc，3 个）───────────────── */
+
+    /*
+     * Bedrock 的要塞 = 公式版（kc，每 200×200 区块一个，25% 概率）+ 地形扫描版（jc，3 个）。
+     *
+     * jc（worker.js）：
+     *   o = f32(f32(nextFloat()) * f32(π) * 2)     // 起始角度
+     *   s = nextInt(16) + 40                        // 起始半径（区块）
+     *   循环最多 3 次找村庄：
+     *     cx = floor(f32(s * sinTable(o + π/2)))
+     *     cz = floor(f32(s * sinTable(o)))
+     *     在 (cx-8..cx+7, cz-8..cz+7) 的 16×16 区块里找第一个有村庄的区块
+     *     找到 → 记下来，o += 0.6π，s += 8；没找到 → o += 0.25π，s += 4
+     *
+     * 三角表：JS 用 Float32Array(65536) 存 sin(i*2π/65536)，
+     * 查表索引 = trunc(fround(fround(fround(o) * fround(10430.378)) + 偏移)) mod 65536。
+     * 这些 fround 必须一模一样，否则索引差 1 就会走到别的村庄。
+     */
+
+    /** JS 的 Math.fround（float32 舍入）。 */
+    private fun f32(v: Float): Float = v
+    private fun f32(v: Double): Float = v.toFloat()
+
+    /** sin 表（65536 项，float32），懒初始化。 */
+    private val sinTable: FloatArray by lazy {
+        val sc = 65536
+        val t = FloatArray(sc)
+        for (i in 0 until sc) t[i] = Math.sin(i * Math.PI * 2.0 / sc).toFloat()
+        t
+    }
+
+    private const val SIN_SC = 65536
+
+    /** JS 的 `cc = Math.fround(10430.378)` —— 是 float32 常量。 */
+    private val SIN_CC: Float = 10430.378f
+
+    /**
+     * JS 的 `dc(e, t)`：sin 表索引。
+     *
+     * ```js
+     * Math.trunc(Math.fround(Math.fround(Math.fround(e) * cc) + t)) % sc
+     * ```
+     * 乘法/加法都在 double 里做，每一步之后 fround 回 float32 ——
+     * Kotlin 的 Float 运算默认每步都舍入，顺序必须手动对齐。
+     */
+    private fun sinIndex(e: Float, t: Int): Int {
+        val mul = f32(e.toDouble() * SIN_CC.toDouble())
+        val v = f32(mul.toDouble() + t.toDouble())
+        val tr = if (v >= 0f) Math.floor(v.toDouble()).toInt() else Math.ceil(v.toDouble()).toInt()
+        return ((tr % SIN_SC) + SIN_SC) % SIN_SC
+    }
+
+    private fun sinAt(e: Float): Float = sinTable[sinIndex(e, 0)]
+    private fun cosAt(e: Float): Float = sinTable[sinIndex(e, SIN_SC / 4)]
+
+    /**
+     * Bedrock 的「村庄检查」（JS 的 wo，半径 2、村庄群系表 Ss）。
+     *
+     * 先算 prelim（1:4 坐标），再查立方体采样点是否都在村庄群系里。
+     * 走 JNI 的 wasmVillageOk（一次调用查完整圈）。
+     */
+    private fun villageOkAt(seed: Long, ver: Version, cx: Int, cz: Int): Boolean {
+        return SeedTerrainSource.wasmVillageOk(seed, ver.code, cx, cz) == true
+    }
+
+    /**
+     * 要塞的地形扫描版（JS 的 jc）：最多 3 个，位置在村庄附近。
+     *
+     * 返回的是**区块坐标**（与 JS 一致；调用方转方块坐标）。
+     */
+    private fun strongholdScanFind(seed: Long, ver: Version): List<Pair<Int, Int>> {
+        val out = ArrayList<Pair<Int, Int>>(3)
+        /* JS: U(e.seed) → nextFloat / nextInt(16) */
+        val rng = Mt19937(seed.toInt())
+        /* JS: Math.fround(a.nextFloat() * Math.fround(Math.PI) * 2)
+         *   → 乘法在 double 里做，最后才 fround 成 float32。
+         *   Kotlin 的 Float 运算会在每一步都舍入 —— 必须照 JS 的次序来。 */
+        var o = f32(rng.uNextFloat().toDouble() * f32(Math.PI).toDouble() * 2.0)
+        var s = rng.uNextInt(16) + 40
+        var c = 0
+        var guard = 0
+        while (c < 3 && guard++ < 4096) {
+            val ex = Math.floor(f32(s * cosAt(o)).toDouble()).toInt()
+            val ez = Math.floor(f32(s * sinAt(o)).toDouble()).toInt()
+            var found = false
+            outer@ for (ax in ex - 8 until ex + 8) {
+                for (az in ez - 8 until ez + 8) {
+                    if (villageOkAt(seed, ver, ax, az)) {
+                        out.add(Pair(ax, az))
+                        c++
+                        found = true
+                        break@outer
+                    }
+                }
+            }
+            if (found) {
+                o = f32(o.toDouble() + f32(0.6 * Math.PI).toDouble())
+                s += 8
+            } else {
+                o = f32(o.toDouble() + f32(0.25 * Math.PI).toDouble())
+                s += 4
+            }
+        }
+        return out
+    }
+
     fun find(
         kind: Kind,
         seed: Long,
@@ -1213,12 +1319,35 @@ object StructureFinder {
             return out
         }
 
-        val p = paramsOf(kind, ver)
         /*
-         * 要塞的 tile 是 200 区块（不是 spacing 区块）。
-         * 见 [strongholdAt]。
+         * 要塞：公式版（kc，200×200 区块 tile，25% 概率）+ 地形扫描版（jc，3 个）。
+         * 见 [strongholdAt] 和 [strongholdScanFind]。
          */
-        val tileBlocks = if (kind == Kind.STRONGHOLD) 200 * 16 else p.spacing * 16
+        if (kind == Kind.STRONGHOLD) {
+            val out = ArrayList<Found>()
+            val tileBlocks = 200 * 16
+            val rx0 = Math.floorDiv(x0, tileBlocks) - 1
+            val rx1 = Math.floorDiv(x1, tileBlocks) + 1
+            val rz0 = Math.floorDiv(z0, tileBlocks) - 1
+            val rz1 = Math.floorDiv(z1, tileBlocks) + 1
+            for (rz in rz0..rz1) {
+                for (rx in rx0..rx1) {
+                    val (cx, cz) = strongholdAt(seed, rx, rz) ?: continue
+                    /* kc 返回的是区块坐标（JS 的 getCoords 再 *16+4） */
+                    val bx = cx * 16 + 4; val bz = cz * 16 + 4
+                    if (bx in x0..x1 && bz in z0..z1) out.add(Found(kind, bx, bz, cx, cz))
+                }
+            }
+            /* 地形扫描版（3 个，区块坐标） */
+            for ((cx, cz) in strongholdScanFind(seed, ver)) {
+                val bx = cx * 16 + 4; val bz = cz * 16 + 4
+                if (bx in x0..x1 && bz in z0..z1) out.add(Found(kind, bx, bz, cx, cz))
+            }
+            return out
+        }
+
+        val p = paramsOf(kind, ver)
+        val tileBlocks = p.spacing * 16
         val rx0 = Math.floorDiv(x0, tileBlocks) - 1
         val rx1 = Math.floorDiv(x1, tileBlocks) + 1
         val rz0 = Math.floorDiv(z0, tileBlocks) - 1
@@ -1346,8 +1475,40 @@ object StructureFinder {
             return if (out.size > limit) ArrayList(out.subList(0, limit)) else out
         }
 
-        val cell = if (kind == Kind.STRONGHOLD) 200 * 16
-                   else paramsOf(kind, ver).spacing * 16
+        /*
+         * 要塞：公式版 + 地形扫描版（3 个）。见 [strongholdAt] / [strongholdScanFind]。
+         */
+        if (kind == Kind.STRONGHOLD) {
+            val out = ArrayList<Found>()
+            val cell = 200 * 16
+            val r0 = Math.floorDiv(centerX - radius, cell) - 1
+            val r1 = Math.floorDiv(centerX + radius, cell) + 1
+            val s0 = Math.floorDiv(centerZ - radius, cell) - 1
+            val s1 = Math.floorDiv(centerZ + radius, cell) + 1
+            for (rz in s0..s1) {
+                for (rx in r0..r1) {
+                    val (cx, cz) = strongholdAt(seed, rx, rz) ?: continue
+                    val bx = cx * 16 + 4; val bz = cz * 16 + 4
+                    val dx = (bx - centerX).toLong(); val dz = (bz - centerZ).toLong()
+                    if (dx * dx + dz * dz > radius.toLong() * radius.toLong()) continue
+                    out.add(Found(kind, bx, bz, cx, cz))
+                }
+            }
+            for ((cx, cz) in strongholdScanFind(seed, ver)) {
+                val bx = cx * 16 + 4; val bz = cz * 16 + 4
+                val dx = (bx - centerX).toLong(); val dz = (bz - centerZ).toLong()
+                if (dx * dx + dz * dz > radius.toLong() * radius.toLong()) continue
+                out.add(Found(kind, bx, bz, cx, cz))
+            }
+            out.sortBy { f ->
+                val dx = (f.x - centerX).toLong()
+                val dz = (f.z - centerZ).toLong()
+                dx * dx + dz * dz
+            }
+            return if (out.size > limit) out.subList(0, limit) else out
+        }
+
+        val cell = paramsOf(kind, ver).spacing * 16
         val r0 = Math.floorDiv(centerX - radius, cell) - 1
         val r1 = Math.floorDiv(centerX + radius, cell) + 1
         val s0 = Math.floorDiv(centerZ - radius, cell) - 1
@@ -1438,12 +1599,23 @@ object StructureFinder {
              */
             val a = ni(); val b = ni()
             val c = ni(); val d = ni()
-            Pair(roundHalf((a + b).toDouble() / 2), roundHalf((c + d).toDouble() / 2))
+            /*
+             * ⚠️ 不能四舍五入（2026-12-24 修正）。
+             *
+             * JS 的 ra() 是「向零截断」：e>=0 ? floor(e) : ceil(e)。
+             * (a+b) 是奇数时 floor 与四舍五入差 1 —— 之前用 roundHalf，
+             * 600×600 区块的 56 个村庄只对上了 15 个；改回截断后 56/56。
+             */
+            Pair(truncHalf(a + b), truncHalf(c + d))
         }
     }
 
-    /** JS Math.round 的语义：四舍五入，.5 向 +∞ 取整。 */
-    private fun roundHalf(v: Double): Int = Math.floor(v + 0.5).toInt()
+    /**
+     * JS `ra(e) = e>=0 ? Math.floor(e) : Math.ceil(e)` 的等价物（向零截断）。
+     *
+     * 用于三角分布 `ra((a+b)/2)`：`(a+b)` 的整数除法向零截断。
+     */
+    private fun truncHalf(sum: Int): Int = sum / 2
 
     /** 标准 MT19937，只用到 nextInt()（2026-12-10，和 SlimeChunks 里同一套）。 */
     private class Mt19937(seed: Int) {
