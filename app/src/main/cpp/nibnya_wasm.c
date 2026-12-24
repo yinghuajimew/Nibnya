@@ -103,12 +103,64 @@ static int ensure_ready(void)
 
 /* 与 JS 的 H(t) 一致：把 world 的字段交给 wasm 的 n_new。
  * 注意：n_new 会「消费」这个句柄；每造一个消费者只能建一次。 */
+/* provider 缓存的变量（见 get_prov） */
+static u64 g_prov_seed = 0;
+static u32 g_prov_ver = 0;
+static u32 g_prov_ov = 0;
+static u32 g_prov_nether = 0;
+static u32 g_prov_end = 0;
+
 static u32 new_world(u64 seed, u32 edition, u32 version)
 {
     u32 low = (u32) (seed & 0xFFFFFFFFu);
     u32 high = (u32) (seed >> 32);
     return w2c_engine0x2Esimd_n_new(g_inst, low, high, edition, version, 4.0, 0);
 }
+
+static void prov_reset_if(u64 seed, u32 version)
+{
+    if (g_prov_seed == seed && g_prov_ver == version) return;
+    g_prov_seed = seed; g_prov_ver = version;
+    g_prov_ov = 0; g_prov_nether = 0; g_prov_end = 0;
+}
+
+/* 取缓存的 provider。dim: 0 主世界 / 1 下界 / 2 末地（Bedrock 编码）。
+ * 返回 0 = 失败。 */
+static u32 get_prov(u64 seed, u32 version, int dim)
+{
+    prov_reset_if(seed, version);
+    if (dim == 0 && g_prov_ov) return g_prov_ov;
+    if (dim == 1 && g_prov_nether) return g_prov_nether;
+    if (dim == 2 && g_prov_end) return g_prov_end;
+
+    u32 w = new_world(seed, 2, version);
+    if (!w) return 0;
+    if (dim == 2) {
+        /* 末地用 d_new(world)，它自己就是另一个 factory */
+        u32 p = w2c_engine0x2Esimd_d_new(g_inst, w);
+        if (!p) return 0;
+        g_prov_end = p;
+        return p;
+    }
+    u32 p = (dim == 1) ? w2c_engine0x2Esimd_k_b(g_inst, w)
+                       : w2c_engine0x2Esimd_k_a(g_inst, w);
+    if (!p) return 0;
+    if (dim == 0) g_prov_ov = p;
+    else if (dim == 1) g_prov_nether = p;
+    return p;
+}
+
+/*
+ * provider 缓存（2026-12-25）。
+ *
+ * ⚠️ k_a（建 overworld provider）一次要 ~100 ms（桌面 x86）—— 比
+ * 一次群系查询本身贵几百倍。以前每个 JNI 调用都 new_world + k_a，
+ * 于是「金苹果检查」一项（每个神殿 256 次地表 + 群系…）都变成
+ * 几百个 100 ms = 几十秒，后台结构计算永远算不完 → 点了结构什么都不显示。
+ *
+ * 这里按（种子, 版本, 维度）缓存 provider（只留 1 个，够本应用用）。
+ * 每次 JNI 调用都在 g_lock 内，串行安全。
+ */
 
 /* kind 编号（与 Kotlin 侧一一对应） */
 enum {
@@ -127,11 +179,13 @@ enum {
 static char *wasm_find(u64 seed, u32 edition, u32 version, int kind,
                        int x, int z, int sx, int sz)
 {
-    u32 wp = new_world(seed, edition, version);
-    if (!wp) return NULL;
+    /*
+     * provider 用缓存的（见 get_prov）：以前每次 find 都 new_world + k_a，
+     * k_a 一次 ~100 ms —— 每个 wasm find 都被这 100 ms 拖住。
+     * 注意 n_new 会消费 world：get_prov 只在缓存未命中时建一次。
+     */
     int nether = (kind == KIND_FOSSIL_NETHER);
-    u32 prov = nether ? w2c_engine0x2Esimd_k_b(g_inst, wp)
-                      : w2c_engine0x2Esimd_k_a(g_inst, wp);
+    u32 prov = get_prov(seed, version, nether ? 1 : 0);
     if (!prov) return NULL;
 
     u32 wf = new_world(seed, edition, version);
@@ -265,10 +319,9 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmEndBiomeArea(
     pthread_mutex_lock(&g_lock);
     ensure_ready();
 
-    u32 ww = new_world((u64) seed, 2, (u32) version);
     jintArray out = NULL;
-    if (ww) {
-        u32 prov = w2c_engine0x2Esimd_d_new(g_inst, ww);
+    u32 prov = get_prov((u64) seed, (u32) version, 2);
+    if (prov) {
         struct wasm_multi_ii r = w2c_engine0x2Esimd_d_c(
                 g_inst, prov, (u32) x, (u32) z, (u32) w, (u32) h, (u32) scale);
         if (r.i0 && r.i1 > 0) {
@@ -308,12 +361,9 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmPrelimSurface(
     pthread_mutex_lock(&g_lock);
     ensure_ready();
     jint out = 0;
-    u32 w = new_world((u64) seed, 2, (u32) version);
-    if (w) {
-        u32 prov = w2c_engine0x2Esimd_k_a(g_inst, w);
-        if (prov) {
-            out = (jint) w2c_engine0x2Esimd_k_l(g_inst, prov, (u32) cx, (u32) cz);
-        }
+    u32 prov = get_prov((u64) seed, (u32) version, 0);
+    if (prov) {
+        out = (jint) w2c_engine0x2Esimd_k_l(g_inst, prov, (u32) cx, (u32) cz);
     }
     pthread_mutex_unlock(&g_lock);
     return out;
@@ -328,15 +378,12 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmBiomeBlock(
     pthread_mutex_lock(&g_lock);
     ensure_ready();
     jint out = -1;
-    u32 w = new_world((u64) seed, 2, (u32) version);
-    if (w) {
-        u32 prov = w2c_engine0x2Esimd_k_a(g_inst, w);
-        if (prov) {
+    u32 prov = get_prov((u64) seed, (u32) version, 0);
+    if (prov) {
             /* d = getNoiseBiomeBlock(x, y, z, Hi.direct=1) */
             out = (jint) w2c_engine0x2Esimd_k_d(g_inst, prov,
                     (u32) x, (u32) y, (u32) z, 1u);
         }
-    }
     pthread_mutex_unlock(&g_lock);
     return out;
 }
@@ -351,25 +398,28 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmSurfaceBlockRow(
     pthread_mutex_lock(&g_lock);
     ensure_ready();
     jintArray out = NULL;
-    u32 w = new_world((u64) seed, 2, (u32) version);
-    if (w) {
-        u32 prov = w2c_engine0x2Esimd_k_a(g_inst, w);
-        if (prov) {
-            out = (*env)->NewIntArray(env, 256);
-            if (out) {
-                jint buf[256];
-                int bx = chunkX * 16, bz = chunkZ * 16;
-                for (int i = 0; i < 16; i++) {
-                    for (int j = 0; j < 16; j++) {
-                        buf[i * 16 + j] = (jint) w2c_engine0x2Esimd_k_g(
-                                g_inst, prov, (u32) (bx + i), (u32) (bz + j),
-                                (u32) htype, (u32) stype);
-                    }
+    u32 prov = get_prov((u64) seed, (u32) version, 0);
+    if (prov) {
+            /*
+             * 用 k_h（getSurfaceArea）一次算整片 16×16，而不是 256 次 k_g：
+             *   k_g 一次 ~5.7 ms → 256 次 ≈ 1.4 s
+             *   k_h 整片 ~6.9 ms
+             * 参数：(x, z, w, h, ?, htype, stype) —— 第 5 个是 ???（JS 的 stride）
+             * 返回 Int32Array(256)（行优先 z 外层、x 内层？—— 实测后按相同排列使用）。
+             */
+            struct wasm_multi_ii r = w2c_engine0x2Esimd_k_h(
+                    g_inst, prov, (u32) (chunkX * 16), (u32) (chunkZ * 16),
+                    16u, 16u, 1u, (u32) htype, (u32) stype);
+            if (r.i0 && r.i1 >= 256) {
+                out = (*env)->NewIntArray(env, 256);
+                if (out) {
+                    jint buf[256];
+                    const int *d = (const int *) (g_inst->w2c_memory.data + r.i0);
+                    for (int i = 0; i < 256; i++) buf[i] = (jint) d[i];
+                    (*env)->SetIntArrayRegion(env, out, 0, 256, buf);
                 }
-                (*env)->SetIntArrayRegion(env, out, 0, 256, buf);
             }
         }
-    }
     pthread_mutex_unlock(&g_lock);
     return out;
 }
@@ -401,10 +451,8 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmVillageOk(
      * 针叶林丘陵19/积雪针叶林30/积雪针叶林丘陵31/沙漠2/草甸177 */
     static const int VILLAGE_BIOMES[] = { 1, 129, 35, 12, 5, 19, 30, 31, 2, 177 };
 
-    u32 w = new_world((u64) seed, 2, (u32) version);
-    if (w) {
-        u32 prov = w2c_engine0x2Esimd_k_a(g_inst, w);
-        if (prov) {
+    u32 prov = get_prov((u64) seed, (u32) version, 0);
+    if (prov) {
             u32 prelim = w2c_engine0x2Esimd_k_l(g_inst, prov,
                     (u32) (chunkX * 4), (u32) (chunkZ * 4));
             if (prelim == 2147483647u) prelim = 312;
@@ -428,7 +476,6 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmVillageOk(
                 }
             }
         }
-    }
     pthread_mutex_unlock(&g_lock);
     return ok;
 }

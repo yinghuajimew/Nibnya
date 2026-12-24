@@ -2618,13 +2618,24 @@ class MapView @JvmOverloads constructor(
     }
 
     /** 后台计算指定的矩形（方块坐标）内的结构。 */
+    /** 后台结构计算：每算完一个 Kind 就回调一次（先算出来的先显示）。 */
     private fun computeStructurePoints(
         seed: Long, dim: Int, ver: StructureFinder.Version,
         x0: Int, z0: Int, x1: Int, z1: Int,
-    ): List<Pair<StructureFinder.Kind, Pair<Int, Int>>> {
+        onPartial: (List<Pair<StructureFinder.Kind, Pair<Int, Int>>>) -> Unit,
+    ) {
         val out = ArrayList<Pair<StructureFinder.Kind, Pair<Int, Int>>>()
         val kinds = StructureFinder.Kind.ofDim(dim)
-        for (k in kinds) {
+        /*
+         * 先把便宜的（区域网格）算完，再把贵的（wasm/逐区块）放后面。
+         * 这样用户点了以后先看到大部分结构，慢的那几类算完再补上 ——
+         * 「等了很久什么都没有」就是因为贵的占满了整轮。
+         */
+        val cheap = kinds.filter { k ->
+            k in cheapKinds()
+        }
+        val expensive = kinds.filter { k -> k !in cheapKinds() }
+        for (k in cheap + expensive) {
             if (structureFilter.isNotEmpty()) {
                 val hit = k.id in structureFilter
                 if (if (structureFilterExclude) hit else !hit) continue
@@ -2634,9 +2645,34 @@ class MapView @JvmOverloads constructor(
                 for (f in found) out.add(Pair(k, Pair(f.x, f.z)))
             } catch (_: Throwable) {
             }
+            onPartial(ArrayList(out))
         }
-        return out
     }
+
+    /** 便宜的结构（区域网格，随便算不心疼）。 */
+    private fun cheapKinds(): Set<StructureFinder.Kind> = setOf(
+        StructureFinder.Kind.VILLAGE,
+        StructureFinder.Kind.WITCH_HUT,
+        StructureFinder.Kind.DESERT_TEMPLE,
+        StructureFinder.Kind.JUNGLE_TEMPLE,
+        StructureFinder.Kind.IGLOO,
+        StructureFinder.Kind.TRIAL_CHAMBER,
+        StructureFinder.Kind.RUINED_PORTAL,
+        StructureFinder.Kind.RUINED_PORTAL_NETHER,
+        StructureFinder.Kind.SHIPWRECK,
+        StructureFinder.Kind.OCEAN_RUIN,
+        StructureFinder.Kind.OCEAN_MONUMENT,
+        StructureFinder.Kind.WOODLAND_MANSION,
+        StructureFinder.Kind.PILLAGER_OUTPOST,
+        StructureFinder.Kind.ANCIENT_CITY,
+        StructureFinder.Kind.TRAIL_RUIN,
+        StructureFinder.Kind.NETHER_FORTRESS,
+        StructureFinder.Kind.BASTION,
+        StructureFinder.Kind.END_CITY,
+        StructureFinder.Kind.BURIED_TREASURE,
+        StructureFinder.Kind.ABANDONED_CAMP,
+    )
+
 
     /**
      * 请求后台重算结构点。
@@ -2666,16 +2702,15 @@ class MapView @JvmOverloads constructor(
             val ver = structureVer
             structurePool.execute {
                 /*
-                 * 逐区块的 wasm 结构在很大的视野里很慢。
-                 * 视野是方块坐标，按 16 换算成区块；这里把范围收在
-                 * 一次最多 4096 个区块（64×64，地牢约 17 秒 → 仍然慢，
-                 * 所以进一步只在「逐区块 wasm 类型」时限制到 32×32=1024）。
+                 * 每算完一类就 post 一次 → 便宜的先上屏。
+                 * 慢的（wasm/逐区块）慢慢补，不再拖住整轮。
                  */
-                val out = computeStructurePoints(seed, dim, ver, x0, z0, x1, z1)
-                post {
-                    if (structureFindKey == key) {
-                        structurePoints = out
-                        invalidate()
+                computeStructurePoints(seed, dim, ver, x0, z0, x1, z1) { partial ->
+                    post {
+                        if (structureFindKey == key) {
+                            structurePoints = partial
+                            invalidate()
+                        }
                     }
                 }
             }

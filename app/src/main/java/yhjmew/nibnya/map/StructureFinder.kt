@@ -1190,7 +1190,25 @@ object StructureFinder {
      *
      * 返回的是**区块坐标**（与 JS 一致；调用方转方块坐标）。
      */
+    /*
+     * ⚠️ 缓存（2026-12-25）：jc 要扫描整个世界的村庄（几百上千次 villageOk），
+     * 很贵 —— 每帧/每次 find 都重跑会把后台计算拖到永远算不完（点结构不显示）。
+     * 结果只取决于 (seed, ver)，记下来。
+     */
+    private val scanCache = object : LinkedHashMap<String, List<Pair<Int, Int>>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Pair<Int, Int>>>?) =
+            size > 8
+    }
+
     private fun strongholdScanFind(seed: Long, ver: Version): List<Pair<Int, Int>> {
+        val ckey = "$seed|${ver.code}"
+        synchronized(scanCache) { scanCache[ckey]?.let { return it } }
+        val res = strongholdScanFind0(seed, ver)
+        synchronized(scanCache) { scanCache[ckey] = res }
+        return res
+    }
+
+    private fun strongholdScanFind0(seed: Long, ver: Version): List<Pair<Int, Int>> {
         val out = ArrayList<Pair<Int, Int>>(3)
         /* JS: U(e.seed) → nextFloat / nextInt(16) */
         val rng = Mt19937(seed.toInt())
