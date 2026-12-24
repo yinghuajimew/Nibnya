@@ -284,7 +284,18 @@ class MapPageController(
         labelsOn = activity.prefs?.getBoolean("map_show_labels", gridOn) ?: gridOn
         playerOn = activity.prefs?.getBoolean("map_show_player", true) ?: true
         entitiesOn = activity.prefs?.getBoolean("map_show_entities", true) ?: true
-        structuresOn = activity.prefs?.getBoolean("map_show_structures", false) ?: false
+        /*
+         * 结构层和群系高亮一样是**临时操作**，不跨会话保留（2026-12-24）。
+         *
+         * 用户原话：「关于结构就像之前的某一个一样。好像是群系。只记录
+         * 在内存里，下次再打开同样的存档，而不是记住上次……需要用户自己
+         * 每次大退出来软件再次使用的时候，自己手动点击结构进行查找」。
+         *
+         * 以前 structuresOn 存 prefs、重开还开着；结构查找（尤其 wasm
+         * 那几个）是实打实的计算，重开就自动跑一遍既慢又没有预期 ——
+         * 改成每次都从关着开始，用户点了才找。
+         */
+        structuresOn = false
         activity.prefs?.getString("structure_version", null)?.let {
             structureVerManual = runCatching { StructureFinder.Version.valueOf(it) }.getOrNull()
         }
@@ -1074,7 +1085,7 @@ class MapPageController(
          */
         chipStructures?.setOnClickListener {
             structuresOn = !structuresOn
-            activity.prefs?.edit()?.putBoolean("map_show_structures", structuresOn)?.apply()
+            /* 只在本次会话内生效，不写 prefs（2026-12-24） */
             mapView?.showStructures = structuresOn
             applyChips()
         }
@@ -1752,7 +1763,6 @@ class MapPageController(
                 // 筛了东西却把结构层关着 = 什么都没发生，顺手打开
                 if (ids.isNotEmpty() && !structuresOn) {
                     structuresOn = true
-                    activity.prefs?.edit()?.putBoolean("map_show_structures", true)?.apply()
                     mv.showStructures = true
                 }
                 applyChips()
@@ -4665,6 +4675,20 @@ class MapPageController(
             mapView?.setBiomeFilter(null)
             applyChips()
         }
+        /*
+         * 结构层同样是临时的（2026-12-24）：换世界 / 关掉地图后
+         * 把开关和筛选都复位，下次进来从「关着、没筛选」开始。
+         * 结构查找有 wasm 计算成本，不能让它跨世界自动跑。
+         */
+        if (structuresOn || structureFilter.isNotEmpty()) {
+            structuresOn = false
+            structureFilter = emptySet()
+            structureFilterExclude = false
+            mapView?.showStructures = false
+            mapView?.setStructureFilter(emptySet(), false)
+            applyChips()
+        }
+        structureSeen.clear()
         mapView?.setEntities(emptyList())
 
         preloadJob?.cancel()
