@@ -285,7 +285,10 @@ class SeedTerrainSource(
         ): Int
 
         /**
-         * 一个区块 16×16 的 getSurfaceBlock(x, z, htype, stype)（wasm k_g）。
+         * 一个区块 16×16 的 getSurfaceBlock(x, z, htype, stype)。
+         *
+         * 2026-12-25：C 侧改用 k_h（getSurfaceArea）一次算整片
+         * （256 次 k_g ≈ 1.4s → 1 次 k_h ≈ 10ms，输出排列与 k_g 逐点一致）。
          *
          * @param htype 1 = worldSurface；stype 3 = enhanced
          * @return 256 个高度（int，按 x 主序 z 次序：i*16+j），失败返回 null

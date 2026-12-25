@@ -1182,6 +1182,22 @@ object StructureFinder {
      * 走 JNI 的 wasmVillageOk（一次调用查完整圈）。
      */
     private fun villageOkAt(seed: Long, ver: Version, cx: Int, cz: Int): Boolean {
+        /*
+         * ⚠️ 先过「村庄网格」（2026-12-25 修）。
+         *
+         * JS 的 jc 里 `i({x,z,sizeX:1,sizeZ:1})` 是**村庄 finder**，
+         * 它先看这个区块是不是村庄区域网格（spacing 34 / sep 8 /
+         * salt 10387312 / 三角分布）给出的候选区块，再查群系。
+         * 以前这里只做了群系那一步（wasmVillageOk）→ 16×16 区块里
+         * 几乎每个区块都会「通过」，扫描结果和 Chunkbase 对不上。
+         */
+        val sp = Kind.VILLAGE.spacing
+        val sep = Kind.VILLAGE.separation
+        val rx = Math.floorDiv(cx, sp)
+        val rz = Math.floorDiv(cz, sp)
+        val off = mtOffset(seed, Kind.VILLAGE, rx, rz, sp - sep, Kind.VILLAGE.linear)
+        if (rx * sp + off.first != cx ||
+            rz * sp + off.second != cz) return false
         return SeedTerrainSource.wasmVillageOk(seed, ver.code, cx, cz) == true
     }
 
@@ -1269,12 +1285,38 @@ object StructureFinder {
              *   这里把一次调用限制在 32×32 区块（缩到视野中心），
              *   多出来的部分等视野移动时再说；地牢最慢，单独再收紧到 16×16。
              */
+            /*
+             * ⚠️ 分块（2026-12-25）：以前只把范围「截断」到 16×16 / 32×32，
+             * 而且是从左上角截 —— 一屏 68×68 区块时只算左上那一小块，
+             * 剩下大半屏永远是空的（用户：「只显示那固定几个，其他的
+             * 都不显示」）。
+             * 现在按 cap 大小切成小块，**从视口中心向外**逐块算，
+             * 每块算完就合并进结果 —— 视野中心先出现，再慢慢铺满。
+             */
             val cap = if (kind == Kind.DUNGEON) 16 else 32
-            val sx = (cx1 - cx0 + 1).coerceAtMost(cap)
-            val sz = (cz1 - cz0 + 1).coerceAtMost(cap)
-            val pts = wasmFind(kind, seed, cx0, cz0, sx, sz, ver)
-            for ((x, z) in pts) {
-                if (x in x0..x1 && z in z0..z1) out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16)))
+            val scx = (cx0 + cx1) / 2
+            val scz = (cz0 + cz1) / 2
+            // 生成所有块的起点，按到视口中心的距离排序
+            val tiles = ArrayList<Pair<Int, Int>>()
+            var tx = cx0
+            while (tx <= cx1) {
+                var tz = cz0
+                while (tz <= cz1) {
+                    tiles.add(Pair(tx, tz))
+                    tz += cap
+                }
+                tx += cap
+            }
+            tiles.sortBy { val dx = it.first + cap / 2 - scx; val dz = it.second + cap / 2 - scz; dx * dx + dz * dz }
+            for ((bx0, bz0) in tiles) {
+                val sx = (cx1 - bx0 + 1).coerceAtMost(cap)
+                val sz = (cz1 - bz0 + 1).coerceAtMost(cap)
+                val pts = wasmFind(kind, seed, bx0, bz0, sx, sz, ver)
+                for ((x, z) in pts) {
+                    if (x in x0..x1 && z in z0..z1) {
+                        out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16)))
+                    }
+                }
             }
             return out
         }
@@ -1395,6 +1437,58 @@ object StructureFinder {
                     out.add(Found(kind, x, z, rx, rz))
                 }
             }
+        }
+        return out
+    }
+
+    /**
+     * 分块查找（2026-12-25）：wasm 类按 cap 切成小块，从视口中心向外
+     * 逐块算，每块算完回调一次（合并后的累计结果），并可通过 [isStale]
+     * 中途放弃。其它类型直接调 [find] 一次。
+     *
+     * 这样贵的那几类也能「先看到中心的一批，再慢慢铺满」，
+     * 而不是等整轮算完才一次性出现（或干脆永远等不到）。
+     */
+    fun findProgressive(
+        kind: Kind,
+        seed: Long,
+        x0: Int, z0: Int, x1: Int, z1: Int,
+        ver: Version,
+        isStale: () -> Boolean,
+        onPartial: (List<Found>) -> Unit,
+    ): List<Found> {
+        if (kind !in wasmFindKinds()) {
+            val found = try { find(kind, seed, x0, z0, x1, z1, ver) } catch (_: Throwable) { emptyList() }
+            if (!isStale()) onPartial(found)
+            return found
+        }
+        val cx0 = Math.floorDiv(x0, 16)
+        val cx1 = Math.floorDiv(x1, 16)
+        val cz0 = Math.floorDiv(z0, 16)
+        val cz1 = Math.floorDiv(z1, 16)
+        val cap = if (kind == Kind.DUNGEON) 16 else 32
+        val scx = (cx0 + cx1) / 2
+        val scz = (cz0 + cz1) / 2
+        val tiles = ArrayList<Pair<Int, Int>>()
+        var tx = cx0
+        while (tx <= cx1) {
+            var tz = cz0
+            while (tz <= cz1) { tiles.add(Pair(tx, tz)); tz += cap }
+            tx += cap
+        }
+        tiles.sortBy { val dx = it.first + cap / 2 - scx; val dz = it.second + cap / 2 - scz; dx * dx + dz * dz }
+        val out = ArrayList<Found>()
+        for ((bx0, bz0) in tiles) {
+            if (isStale()) return out
+            val sx = (cx1 - bx0 + 1).coerceAtMost(cap)
+            val sz = (cz1 - bz0 + 1).coerceAtMost(cap)
+            val pts = wasmFind(kind, seed, bx0, bz0, sx, sz, ver)
+            for ((x, z) in pts) {
+                if (x in x0..x1 && z in z0..z1) {
+                    out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16)))
+                }
+            }
+            if (!isStale()) onPartial(ArrayList(out))
         }
         return out
     }

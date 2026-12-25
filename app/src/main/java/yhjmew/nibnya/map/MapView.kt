@@ -2455,7 +2455,6 @@ class MapView @JvmOverloads constructor(
          * 每格只画一个（和实体层同一套思路），避免一屏几十个重在一起。
          */
         val cell = structureDedupCell(bpp)
-        val occupied = HashSet<Long>(256)
         var drawn = 0
 
         /*
@@ -2471,6 +2470,14 @@ class MapView @JvmOverloads constructor(
             requestStructureFind(immediate = true)
             return
         }
+        /*
+         * 去重按「种类」分开（2026-12-25）。
+         *
+         * 以前 occupied 是跨种类共用的一个集合 —— 1:1 缩放下格宽约
+         * 72 方块，村庄和神庙挨着时只有先遍历到的那个能画出来，
+         * 别的种类被当成「重复」丢掉了（用户：「只显示那固定几个」）。
+         */
+        val occupiedByKind = HashMap<String, HashSet<Long>>()
         for ((k, p) in structurePoints) {
             if (drawn >= 400) break
             val fx = p.first; val fz = p.second
@@ -2482,7 +2489,8 @@ class MapView @JvmOverloads constructor(
             val gx = floor(fx / cell).toInt()
             val gy = floor(fz / cell).toInt()
             val key = (gx.toLong() shl 32) or (gy.toLong() and 0xFFFFFFFFL)
-            if (!occupied.add(key)) continue
+            val occ = occupiedByKind.getOrPut(k.id) { HashSet(64) }
+            if (!occ.add(key)) continue
 
             /*
              * 群系过滤（2026-12-23 第二次）。
@@ -2622,6 +2630,7 @@ class MapView @JvmOverloads constructor(
     private fun computeStructurePoints(
         seed: Long, dim: Int, ver: StructureFinder.Version,
         x0: Int, z0: Int, x1: Int, z1: Int,
+        isStale: () -> Boolean,
         onPartial: (List<Pair<StructureFinder.Kind, Pair<Int, Int>>>) -> Unit,
     ) {
         val out = ArrayList<Pair<StructureFinder.Kind, Pair<Int, Int>>>()
@@ -2631,21 +2640,38 @@ class MapView @JvmOverloads constructor(
          * 这样用户点了以后先看到大部分结构，慢的那几类算完再补上 ——
          * 「等了很久什么都没有」就是因为贵的占满了整轮。
          */
-        val cheap = kinds.filter { k ->
-            k in cheapKinds()
-        }
+        val cheap = kinds.filter { k -> k in cheapKinds() }
         val expensive = kinds.filter { k -> k !in cheapKinds() }
         for (k in cheap + expensive) {
+            /*
+             * ⚠️ 每次换类前检查「过期」（2026-12-25）。
+             *
+             * 拖动时每帧都会产生新请求，旧请求的任务还排在单线程队列里。
+             * 不检查的话它们会一个接一个把贵的那几类算完（每轮几秒到
+             * 几十秒），新请求排在后面永远轮不到 → 用户看到的就是
+             * 「一直不显示」。
+             */
+            if (isStale()) return
             if (structureFilter.isNotEmpty()) {
                 val hit = k.id in structureFilter
                 if (if (structureFilterExclude) hit else !hit) continue
             }
+            /*
+             * 用 findProgressive：wasm 类按块算，每块完成就回调 →
+             * 贵的那几类也能「中心先出现，再铺满」。
+             */
             try {
-                val found = StructureFinder.find(k, seed, x0, z0, x1, z1, ver)
+                val found = StructureFinder.findProgressive(k, seed, x0, z0, x1, z1, ver,
+                    isStale = isStale,
+                ) { partial ->
+                    val acc = ArrayList(out)
+                    for (f in partial) acc.add(Pair(k, Pair(f.x, f.z)))
+                    onPartial(acc)
+                }
                 for (f in found) out.add(Pair(k, Pair(f.x, f.z)))
             } catch (_: Throwable) {
             }
-            onPartial(ArrayList(out))
+            if (isStale()) return
         }
     }
 
@@ -2671,6 +2697,11 @@ class MapView @JvmOverloads constructor(
         StructureFinder.Kind.END_CITY,
         StructureFinder.Kind.BURIED_TREASURE,
         StructureFinder.Kind.ABANDONED_CAMP,
+        /* 纯 Kotlin 的逐区块判定（很快），放前面先显示 */
+        StructureFinder.Kind.MINESHAFT,
+        StructureFinder.Kind.DESERT_WELL,
+        StructureFinder.Kind.AMETHYST_GEODE,
+        StructureFinder.Kind.RAVINE,
     )
 
 
@@ -2705,7 +2736,9 @@ class MapView @JvmOverloads constructor(
                  * 每算完一类就 post 一次 → 便宜的先上屏。
                  * 慢的（wasm/逐区块）慢慢补，不再拖住整轮。
                  */
-                computeStructurePoints(seed, dim, ver, x0, z0, x1, z1) { partial ->
+                computeStructurePoints(seed, dim, ver, x0, z0, x1, z1,
+                    isStale = { structureFindKey != key },
+                ) { partial ->
                     post {
                         if (structureFindKey == key) {
                             structurePoints = partial
