@@ -103,6 +103,25 @@ object DeviceInfo {
         row(R.string.log_rom, romVersion())
         row(R.string.log_abi, Build.SUPPORTED_ABIS?.joinToString(", "))
         row(R.string.log_app_version, appVersion(ctx))
+        /*
+         * 运行权限模式（2026-12-25）：普通 / Shizuku / Root。
+         *
+         * 用户原话：「在崩溃日志里面增加一个软件本身的权限，到底是
+         * 普通权限还是 Shizuku，Root，这样子可以分清软件到底在什么
+         * 权限的情况下运行」。
+         *
+         * 用 PrivilegedExec 的实际生效模式（mode()）而不是用户选的 ——
+         * auto 下实际检测出的才是真相。同时把用户选择也带上，方便
+         * 判断「选了 root 但降级成普通」这种。
+         */
+        val mode = PrivilegedExec.mode()
+        val modeName = when (mode) {
+            PrivilegedExec.Mode.ROOT -> "Root"
+            PrivilegedExec.Mode.SHIZUKU -> "Shizuku"
+            else -> "Normal"
+        }
+        val selected = try { PrivilegedExec.selectedModePref(ctx) } catch (_: Throwable) { "?" }
+        row(R.string.log_exec_mode, "$modeName (selected=$selected)")
         return sb.toString()
     }
 }

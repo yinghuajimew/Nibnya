@@ -299,12 +299,7 @@ class MapView @JvmOverloads constructor(
         set(value) {
             if (field == value) return
             field = value
-            if (!value) {
-                structurePoints = emptyList()
-                structureFindKey = null
-            } else {
-                requestStructureFind(immediate = true)
-            }
+            if (value) requestStructureFind(immediate = true)
             invalidate()
         }
 
@@ -313,7 +308,7 @@ class MapView @JvmOverloads constructor(
         set(value) {
             if (field == value) return
             field = value
-            structurePoints = emptyList()
+            clearStructureCache()
             structureFindKey = null
             if (showStructures) requestStructureFind(immediate = true)
         }
@@ -345,8 +340,10 @@ class MapView @JvmOverloads constructor(
     private var structureFilterExclude: Boolean = false
 
     fun setStructureFilter(ids: Set<String>, exclude: Boolean = false) {
+        if (structureFilter == ids && structureFilterExclude == exclude) return
         structureFilter = ids
         structureFilterExclude = exclude
+        /* 筛选变了 → 缓存签名变了，下次 requestStructureFind 会清缓存 */
         if (showStructures) requestStructureFind(immediate = true)
         invalidate()
     }
@@ -897,6 +894,18 @@ class MapView @JvmOverloads constructor(
     var onLongPress: ((blockX: Int, blockZ: Int) -> Unit)? = null
 
     /**
+     * 单击结构图标回调（2026-12-25）。
+     *
+     * 只在单击命中某个画出来的结构图标时触发 —— 传的是
+     * [StructureFinder.Found]（种类、坐标、图标变体）。
+     */
+    var onStructureTap: ((StructureFinder.Found) -> Unit)? = null
+
+    /** 最近一次 drawStructures 画出来的点（供单击命中检测）。 */
+    @Volatile
+    private var structureHitList: List<StructureFinder.Found> = emptyList()
+
+    /**
      * 选区 / 多选模式（2026-12-17，第二大部分）。
      *
      * ## 交互设计
@@ -1323,6 +1332,34 @@ class MapView @JvmOverloads constructor(
                 }
                 notifyViewport()
                 invalidate()
+                return true
+            }
+
+            /**
+             * 单击（2026-12-25）：命中结构图标 → 弹结构信息/复制/传送指令。
+             *
+             * 多选模式下不用（单击是选区块）。胶囊半径按 22dp 图标一半
+             * 再放大 1.5 倍，手指按不准也能点到。
+             */
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (!gesturesEnabled || selectionMode) return false
+                val cb = onStructureTap ?: return false
+                if (!showStructures) return false
+                val list = structureHitList
+                if (list.isEmpty()) return false
+                val density = resources.displayMetrics.density
+                val r = 22f * density
+                var best: StructureFinder.Found? = null
+                var bestD = r * r
+                for (f in list) {
+                    val sx = width / 2f + ((f.x - centerX) / bpp).toFloat()
+                    val sy = height / 2f + ((f.z - centerZ) / bpp).toFloat()
+                    val dx = e.x - sx; val dy = e.y - sy
+                    val d = dx * dx + dy * dy
+                    if (d <= bestD) { bestD = d; best = f }
+                }
+                val f = best ?: return false
+                cb.invoke(f)
                 return true
             }
 
@@ -2478,6 +2515,7 @@ class MapView @JvmOverloads constructor(
          * 别的种类被当成「重复」丢掉了（用户：「只显示那固定几个」）。
          */
         val occupiedByKind = HashMap<String, HashSet<Long>>()
+        val hit = ArrayList<StructureFinder.Found>()
         for (f in structurePoints) {
             if (drawn >= 400) break
             val k = f.kind
@@ -2542,7 +2580,9 @@ class MapView @JvmOverloads constructor(
                 canvas.drawText(structureLabel(k), sx, ty, structureTextPaint)
             }
             drawn++
+            hit.add(f)
         }
+        structureHitList = hit
     }
 
     /**
@@ -2659,10 +2699,30 @@ class MapView @JvmOverloads constructor(
      *   · 视口/筛选/版本变化 → 防抖 200ms 后在后台重算（拖动中沿用旧结果）
      */
 
-    /** 后台找到的结构点：Kind + 方块坐标。绘制层只读它。 */
+    /**
+     * 结构点（2026-12-25 重做缓存）。
+     *
+     * 之前：视口一变（拖动 / 抽屉开合导致 onSizeChanged）就按整个
+     * 视口范围重算，并且把 structurePoints 整个替换 —— 用户看到
+     * 「滑一下就重新算一遍」。
+     *
+     * 现在：按 16 区块（256 方块）一格的瓦片缓存结果。
+     *   · 已经算过的瓦片记在 [structureTileDone]，永不清（除非换种子 /
+     *     维度 / 版本 / 筛选）
+     *   · 平移/缩放/尺寸变化只补「新出现的瓦片」，已加载的不再重算
+     *   · 结果按 (kind,x,z) 去重后追加到 [structurePoints]
+     * 和实体层一样：只有大退重开（或换世界）才需要重新等。
+     */
+    @Volatile
     private var structurePoints: List<StructureFinder.Found> = emptyList()
+    private val structurePointKeys: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val structureTileDone: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val structureTileInflight: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
-    /** 正在后台算的那次查找的 key（用于避免重复排队）。 */
+    /** 缓存签名：种子|维度|版本|筛选|排除。变了就清空上面所有缓存。 */
+    private var structureCacheSig: String = ""
+
+    /** 正在后台算的那次查找的 key（防抖 + 避免重复排队）。 */
     private var structureFindKey: String? = null
 
     /** 防抖：拖动停下来再算。 */
@@ -2673,99 +2733,47 @@ class MapView @JvmOverloads constructor(
         Thread(r, "structure-find").apply { isDaemon = true }
     }
 
-    /** 后台计算指定的矩形（方块坐标）内的结构。 */
-    /** 后台结构计算：每算完一个 Kind 就回调一次（先算出来的先显示）。 */
-    private fun computeStructurePoints(
-        seed: Long, dim: Int, ver: StructureFinder.Version,
-        x0: Int, z0: Int, x1: Int, z1: Int,
-        bpp: Float,
-        isStale: () -> Boolean,
-        onPartial: (List<StructureFinder.Found>) -> Unit,
-    ) {
-        val out = ArrayList<StructureFinder.Found>()
-        val kinds = StructureFinder.Kind.ofDim(dim)
-        /*
-         * 先把便宜的（区域网格）算完，再把贵的（wasm/逐区块）放后面。
-         * 这样用户点了以后先看到大部分结构，慢的那几类算完再补上 ——
-         * 「等了很久什么都没有」就是因为贵的占满了整轮。
-         */
-        val cheap = kinds.filter { k -> k in cheapKinds() }
-        val expensive = kinds.filter { k -> k !in cheapKinds() }
-        for (k in cheap + expensive) {
-            /*
-             * 缩得太远时这类不画了（照 seedmap 的 maxTileSize 规则）——
-             * 连算都不用算，省掉后台那几秒。
-             */
-            if (!StructureFinder.Kind.visibleAt(k, bpp)) continue
-            /*
-             * ⚠️ 每次换类前检查「过期」（2026-12-25）。
-             *
-             * 拖动时每帧都会产生新请求，旧请求的任务还排在单线程队列里。
-             * 不检查的话它们会一个接一个把贵的那几类算完（每轮几秒到
-             * 几十秒），新请求排在后面永远轮不到 → 用户看到的就是
-             * 「一直不显示」。
-             */
-            if (isStale()) return
-            if (structureFilter.isNotEmpty()) {
-                val hit = k.id in structureFilter
-                if (if (structureFilterExclude) hit else !hit) continue
-            }
-            /*
-             * 用 findProgressive：wasm 类按块算，每块完成就回调 →
-             * 贵的那几类也能「中心先出现，再铺满」。
-             */
-            try {
-                val found = StructureFinder.findProgressive(k, seed, x0, z0, x1, z1, ver,
-                    isStale = isStale,
-                ) { partial ->
-                    val acc = ArrayList(out)
-                    acc.addAll(partial)
-                    onPartial(acc)
-                }
-                out.addAll(found)
-            } catch (_: Throwable) {
-            }
-            if (isStale()) return
+    private fun structureSig(seed: Long, dim: Int, ver: StructureFinder.Version): String =
+        "$seed|$dim|${ver.code}|${structureFilter.sorted()}|$structureFilterExclude"
+
+    private fun clearStructureCache() {
+        structurePoints = emptyList()
+        structurePointKeys.clear()
+        structureTileDone.clear()
+        structureTileInflight.clear()
+    }
+
+    /** 供控制器在 dropSession / 换世界时调用（清空结构瓦片缓存）。 */
+    fun clearStructureCacheNow() {
+        synchronized(structureTileDone) {
+            structureCacheSig = ""
+            clearStructureCache()
+            structureFindKey = null
         }
     }
 
-    /** 便宜的结构（区域网格，随便算不心疼）。 */
-    private fun cheapKinds(): Set<StructureFinder.Kind> = setOf(
-        StructureFinder.Kind.VILLAGE,
-        StructureFinder.Kind.WITCH_HUT,
-        StructureFinder.Kind.DESERT_TEMPLE,
-        StructureFinder.Kind.JUNGLE_TEMPLE,
-        StructureFinder.Kind.IGLOO,
-        StructureFinder.Kind.TRIAL_CHAMBER,
-        StructureFinder.Kind.RUINED_PORTAL,
-        StructureFinder.Kind.RUINED_PORTAL_NETHER,
-        StructureFinder.Kind.SHIPWRECK,
-        StructureFinder.Kind.OCEAN_RUIN,
-        StructureFinder.Kind.OCEAN_MONUMENT,
-        StructureFinder.Kind.WOODLAND_MANSION,
-        StructureFinder.Kind.PILLAGER_OUTPOST,
-        StructureFinder.Kind.ANCIENT_CITY,
-        StructureFinder.Kind.TRAIL_RUIN,
-        StructureFinder.Kind.NETHER_FORTRESS,
-        StructureFinder.Kind.BASTION,
-        StructureFinder.Kind.END_CITY,
-        StructureFinder.Kind.BURIED_TREASURE,
-        StructureFinder.Kind.ABANDONED_CAMP,
-        /* 纯 Kotlin 的逐区块判定（很快），放前面先显示 */
-        StructureFinder.Kind.MINESHAFT,
-        StructureFinder.Kind.DESERT_WELL,
-        StructureFinder.Kind.AMETHYST_GEODE,
-        StructureFinder.Kind.RAVINE,
-        StructureFinder.Kind.SPAWN,
-    )
-
+    private fun structurePointKey(f: StructureFinder.Found): Long =
+        (f.x.toLong() shl 32) xor (f.z.toLong() and 0xFFFFFFFFL) xor
+            (f.kind.ordinal.toLong() shl 48)
 
     /**
-     * 请求后台重算结构点。
-     *
-     * 视口变了或筛选改了都调它。防抖 200ms —— 拖动时每帧都会变，
-     * 不能每帧排一次。计算期间不重复排队（[structureFindKey]）。
+     * 计算并缓存一个瓦片（tile 是 16 区块对齐的区块坐标，16×16 区块）。
+     * 返回新找到的点（不修改 structurePoints —— 调用方在主线程合并）。
      */
+    private fun computeStructureTile(
+        seed: Long, dim: Int, ver: StructureFinder.Version,
+        kind: StructureFinder.Kind, tx: Int, tz: Int,
+    ): List<StructureFinder.Found> {
+        val x0 = tx * 256; val z0 = tz * 256
+        val x1 = x0 + 255; val z1 = z0 + 255
+        return try {
+            StructureFinder.find(kind, seed, x0, z0, x1, z1, ver)
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    /** 后台结构计算：对每个可见种类、每个可见瓦片补算（只算没算过的）。 */
     private fun requestStructureFind(immediate: Boolean) {
         if (!showStructures) return
         val seed = worldSeed ?: return
@@ -2778,32 +2786,83 @@ class MapView @JvmOverloads constructor(
         val z0 = floor(centerZ - halfH).toInt()
         val z1 = kotlin.math.ceil(centerZ + halfH).toInt()
 
+        val dim = structureDim
+        val ver = structureVer
+        val sig = structureSig(seed, dim, ver)
+        if (sig != structureCacheSig) {
+            structureCacheSig = sig
+            clearStructureCache()
+        }
+
         /*
-         * bpp 进 key：缩放跨过 maxTileSize/4 阈值时可见的类别会变，
-         * 必须重算（否则缩小时还留着旧的、放大后少了类别）。
-         * 用 rounded 值避免拖动时每帧 key 都变。
+         * 只保留当前可见、且当前筛选允许的种类。
          */
-        val bppKey = (bpp * 100f).toInt()
-        val key = "$seed|$structureDim|${structureVer.code}|$x0|$z0|$x1|$z1|$bppKey|${structureFilter.sorted()}|$structureFilterExclude"
+        val kinds = StructureFinder.Kind.ofDim(dim).filter { k ->
+            StructureFinder.Kind.visibleAt(k, bpp) &&
+                (if (structureFilter.isEmpty()) true else {
+                    val hit = k.id in structureFilter
+                    if (structureFilterExclude) !hit else hit
+                })
+        }
+
+        /* 可见瓦片（16 区块一格 = 256 方块）。 */
+        val tx0 = Math.floorDiv(x0, 256); val tx1 = Math.floorDiv(x1, 256)
+        val tz0 = Math.floorDiv(z0, 256); val tz1 = Math.floorDiv(z1, 256)
+        val centerTx = (tx0 + tx1) / 2; val centerTz = (tz0 + tz1) / 2
+        val tiles = ArrayList<Pair<Int, Int>>()
+        for (tz in tz0..tz1) for (tx in tx0..tx1) tiles.add(Pair(tx, tz))
+        tiles.sortBy { val dx = it.first - centerTx; val dz = it.second - centerTz; dx * dx + dz * dz }
+
+        /*
+         * 组装当前视口内已有的点（每帧绘制读 [structurePoints]，这里
+         * 不再整体替换 —— 只把缓存里的点组一份给绘制层）。
+         * 为避免列表无限增长：这里按视口过滤一次。
+         */
+        val newTasks = ArrayList<Triple<StructureFinder.Kind, Int, Int>>()
+        for (k in kinds) {
+            for ((tx, tz) in tiles) {
+                val tkey = "${sig}|${k.id}|$tx|$tz"
+                if (tkey in structureTileDone || tkey in structureTileInflight) continue
+                newTasks.add(Triple(k, tx, tz))
+            }
+        }
+
+        /*
+         * 先按已有缓存刷新一次绘制结果（视口可能变了，旧的
+         * structurePoints 里包含视口外的点 —— 没关系，drawStructures
+         * 会按屏幕范围裁剪；这里不用做任何重算）。
+         */
+        if (newTasks.isEmpty()) {
+            invalidate()
+            return
+        }
+
+        val key = "$sig|$x0|$z0|$x1|$z1|${(bpp * 100f).toInt()}"
         if (key == structureFindKey) return
         structureFindKey = key
 
         val run = Runnable {
             if (structureFindKey != key) return@Runnable
-            val dim = structureDim
-            val ver = structureVer
             structurePool.execute {
-                /*
-                 * 每算完一类就 post 一次 → 便宜的先上屏。
-                 * 慢的（wasm/逐区块）慢慢补，不再拖住整轮。
-                 */
-                computeStructurePoints(seed, dim, ver, x0, z0, x1, z1, bpp,
-                    isStale = { structureFindKey != key },
-                ) { partial ->
-                    post {
-                        if (structureFindKey == key) {
-                            structurePoints = partial
-                            invalidate()
+                for ((k, tx, tz) in newTasks) {
+                    val tkey = "${sig}|${k.id}|$tx|$tz"
+                    if (tkey in structureTileDone || !structureTileInflight.add(tkey)) continue
+                    val found = computeStructureTile(seed, dim, ver, k, tx, tz)
+                    structureTileInflight.remove(tkey)
+                    /* 计算期间筛选/种子可能变了 → 丢弃结果 */
+                    if (structureCacheSig != sig) return@execute
+                    if (structureTileDone.add(tkey) && found.isNotEmpty()) {
+                        val pl = ArrayList(structurePoints)
+                        var added = false
+                        for (f in found) {
+                            if (structurePointKeys.add(structurePointKey(f))) {
+                                pl.add(f)
+                                added = true
+                            }
+                        }
+                        if (added) {
+                            structurePoints = pl
+                            post { invalidate() }
                         }
                     }
                 }

@@ -547,6 +547,11 @@ class MapPageController(
         mapView?.onLongPress = { bx, bz -> showBlockMenu(bx, bz) }
 
         /*
+         * 单击结构图标 → 复制坐标 / 复制传送指令（2026-12-25）。
+         */
+        mapView?.onStructureTap = { f -> showStructureTapMenu(f) }
+
+        /*
          * 选区变化（2026-12-17）。挂在这里的理由和 onLongPress 一样：
          * onShown 可能被多次调用，重复挂会叠加。
          */
@@ -2547,6 +2552,32 @@ class MapPageController(
      */
     @Volatile
     private var lastBlockInfo: MapSession.BlockInfo? = null
+
+    /**
+     * 单击结构图标弹出的菜单（2026-12-25）。
+     *
+     * 参照 Chunkbase 的 popup：标题 = 结构名 + 坐标；操作 = 复制坐标 /
+     * 复制带 /tp 的传送指令（方便游戏里直接粘贴测试）。
+     */
+    private fun showStructureTapMenu(f: StructureFinder.Found) {
+        val act = activity
+        val zh = act.resources.configuration.locales[0].language == "zh"
+        val name = if (zh) f.kind.zhName else f.kind.enName
+        val title = "$name (${f.x}, ${f.z})"
+        val actions = ArrayList<GridMenuDialog.Item>(3)
+        actions += GridMenuDialog.Item(act.getString(R.string.map_menu_copy_coords)) {
+            val text = "${f.x} ${f.z}"
+            copyText(text)
+            setStatus(act.getString(R.string.map_menu_coords_copied, text))
+        }
+        actions += GridMenuDialog.Item(act.getString(R.string.map_menu_tp_command)) {
+            val y = playerYForCommand()
+            val cmd = "/tp @s ${f.x} $y ${f.z}"
+            copyText(cmd)
+            setStatus(act.getString(R.string.map_menu_cmd_copied, cmd))
+        }
+        GridMenuDialog.show(act, title, actions)
+    }
 
     private fun showBlockMenu(blockX: Int, blockZ: Int) {
         lastBlockInfo = null

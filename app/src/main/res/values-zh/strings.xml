@@ -653,6 +653,7 @@
     <string name="log_rom">系统版本</string>
     <string name="log_abi">CPU 架构</string>
     <string name="log_app_version">应用版本</string>
+<string name="log_exec_mode">权限模式</string>
     <string name="log_crash_header">Nibnya 崩溃日志</string>
     <!-- 日志正文（用户可见部分；ListDebug 内部诊断保持原样不翻译） -->
     <string name="log_export_mcworld_saf_failed">SAF 导出 .mcworld 失败: %1$s</string>

@@ -652,6 +652,7 @@ Usage notes, FAQ and troubleshooting steps will go here.</string>
     <string name="log_rom">ROM version</string>
     <string name="log_abi">CPU ABI</string>
     <string name="log_app_version">App version</string>
+<string name="log_exec_mode">Privilege mode</string>
     <string name="log_crash_header">Nibnya Crash Log</string>
     <!-- Log messages (user-facing only; ListDebug internal diagnostics stay untranslated) -->
     <string name="log_export_mcworld_saf_failed">SAF .mcworld export failed: %1$s</string>
