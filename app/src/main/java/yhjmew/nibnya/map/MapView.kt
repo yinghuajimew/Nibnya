@@ -2481,6 +2481,12 @@ class MapView @JvmOverloads constructor(
         for (f in structurePoints) {
             if (drawn >= 400) break
             val k = f.kind
+            /*
+             * 缩放过滤（2026-12-25，照 seedmap）：缩得越远，可见的
+             * 类别越少。这里再挡一道 —— 后台重算有延迟，拖动/缩放
+             * 过程中别把旧列表里的隐藏类别画出来。
+             */
+            if (!StructureFinder.Kind.visibleAt(k, bpp)) continue
             val fx = f.x; val fz = f.z
             val sx = px + ((fx - centerX) / bpp).toFloat()
             val sy = py + ((fz - centerZ) / bpp).toFloat()
@@ -2672,6 +2678,7 @@ class MapView @JvmOverloads constructor(
     private fun computeStructurePoints(
         seed: Long, dim: Int, ver: StructureFinder.Version,
         x0: Int, z0: Int, x1: Int, z1: Int,
+        bpp: Float,
         isStale: () -> Boolean,
         onPartial: (List<StructureFinder.Found>) -> Unit,
     ) {
@@ -2685,6 +2692,11 @@ class MapView @JvmOverloads constructor(
         val cheap = kinds.filter { k -> k in cheapKinds() }
         val expensive = kinds.filter { k -> k !in cheapKinds() }
         for (k in cheap + expensive) {
+            /*
+             * 缩得太远时这类不画了（照 seedmap 的 maxTileSize 规则）——
+             * 连算都不用算，省掉后台那几秒。
+             */
+            if (!StructureFinder.Kind.visibleAt(k, bpp)) continue
             /*
              * ⚠️ 每次换类前检查「过期」（2026-12-25）。
              *
@@ -2766,7 +2778,13 @@ class MapView @JvmOverloads constructor(
         val z0 = floor(centerZ - halfH).toInt()
         val z1 = kotlin.math.ceil(centerZ + halfH).toInt()
 
-        val key = "$seed|$structureDim|${structureVer.code}|$x0|$z0|$x1|$z1|${structureFilter.sorted()}|$structureFilterExclude"
+        /*
+         * bpp 进 key：缩放跨过 maxTileSize/4 阈值时可见的类别会变，
+         * 必须重算（否则缩小时还留着旧的、放大后少了类别）。
+         * 用 rounded 值避免拖动时每帧 key 都变。
+         */
+        val bppKey = (bpp * 100f).toInt()
+        val key = "$seed|$structureDim|${structureVer.code}|$x0|$z0|$x1|$z1|$bppKey|${structureFilter.sorted()}|$structureFilterExclude"
         if (key == structureFindKey) return
         structureFindKey = key
 
@@ -2779,7 +2797,7 @@ class MapView @JvmOverloads constructor(
                  * 每算完一类就 post 一次 → 便宜的先上屏。
                  * 慢的（wasm/逐区块）慢慢补，不再拖住整轮。
                  */
-                computeStructurePoints(seed, dim, ver, x0, z0, x1, z1,
+                computeStructurePoints(seed, dim, ver, x0, z0, x1, z1, bpp,
                     isStale = { structureFindKey != key },
                 ) { partial ->
                     post {

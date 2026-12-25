@@ -160,6 +160,17 @@ object StructureFinder {
          * 返回的就是这套（cubiomes 是 Java 版引擎）。
          */
         val biomes: IntArray = IntArray(0),
+        /**
+         * 缩放到多大时还显示（Chunkbase 的 maxTileSize 档位，2026-12-25）。
+         *
+         * seedmap 在缩小时会**逐档隐藏**结构（见 app.js 的 nN）：
+         *   可见 ⇔ maxTileSize >= 256 || bpp <= maxTileSize / 4
+         * 档位（Cn）：chunkClassifier=8, veryBig=16, big=32,
+         *             normal=128, small=256
+         * 这样缩得很远时不会把成千上万个点全画出来（卡）。
+         * 值取自 app.js 每个 POI 的 maxTileSize。
+         */
+        val maxTileSize: Int = 128,
     ) {
         VILLAGE("village", 10387312, 34, 8, false, zhName = "村庄", enName = "Village",
             biomes = intArrayOf(1, 129, 2, 17, 35, 36, 163, 5, 19, 30, 31, 12, 179)),
@@ -171,23 +182,23 @@ object StructureFinder {
             biomes = intArrayOf(21, 22)),
         IGLOO("igloo", 14357618, 32, 8, true, zhName = "雪屋", enName = "Igloo",
             biomes = intArrayOf(12, 30, 179)),
-        TRIAL_CHAMBER("trialChamber", 94251327, 34, 12, true, javaRng = true, zhName = "试炼之地", enName = "Trial Chamber"),
-        RUINED_PORTAL("ruinedPortal", 40552231, 40, 15, true, zhName = "废弃传送门", enName = "Ruined Portal"),
+        TRIAL_CHAMBER("trialChamber", 94251327, 34, 12, true, javaRng = true, zhName = "试炼之地", enName = "Trial Chamber", maxTileSize = 32),
+        RUINED_PORTAL("ruinedPortal", 40552231, 40, 15, true, zhName = "废弃传送门", enName = "Ruined Portal", maxTileSize = 32),
         /*
          * 下界废弃传送门（2026-12-23 补）。
          * spacing 25 / separation 10（主世界是 40/15）——
          * 来自 MCBE-seedcracker 的 structures.json。
          */
         RUINED_PORTAL_NETHER("ruinedPortalNether", 40552231, 25, 10, true, dim = 1,
-            zhName = "废弃传送门（下界）", enName = "Ruined Portal (Nether)"),
+            zhName = "废弃传送门（下界）", enName = "Ruined Portal (Nether)", maxTileSize = 32),
         SHIPWRECK("shipwreck", 165745295, 24, 4, true, zhName = "沉船", enName = "Shipwreck",
-            biomes = intArrayOf(16, 26, 25, 0, 24, 46, 49, 45, 48, 10, 50, 44)),
+            biomes = intArrayOf(16, 26, 25, 0, 24, 46, 49, 45, 48, 10, 50, 44), maxTileSize = 32),
         OCEAN_RUIN("oceanRuin", 14357621, 20, 8, true, zhName = "海底废墟", enName = "Ocean Ruin",
-            biomes = intArrayOf(0, 24, 44, 45, 46, 48, 49, 10, 50, 47)),
+            biomes = intArrayOf(0, 24, 44, 45, 46, 48, 49, 10, 50, 47), maxTileSize = 32),
         OCEAN_MONUMENT("oceanMonument", 10387313, 32, 5, false, zhName = "海底神殿", enName = "Ocean Monument",
             biomes = intArrayOf(0, 24, 44, 45, 46, 48, 49, 10, 50, 47)),
         WOODLAND_MANSION("woodlandMansion", 10387319, 80, 20, false, zhName = "林地府邸", enName = "Woodland Mansion",
-            biomes = intArrayOf(4, 18, 27, 28, 29, 157, 132, 155, 156)),
+            biomes = intArrayOf(4, 18, 27, 28, 29, 157, 132, 155, 156), maxTileSize = 256),
         PILLAGER_OUTPOST("pillagerOutpost", 165745296, 80, 24, false, zhName = "掠夺者前哨站", enName = "Pillager Outpost",
             biomes = intArrayOf(1, 2, 17, 35, 36, 5, 19, 12, 30, 31, 32, 33, 160, 161, 179)),
         ANCIENT_CITY("ancientCity", 20083232, 24, 8, false, zhName = "远古城市", enName = "Ancient City",
@@ -204,7 +215,7 @@ object StructureFinder {
          *
          * spacing/separation 留 0（占位，不走通用路径）。
          */
-        MINESHAFT("mineshaft", 0, 0, 0, true, zhName = "废弃矿井", enName = "Mineshaft"),
+        MINESHAFT("mineshaft", 0, 0, 0, true, zhName = "废弃矿井", enName = "Mineshaft", maxTileSize = 16),
 
         /*
          * 废弃营地（2026-12-23 第三轮）。
@@ -218,8 +229,8 @@ object StructureFinder {
          */
         ABANDONED_CAMP("abandonedCamp", 91231127, 37, 8, true, javaRng = true,
             zhName = "废弃营地", enName = "Abandoned Camp"),
-        NETHER_FORTRESS("netherFortress", 30084232, 30, 4, true, dim = 1, zhName = "下界要塞", enName = "Nether Fortress"),
-        BASTION("bastion", 30084232, 30, 4, true, dim = 1, zhName = "堡垒遗迹", enName = "Bastion"),
+        NETHER_FORTRESS("netherFortress", 30084232, 30, 4, true, dim = 1, zhName = "下界要塞", enName = "Nether Fortress", maxTileSize = 32),
+        BASTION("bastion", 30084232, 30, 4, true, dim = 1, zhName = "堡垒遗迹", enName = "Bastion", maxTileSize = 32),
         END_CITY("endCity", 10387313, 20, 11, false, dim = 2, zhName = "末地城", enName = "End City"),
 
         /*
@@ -234,7 +245,7 @@ object StructureFinder {
          * 但 `kc` 那部分是精确的。
          */
         STRONGHOLD("stronghold", 0, 200, 0, true,
-            zhName = "要塞", enName = "Stronghold"),
+            zhName = "要塞", enName = "Stronghold", maxTileSize = 256),
 
         /*
          * 埋藏宝藏（2026-12-23 补）。
@@ -243,7 +254,7 @@ object StructureFinder {
          */
         BURIED_TREASURE("buriedTreasure", 16842397, 4, 2, false,
             zhName = "埋藏的宝藏", enName = "Buried Treasure",
-            biomes = intArrayOf(16, 26, 25, 15)),
+            biomes = intArrayOf(16, 26, 25, 15), maxTileSize = 32),
 
         /*
          * 以下是「逐区块」结构（2026-12-23 补，第二轮）。
@@ -262,9 +273,9 @@ object StructureFinder {
          */
         DESERT_WELL("desertWell", 0, 0, 0, true,
             zhName = "沙漠水井", enName = "Desert Well",
-            biomes = intArrayOf(2)),          // desert
+            biomes = intArrayOf(2), maxTileSize = 32),          // desert
         AMETHYST_GEODE("amethystGeode", 0, 0, 0, true,
-            zhName = "紫水晶洞", enName = "Amethyst Geode"),
+            zhName = "紫水晶洞", enName = "Amethyst Geode", maxTileSize = 8),
 
         /*
          * 峡谷（2026-12-23 第四轮）。
@@ -273,7 +284,7 @@ object StructureFinder {
          * 验证：Chunkbase 的 359 条全中（x/y/z/thickness 全对）。
          */
         RAVINE("ravine", 0, 0, 0, true,
-            zhName = "峡谷", enName = "Ravine"),
+            zhName = "峡谷", enName = "Ravine", maxTileSize = 8),
 
         /*
          * 地牢（2026-12-24 补）。
@@ -282,7 +293,7 @@ object StructureFinder {
          * 见 [dungeonAt]。
          */
         DUNGEON("dungeon", 0, 0, 0, true,
-            zhName = "地牢", enName = "Dungeon"),
+            zhName = "地牢", enName = "Dungeon", maxTileSize = 8),
 
         /*
          * 以下是「Chunkbase 引擎」版结构（2026-12-24）。
@@ -294,12 +305,12 @@ object StructureFinder {
          *
          * spacing/separation 留 0（不走区域网格）。
          */
-        FOSSIL("fossil", 0, 0, 0, true, zhName = "化石", enName = "Fossil"),
+        FOSSIL("fossil", 0, 0, 0, true, zhName = "化石", enName = "Fossil", maxTileSize = 8),
         FOSSIL_NETHER("fossilNether", 0, 0, 0, true, dim = 1,
-            zhName = "下界化石", enName = "Nether Fossil"),
-        ORE_VEIN("oreVein", 0, 0, 0, true, zhName = "矿脉", enName = "Ore Vein"),
-        CAVE("cave", 0, 0, 0, true, zhName = "洞穴", enName = "Cave"),
-        LAVA_POOL("lavaPool", 0, 0, 0, true, zhName = "岩浆池", enName = "Lava Pool"),
+            zhName = "下界化石", enName = "Nether Fossil", maxTileSize = 8),
+        ORE_VEIN("oreVein", 0, 0, 0, true, zhName = "矿脉", enName = "Ore Vein", maxTileSize = 8),
+        CAVE("cave", 0, 0, 0, true, zhName = "洞穴", enName = "Cave", maxTileSize = 16),
+        LAVA_POOL("lavaPool", 0, 0, 0, true, zhName = "岩浆池", enName = "Lava Pool", maxTileSize = 8),
         /*
          * 末地折跃门（2026-12-24）。
          *
@@ -316,18 +327,30 @@ object StructureFinder {
          * 见 [goldenAppleFind]。
          */
         GOLDEN_APPLE("goldenApple", 0, 0, 0, true,
-            zhName = "附魔金苹果", enName = "Enchanted Golden Apple"),
+            zhName = "附魔金苹果", enName = "Enchanted Golden Apple", maxTileSize = 256),
         /*
          * 出生点（2026-12-25）。Chunkbase 的 Spawn POI：
          * 位置 = 游戏的世界出生点（wasm provider.k / findSpawnPosition），
          * 不是结构、也不看区域网格 —— 每个世界只有一个。
          */
-        SPAWN("spawn", 0, 0, 0, true, zhName = "出生点", enName = "Spawn"),
+        SPAWN("spawn", 0, 0, 0, true, zhName = "出生点", enName = "Spawn", maxTileSize = 256),
         ;
 
         companion object {
             fun byId(id: String): Kind? = entries.firstOrNull { it.id == id }
             fun ofDim(dim: Int): List<Kind> = entries.filter { it.dim == dim }
+
+            /**
+             * 这个缩放级别（bpp = 每像素多少方块）下还画不画这类结构。
+             *
+             * 照 seedmap 的规则（app.js 的 nN）：
+             *   visible ⇔ maxTileSize >= 256 || bpp <= maxTileSize / 4
+             * 缩得越远、隐藏的类别越多 —— 这样不会一缩小就把
+             * 成千上万个点全算/全画出来（用户：「不会因为一直缩小就导致
+             * 展示全部，然后就卡」）。
+             */
+            fun visibleAt(kind: Kind, bpp: Float): Boolean =
+                kind.maxTileSize >= 256 || bpp <= kind.maxTileSize / 4f
         }
     }
 
