@@ -2478,9 +2478,10 @@ class MapView @JvmOverloads constructor(
          * 别的种类被当成「重复」丢掉了（用户：「只显示那固定几个」）。
          */
         val occupiedByKind = HashMap<String, HashSet<Long>>()
-        for ((k, p) in structurePoints) {
+        for (f in structurePoints) {
             if (drawn >= 400) break
-            val fx = p.first; val fz = p.second
+            val k = f.kind
+            val fx = f.x; val fz = f.z
             val sx = px + ((fx - centerX) / bpp).toFloat()
             val sy = py + ((fz - centerZ) / bpp).toFloat()
             if (sx < -half || sx > width + half ||
@@ -2498,15 +2499,30 @@ class MapView @JvmOverloads constructor(
              * 结构位置只是**候选** —— 游戏还要看落点群系，不对就不生成。
              */
             val seedSrc = baseSource as? SeedTerrainSource
+            var bio = -1
             if (k.biomes.isNotEmpty() && seedSrc != null) {
                 val bkey = (seed xor (fx.toLong() shl 32) xor (fz.toLong() and 0xFFFFFFFFL))
-                val bio = synchronized(structureBiomeCache) {
+                bio = synchronized(structureBiomeCache) {
                     structureBiomeCache.getOrPut(bkey) { seedSrc.biomeAt(fx, fz) }
                 }
                 if (bio >= 0 && bio !in k.biomes) continue
             }
 
-            val bmp = structureIcon(k)
+            /*
+             * 村庄图标按群系分变体（2026-12-25，与 Chunkbase 的
+             * village-desert / savanna / snowy / taiga 一致）。
+             * 普通/平原/其他 → village.png。
+             */
+            val variant = if (k == StructureFinder.Kind.VILLAGE && bio >= 0) {
+                when (bio) {
+                    2, 17 -> "desert"
+                    35, 36, 163 -> "savanna"
+                    12, 30, 31, 179 -> "snowy"
+                    5, 19, 32, 33 -> "taiga"
+                    else -> f.variant
+                }
+            } else f.variant
+            val bmp = structureIcon(k, variant)
             if (bmp != null) {
                 canvas.drawBitmap(
                     bmp, null,
@@ -2533,9 +2549,15 @@ class MapView @JvmOverloads constructor(
      * 之前一版用的是实体图标（村民/女巫……），能用但不是「结构自己的
      * 图标」—— 用户要求换成真正的结构图标。
      */
-    private fun structureIcon(k: StructureFinder.Kind): android.graphics.Bitmap? {
+    private fun structureIcon(k: StructureFinder.Kind, variant: String? = null): android.graphics.Bitmap? {
         val res = when (k) {
-            StructureFinder.Kind.VILLAGE -> R.drawable.ic_struct_village
+            StructureFinder.Kind.VILLAGE -> when (variant) {
+                "desert" -> R.drawable.ic_struct_village_desert
+                "savanna" -> R.drawable.ic_struct_village_savanna
+                "snowy" -> R.drawable.ic_struct_village_snowy
+                "taiga" -> R.drawable.ic_struct_village_taiga
+                else -> R.drawable.ic_struct_village
+            }
             StructureFinder.Kind.WITCH_HUT -> R.drawable.ic_struct_witch_hut
             StructureFinder.Kind.DESERT_TEMPLE -> R.drawable.ic_struct_desert_temple
             StructureFinder.Kind.JUNGLE_TEMPLE -> R.drawable.ic_struct_jungle_temple
@@ -2560,11 +2582,30 @@ class MapView @JvmOverloads constructor(
             StructureFinder.Kind.RUINED_PORTAL_NETHER -> R.drawable.ic_struct_ruined_portal
             StructureFinder.Kind.ABANDONED_CAMP -> R.drawable.ic_struct_abandoned_camp
             StructureFinder.Kind.RAVINE -> R.drawable.ic_struct_ravine
-            StructureFinder.Kind.DUNGEON -> R.drawable.ic_struct_dungeon
+            StructureFinder.Kind.DUNGEON -> when (variant) {
+                "skeleton" -> R.drawable.ic_struct_dungeon_skeleton
+                "spider" -> R.drawable.ic_struct_dungeon_spider
+                "zombie" -> R.drawable.ic_struct_dungeon_zombie
+                else -> R.drawable.ic_struct_dungeon
+            }
             StructureFinder.Kind.FOSSIL -> R.drawable.ic_struct_fossil
             StructureFinder.Kind.FOSSIL_NETHER -> R.drawable.ic_struct_fossil_ghast
-            StructureFinder.Kind.ORE_VEIN -> R.drawable.ic_struct_amethyst
-            StructureFinder.Kind.CAVE -> R.drawable.ic_struct_ravine
+            /*
+             * 矿脉按类型换图标（2026-12-25）：
+             * 之前用紫水晶图标是错的 —— Chunkbase 用 raw-copper / raw-iron。
+             */
+            StructureFinder.Kind.ORE_VEIN -> when (variant) {
+                "copper" -> R.drawable.ic_struct_raw_copper
+                "iron" -> R.drawable.ic_struct_raw_iron
+                else -> R.drawable.ic_struct_raw_iron
+            }
+            /*
+             * 洞穴用 cave-default（之前用峡谷图标是错的）。
+             */
+            StructureFinder.Kind.CAVE -> R.drawable.ic_struct_cave
+            /*
+             * 岩浆池：Chunkbase 默认 lava.png，另有 surface/underground/cave 变体。
+             */
             StructureFinder.Kind.LAVA_POOL -> R.drawable.ic_struct_lava
             StructureFinder.Kind.END_GATEWAY -> R.drawable.ic_struct_end_gateway
             StructureFinder.Kind.GOLDEN_APPLE -> R.drawable.ic_struct_golden_apple
@@ -2612,7 +2653,7 @@ class MapView @JvmOverloads constructor(
      */
 
     /** 后台找到的结构点：Kind + 方块坐标。绘制层只读它。 */
-    private var structurePoints: List<Pair<StructureFinder.Kind, Pair<Int, Int>>> = emptyList()
+    private var structurePoints: List<StructureFinder.Found> = emptyList()
 
     /** 正在后台算的那次查找的 key（用于避免重复排队）。 */
     private var structureFindKey: String? = null
@@ -2631,9 +2672,9 @@ class MapView @JvmOverloads constructor(
         seed: Long, dim: Int, ver: StructureFinder.Version,
         x0: Int, z0: Int, x1: Int, z1: Int,
         isStale: () -> Boolean,
-        onPartial: (List<Pair<StructureFinder.Kind, Pair<Int, Int>>>) -> Unit,
+        onPartial: (List<StructureFinder.Found>) -> Unit,
     ) {
-        val out = ArrayList<Pair<StructureFinder.Kind, Pair<Int, Int>>>()
+        val out = ArrayList<StructureFinder.Found>()
         val kinds = StructureFinder.Kind.ofDim(dim)
         /*
          * 先把便宜的（区域网格）算完，再把贵的（wasm/逐区块）放后面。
@@ -2665,10 +2706,10 @@ class MapView @JvmOverloads constructor(
                     isStale = isStale,
                 ) { partial ->
                     val acc = ArrayList(out)
-                    for (f in partial) acc.add(Pair(k, Pair(f.x, f.z)))
+                    acc.addAll(partial)
                     onPartial(acc)
                 }
-                for (f in found) out.add(Pair(k, Pair(f.x, f.z)))
+                out.addAll(found)
             } catch (_: Throwable) {
             }
             if (isStale()) return

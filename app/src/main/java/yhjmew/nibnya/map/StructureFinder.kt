@@ -334,6 +334,13 @@ object StructureFinder {
         /** 所在的 region 坐标（用于去重 / 重新查找）。 */
         val regX: Int,
         val regZ: Int,
+        /**
+         * 图标变体（2026-12-25）。
+         *
+         * 同一类结构在游戏里还有细分：矿脉分铜/铁（raw-copper / raw-iron）、
+         * 地牢分骷髅/僵尸/蜘蛛…… 图标要跟着变，不能一律用同一张。
+         */
+        val variant: String? = null,
     )
 
     // ── 公共 API ──────────────────────────────────────────────
@@ -694,14 +701,17 @@ object StructureFinder {
      * @return 原始 JSON 里的条目 (x,z) 列表
      */
     /** wasm find 结果缓存（key → 结果）。上限 256，超出直接清空。 */
-    private val wasmCache = object : LinkedHashMap<String, List<Pair<Int, Int>>>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Pair<Int, Int>>>?) =
+    private val wasmCache = object : LinkedHashMap<String, List<WasmPt>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<WasmPt>>?) =
             size > 256
     }
 
+    /** wasm 找出来的一个点：坐标 + 图标变体（铜/铁、骷髅/僵尸…）。 */
+    data class WasmPt(val x: Int, val z: Int, val variant: String? = null)
+
     private fun wasmFind(
         kind: Kind, seed: Long, cx: Int, cz: Int, sx: Int, sz: Int, ver: Version,
-    ): List<Pair<Int, Int>> {
+    ): List<WasmPt> {
         val key = "$seed|${ver.code}|${kind.id}|$cx|$cz|$sx|$sz"
         synchronized(wasmCache) {
             wasmCache[key]?.let { return it }
@@ -726,10 +736,10 @@ object StructureFinder {
      *
      * 我们只关心 (x,z)：能取参考点/reference 就取它，化石取区块中心。
      */
-    private fun parseWasmJson(kind: Kind, json: String): List<Pair<Int, Int>> {
+    private fun parseWasmJson(kind: Kind, json: String): List<WasmPt> {
         return try {
             val arr = org.json.JSONArray(json)
-            val out = ArrayList<Pair<Int, Int>>(arr.length())
+            val out = ArrayList<WasmPt>(arr.length())
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 var x = Int.MIN_VALUE; var z = Int.MIN_VALUE
@@ -749,7 +759,16 @@ object StructureFinder {
                     x = o.optInt("cx") * 16 + 8
                     z = o.optInt("cz") * 16 + 8
                 }
-                if (x != Int.MIN_VALUE && z != Int.MIN_VALUE) out.add(Pair(x, z))
+                /* 图标变体（2026-12-25）：
+                 *   矿脉   vein_type = COPPER / IRON
+                 *   地牢   dungeon_type = SKELETON / ZOMBIE / SPIDER
+                 *   岩浆池 没有 type 字段（都是默认 lava），变体留空 */
+                val variant = when (kind) {
+                    Kind.ORE_VEIN -> o.optString("vein_type", "").lowercase().ifEmpty { null }
+                    Kind.DUNGEON -> o.optString("dungeon_type", "").lowercase().ifEmpty { null }
+                    else -> null
+                }
+                if (x != Int.MIN_VALUE && z != Int.MIN_VALUE) out.add(WasmPt(x, z, variant))
             }
             out
         } catch (_: Throwable) {
@@ -1312,9 +1331,10 @@ object StructureFinder {
                 val sx = (cx1 - bx0 + 1).coerceAtMost(cap)
                 val sz = (cz1 - bz0 + 1).coerceAtMost(cap)
                 val pts = wasmFind(kind, seed, bx0, bz0, sx, sz, ver)
-                for ((x, z) in pts) {
+                for (pt in pts) {
+                    val x = pt.x; val z = pt.z
                     if (x in x0..x1 && z in z0..z1) {
-                        out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16)))
+                        out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16), pt.variant))
                     }
                 }
             }
@@ -1483,9 +1503,10 @@ object StructureFinder {
             val sx = (cx1 - bx0 + 1).coerceAtMost(cap)
             val sz = (cz1 - bz0 + 1).coerceAtMost(cap)
             val pts = wasmFind(kind, seed, bx0, bz0, sx, sz, ver)
-            for ((x, z) in pts) {
+            for (pt in pts) {
+                val x = pt.x; val z = pt.z
                 if (x in x0..x1 && z in z0..z1) {
-                    out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16)))
+                    out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16), pt.variant))
                 }
             }
             if (!isStale()) onPartial(ArrayList(out))
@@ -1529,10 +1550,11 @@ object StructureFinder {
             val out = ArrayList<Found>()
             if ((cx1 - cx0 + 1).toLong() * (cz1 - cz0 + 1) <= 65536L) {
                 val pts = wasmFind(kind, seed, cx0, cz0, cx1 - cx0 + 1, cz1 - cz0 + 1, ver)
-                for ((x, z) in pts) {
+                for (pt in pts) {
+                    val x = pt.x; val z = pt.z
                     val dx = (x - centerX).toLong(); val dz = (z - centerZ).toLong()
                     if (dx * dx + dz * dz > radius.toLong() * radius.toLong()) continue
-                    out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16)))
+                    out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16), pt.variant))
                 }
             }
             out.sortBy { val dx = (it.x - centerX).toLong(); val dz = (it.z - centerZ).toLong(); dx * dx + dz * dz }
