@@ -199,6 +199,7 @@ class SeedTerrainSource(
             }
         }
 
+        @JvmStatic
         private external fun nativeWasmFind(
             seed: Long, version: Int, edition: Int, kind: Int,
             x: Int, z: Int, sizeX: Int, sizeZ: Int,
@@ -219,6 +220,7 @@ class SeedTerrainSource(
             }
         }
 
+        @JvmStatic
         private external fun nativeWasmHeightmap(
             seed: Long, version: Int, cx: Int, cz: Int,
         ): IntArray?
@@ -241,6 +243,7 @@ class SeedTerrainSource(
             }
         }
 
+        @JvmStatic
         private external fun nativeWasmEndBiomeArea(
             seed: Long, version: Int,
             x: Int, z: Int, w: Int, h: Int, scale: Int,
@@ -263,6 +266,7 @@ class SeedTerrainSource(
             }
         }
 
+        @JvmStatic
         private external fun nativeWasmPrelimSurface(
             seed: Long, version: Int, cx: Int, cz: Int,
         ): Int
@@ -285,6 +289,7 @@ class SeedTerrainSource(
             }
         }
 
+        @JvmStatic
         private external fun nativeWasmSpawn(seed: Long, version: Int): IntArray?
 
         /**
@@ -300,6 +305,7 @@ class SeedTerrainSource(
             }
         }
 
+        @JvmStatic
         private external fun nativeWasmBiomeBlock(
             seed: Long, version: Int, x: Int, y: Int, z: Int,
         ): Int
@@ -325,6 +331,7 @@ class SeedTerrainSource(
             }
         }
 
+        @JvmStatic
         private external fun nativeWasmSurfaceBlockRow(
             seed: Long, version: Int, chunkX: Int, chunkZ: Int, htype: Int, stype: Int,
         ): IntArray?
@@ -350,6 +357,7 @@ class SeedTerrainSource(
             }
         }
 
+        @JvmStatic
         private external fun nativeWasmVillageOk(
             seed: Long, version: Int, chunkX: Int, chunkZ: Int,
         ): Int
