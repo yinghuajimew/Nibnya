@@ -379,6 +379,14 @@ object StructureFinder {
          *   · 没 Y：村庄、神殿这些只有 X/Z 的（Chunkbase 也没有）
          */
         val y: Int? = null,
+        /**
+         * 洞穴大小（wasm 的 count，2026-12-26）。
+         *
+         * Chunkbase 的洞穴图标按大小和群系变：
+         *   count < 600 small / < 1800 medium / < 5400 large / 否则 huge
+         * huge 用带星号的 special 图标。
+         */
+        val count: Int = 0,
     )
 
     // ── 公共 API ──────────────────────────────────────────────
@@ -762,7 +770,12 @@ object StructureFinder {
     }
 
     /** wasm 找出来的一个点：坐标 + 图标变体（铜/铁、骷髅/僵尸…）。 */
-    data class WasmPt(val x: Int, val z: Int, val variant: String? = null, val y: Int? = null)
+    data class WasmPt(
+        val x: Int, val z: Int,
+        val variant: String? = null, val y: Int? = null,
+        /** wasm 结果里的 count（洞穴大小分级用，2026-12-26）。 */
+        val count: Int = 0,
+    )
 
     private fun wasmFind(
         kind: Kind, seed: Long, cx: Int, cz: Int, sx: Int, sz: Int, ver: Version,
@@ -774,7 +787,41 @@ object StructureFinder {
         val json = SeedTerrainSource.wasmFind(
             seed, wasmVersion(ver), wasmKindId(kind), cx, cz, sx, sz,
         ) ?: return emptyList()
-        val pts = parseWasmJson(kind, json)
+        var pts = parseWasmJson(kind, json)
+        /*
+         * 洞穴图标变体（2026-12-26）：群系 + 大小。
+         *
+         * Chunkbase 的 getImg：
+         *   biome ∈ lush(175)/dripstone(174)/sulfur(187)/ice(189)/deepDark(183)
+         *   可选 → 用对应图标；否则默认。
+         *   count >= 5400（huge）→ 带星号的 special 图标。
+         *
+         * biome 是 JS 在拿到结果后补算的（getNoiseBiomeArea 在 reference
+         * 位置），这里用 wasm 的 getNoiseBiomeBlock 做同样的事。
+         */
+        if (kind == Kind.CAVE && pts.isNotEmpty()) {
+            pts = pts.map { pt ->
+                val bio = pt.y?.let {
+                    SeedTerrainSource.wasmBiomeBlock(seed, wasmVersion(ver), pt.x, it, pt.z)
+                } ?: -1
+                val bname = when (bio) {
+                    175 -> "lush"
+                    174 -> "dripstone"
+                    187 -> "sulfur"
+                    189 -> "ice"
+                    183 -> "deepdark"
+                    else -> null
+                }
+                val huge = pt.count >= 5400
+                val v = when {
+                    bname != null && huge -> "${bname}_special"
+                    bname != null -> bname
+                    huge -> "special"
+                    else -> null
+                }
+                if (v == null) pt else pt.copy(variant = v)
+            }
+        }
         synchronized(wasmCache) { wasmCache[key] = pts }
         return pts
     }
@@ -835,7 +882,8 @@ object StructureFinder {
                     Kind.DUNGEON -> o.optString("dungeon_type", "").lowercase().ifEmpty { null }
                     else -> null
                 }
-                if (x != Int.MIN_VALUE && z != Int.MIN_VALUE) out.add(WasmPt(x, z, variant, y))
+                val count = o.optInt("count", 0)
+                if (x != Int.MIN_VALUE && z != Int.MIN_VALUE) out.add(WasmPt(x, z, variant, y, count))
             }
             out
         } catch (_: Throwable) {
@@ -1414,7 +1462,7 @@ object StructureFinder {
                 for (pt in pts) {
                     val x = pt.x; val z = pt.z
                     if (x in x0..x1 && z in z0..z1) {
-                        out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16), pt.variant, pt.y))
+                        out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16), pt.variant, pt.y, pt.count))
                     }
                 }
             }
@@ -1586,7 +1634,7 @@ object StructureFinder {
             for (pt in pts) {
                 val x = pt.x; val z = pt.z
                 if (x in x0..x1 && z in z0..z1) {
-                    out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16), pt.variant, pt.y))
+                    out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16), pt.variant, pt.y, pt.count))
                 }
             }
             if (!isStale()) onPartial(ArrayList(out))
@@ -1648,7 +1696,7 @@ object StructureFinder {
                     val x = pt.x; val z = pt.z
                     val dx = (x - centerX).toLong(); val dz = (z - centerZ).toLong()
                     if (dx * dx + dz * dz > radius.toLong() * radius.toLong()) continue
-                    out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16), pt.variant, pt.y))
+                    out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16), pt.variant, pt.y, pt.count))
                 }
             }
             out.sortBy { val dx = (it.x - centerX).toLong(); val dz = (it.z - centerZ).toLong(); dx * dx + dz * dz }

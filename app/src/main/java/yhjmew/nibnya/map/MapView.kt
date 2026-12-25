@@ -2544,12 +2544,15 @@ class MapView @JvmOverloads constructor(
              */
             val seedSrc = baseSource as? SeedTerrainSource
             var bio = -1
-            if (k.biomes.isNotEmpty() && seedSrc != null) {
+            val needBio = k.biomes.isNotEmpty() ||
+                k == StructureFinder.Kind.RAVINE
+            if (needBio && seedSrc != null) {
                 val bkey = (seed xor (fx.toLong() shl 32) xor (fz.toLong() and 0xFFFFFFFFL))
                 bio = synchronized(structureBiomeCache) {
                     structureBiomeCache.getOrPut(bkey) { seedSrc.biomeAt(fx, fz) }
                 }
-                if (bio >= 0 && bio !in k.biomes) continue
+                /* 只有有群系表的结构才做过滤；峡谷只是借 bio 判水下变体 */
+                if (k.biomes.isNotEmpty() && bio >= 0 && bio !in k.biomes) continue
             }
 
             /*
@@ -2557,15 +2560,26 @@ class MapView @JvmOverloads constructor(
              * village-desert / savanna / snowy / taiga 一致）。
              * 普通/平原/其他 → village.png。
              */
-            val variant = if (k == StructureFinder.Kind.VILLAGE && bio >= 0) {
-                when (bio) {
+            val variant = when {
+                k == StructureFinder.Kind.VILLAGE && bio >= 0 -> when (bio) {
                     2, 17 -> "desert"
                     35, 36, 163 -> "savanna"
                     12, 30, 31, 179 -> "snowy"
                     5, 19, 32, 33 -> "taiga"
                     else -> f.variant
                 }
-            } else f.variant
+                /*
+                 * 峡谷水下变体（2026-12-26）：Chunkbase 用 oceanFloor 群系
+                 * 是不是 ocean 类来选水下图标；这里用落点群系近似 ——
+                 * 海洋类（含深海 / 温水 / 冷水 / 冰冻 / 冻洋）就算水下。
+                 * 另外 1.21.60+ 已经不会出 Mega 峡谷（isMegaRavine
+                 * 恒为 false），所以只分 default / underwater。
+                 */
+                k == StructureFinder.Kind.RAVINE && bio >= 0 -> {
+                    if (bio in OCEAN_BIOMES) "underwater" else f.variant
+                }
+                else -> f.variant
+            }
             val bmp = structureIcon(k, variant)
             if (bmp != null) {
                 canvas.drawBitmap(
@@ -2627,7 +2641,12 @@ class MapView @JvmOverloads constructor(
             StructureFinder.Kind.AMETHYST_GEODE -> R.drawable.ic_struct_amethyst
             StructureFinder.Kind.RUINED_PORTAL_NETHER -> R.drawable.ic_struct_ruined_portal
             StructureFinder.Kind.ABANDONED_CAMP -> R.drawable.ic_struct_abandoned_camp
-            StructureFinder.Kind.RAVINE -> R.drawable.ic_struct_ravine
+            StructureFinder.Kind.RAVINE -> when (variant) {
+                "underwater" -> R.drawable.ic_struct_ravine_underwater
+                "underwater_special" -> R.drawable.ic_struct_ravine_underwater_special
+                "special" -> R.drawable.ic_struct_ravine_special
+                else -> R.drawable.ic_struct_ravine
+            }
             StructureFinder.Kind.DUNGEON -> when (variant) {
                 "skeleton" -> R.drawable.ic_struct_dungeon_skeleton
                 "spider" -> R.drawable.ic_struct_dungeon_spider
@@ -2646,13 +2665,32 @@ class MapView @JvmOverloads constructor(
                 else -> R.drawable.ic_struct_raw_iron
             }
             /*
-             * 洞穴用 cave-default（之前用峡谷图标是错的）。
+             * 洞穴（2026-12-26）：按群系 + 大小换图标。
+             * variant: null / "lush" / "dripstone" / "sulfur" / "ice" /
+             *          "deepdark"（+ "_special" 表示 huge）。
+             * 以前只有 cave-default；现在 5 种群系 + 星号版都用上了。
              */
-            StructureFinder.Kind.CAVE -> R.drawable.ic_struct_cave
+            StructureFinder.Kind.CAVE -> when (variant) {
+                "lush" -> R.drawable.ic_struct_cave_lush
+                "lush_special" -> R.drawable.ic_struct_cave_lush_special
+                "dripstone" -> R.drawable.ic_struct_cave_dripstone
+                "dripstone_special" -> R.drawable.ic_struct_cave_dripstone_special
+                "sulfur" -> R.drawable.ic_struct_cave_sulfur
+                "sulfur_special" -> R.drawable.ic_struct_cave_sulfur_special
+                "ice" -> R.drawable.ic_struct_cave_ice
+                "ice_special" -> R.drawable.ic_struct_cave_ice_special
+                "deepdark" -> R.drawable.ic_struct_cave_deepdark
+                "deepdark_special" -> R.drawable.ic_struct_cave_deepdark_special
+                "special" -> R.drawable.ic_struct_cave_special
+                else -> R.drawable.ic_struct_cave
+            }
             /*
-             * 岩浆池：Chunkbase 默认 lava.png，另有 surface/underground/cave 变体。
+             * 岩浆池（2026-12-26）：我们现在只实现了「被岩浆淹没的洞穴」
+             * 这一类（wasm 的 i_a 是 JS 的 cave 部分；地表湖 / 地下湖来自
+             * 另一个 finder，还没接）—— 所以用 cave-lava 图标，而不是
+             * 通用 lava.png。等接上 surface/underground 再按 variant 分。
              */
-            StructureFinder.Kind.LAVA_POOL -> R.drawable.ic_struct_lava
+            StructureFinder.Kind.LAVA_POOL -> R.drawable.ic_struct_cave_lava
             StructureFinder.Kind.END_GATEWAY -> R.drawable.ic_struct_end_gateway
             StructureFinder.Kind.GOLDEN_APPLE -> R.drawable.ic_struct_golden_apple
             StructureFinder.Kind.SPAWN -> R.drawable.ic_struct_spawn
@@ -2872,6 +2910,9 @@ class MapView @JvmOverloads constructor(
         structureFindDebounce = run
         if (immediate) run.run() else postDelayed(run, 200L)
     }
+
+    /** 海洋类群系 id（Java/cubiomes 口径），峡谷水下变体用。 */
+    private val OCEAN_BIOMES = setOf(0, 24, 25, 44, 45, 46, 47, 48, 49, 10, 50)
 
     /** 结构去重格宽（同实体层的思路：2 的幂，跨档才变）。 */
     private fun structureDedupCell(bpp: Float): Double {
