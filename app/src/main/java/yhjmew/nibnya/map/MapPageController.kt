@@ -1100,7 +1100,7 @@ class MapPageController(
             applyChips()
         }
         chipStructures?.setOnLongClickListener {
-            openStructureMenu()
+            openStructurePicker()
             true
         }
         chipBoundary?.setOnClickListener {
@@ -1644,114 +1644,7 @@ class MapPageController(
      *   · 筛选显示哪些结构
      *   · 找「最近的结构」，不满意再点一次继续找
      */
-    private fun openStructureMenu() {
-        val kinds = StructureFinder.Kind.ofDim(currentDim)
-        if (kinds.isEmpty()) {
-            setStatus(activity.getString(R.string.structure_filter_empty))
-            return
-        }
-
-        // 只列已经筛选过的（没有筛选就列全部）
-        val active = if (structureFilter.isEmpty()) kinds
-                     else kinds.filter { it.id in structureFilter }
-
-        val zh = activity.resources.configuration.locales[0].language == "zh"
-        val items = ArrayList<String>()
-        items.add(activity.getString(R.string.structure_menu_filter))
-        active.forEach { k ->
-            items.add(activity.getString(
-                R.string.structure_menu_find_nearest,
-                if (zh) k.zhName else k.enName,
-            ))
-        }
-        items.add(activity.getString(R.string.structure_menu_version, effectiveStructureVer().label))
-
-        FontAlertDialog.DlgBuilder(activity)
-            .setTitle(activity.getString(R.string.structure_menu_title))
-            .setItems(items.toTypedArray()) { _, which ->
-                when {
-                    which == 0 -> openStructurePicker()
-                    which <= active.size -> findAndJumpToStructure(active[which - 1])
-                    else -> openStructureVersionMenu()
-                }
-            }
-            .setNegativeButton(activity.getString(R.string.btn_cancel), null)
-            .show()
-    }
-
-    /** 「不满意继续找」时记住已经找到过的，避免每次点到同一个。 */
-    private val structureSeen = HashSet<String>()
-
-    /**
-     * 从当前视口中心向外找最近的一个结构，并把地图移过去。
-     *
-     * 每次调用都会跳过之前已经宣布过的（[structureSeen]）——
-     * 这就是用户要的「不满意就继续找」。
-     */
-    private fun findAndJumpToStructure(kind: StructureFinder.Kind) {
-        val mv = mapView ?: return
-        val seed = mv.worldSeed
-        if (seed == null) {
-            setStatus(activity.getString(R.string.structure_no_seed))
-            return
-        }
-
-        val cx = mv.viewCenterX()
-        val cz = mv.viewCenterZ()
-        val ver = effectiveStructureVer()
-        val seenSnapshot = HashSet(structureSeen)
-
-        /*
-         * ⚠️ 必须在后台算（2026-12-24）。
-         *
-         * 用户反馈：「点结构直接无响应」—— findNextAfter → findNear
-         * 对 wasm 结构是在 UI 线程里跑几百毫秒到几十秒（地牢 16×16 区块
-         * 约 1.2 秒、32×32 约 4.4 秒）。
-         * 这里丢到单线程 executor，算完再回主线程去居中/设状态。
-         */
-        setStatus(activity.getString(R.string.structure_searching))
-        structureSearchPool.execute {
-            var radius = 1000
-            var hit: StructureFinder.Found? = null
-            try {
-                while (radius <= 16000 && hit == null) {
-                    val got = StructureFinder.findNextAfter(
-                        kind, seed, cx, cz, radius,
-                        exclude = seenSnapshot,
-                        limit = 1,
-                        ver = ver,
-                    )
-                    hit = got.firstOrNull()
-                    if (hit == null) radius *= 2
-                }
-            } catch (_: Throwable) {
-                hit = null
-            }
-            // 只在本次会话内生效，不写 prefs
-            val f = hit
-            activity.runOnUiThread {
-                if (f == null) {
-                    setStatus(activity.getString(R.string.structure_not_found))
-                    return@runOnUiThread
-                }
-                structureSeen.add("${f.x},${f.z}")
-                mapView?.centerOn(f.x, f.z)
-                val zh = activity.resources.configuration.locales[0].language == "zh"
-                setStatus(activity.getString(
-                    R.string.structure_found,
-                    if (zh) kind.zhName else kind.enName,
-                    f.x, f.z,
-                ))
-            }
-        }
-    }
-
-    /** 结构搜索的后台线程（单线程：wasm 有全局锁，串行即可）。 */
-    private val structureSearchPool = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
-        Thread(r, "structure-search").apply { isDaemon = true }
-    }
-
-    /**
+        /**
      * 打开结构筛选（长按结构 chip）。
      *
      * 和实体筛选同一套交互：勾选 = 实时预览，确定 = 保留。
@@ -4732,7 +4625,6 @@ class MapPageController(
             mapView?.setStructureFilter(emptySet(), false)
             applyChips()
         }
-        structureSeen.clear()
         mapView?.setEntities(emptyList())
 
         preloadJob?.cancel()
