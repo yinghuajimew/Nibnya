@@ -370,6 +370,15 @@ object StructureFinder {
          * 地牢分骷髅/僵尸/蜘蛛…… 图标要跟着变，不能一律用同一张。
          */
         val variant: String? = null,
+        /**
+         * 结构的高度（Y，可空；2026-12-26）。
+         *
+         * 只有「查得出 Y」的结构才有 —— 跟 Chunkbase 一样：
+         *   · 有 Y：地牢 / 洞穴 / 矿脉 / 岩浆池 / 峡谷 / 化石 /
+         *           下界化石 / 远古城市(-51)
+         *   · 没 Y：村庄、神殿这些只有 X/Z 的（Chunkbase 也没有）
+         */
+        val y: Int? = null,
     )
 
     // ── 公共 API ──────────────────────────────────────────────
@@ -510,7 +519,12 @@ object StructureFinder {
      * 返回的是**方块**坐标。
      */
     fun perChunkAt(kind: Kind, seed: Long, cx: Int, cz: Int,
-        ver: Version = Version.V26_70): Pair<Int, Int>? {
+        ver: Version = Version.V26_70): Pair<Int, Int>? =
+        perChunkAtY(kind, seed, cx, cz, ver)?.let { Pair(it.first, it.third) }
+
+    /** 逐区块结构（带 Y，2026-12-26）。y 只在知道时非空。 */
+    fun perChunkAtY(kind: Kind, seed: Long, cx: Int, cz: Int,
+        ver: Version = Version.V26_70): Triple<Int, Int?, Int>? {
         val w = seed.toInt()
         val ab = decoAB(seed)
         val a = ab[0]; val b = ab[1]
@@ -523,7 +537,9 @@ object StructureFinder {
                 // 顺序：先 dz 再 dx（真实游戏顺序，见 seedcracker 注释）
                 val dz = umod(m.nextInt(), 16)
                 val dx = umod(m.nextInt(), 16)
-                Pair(cx * 16 + dx, cz * 16 + dz)
+                /* 沙漠水井的 Y：Chunkbase 的 getCoords 是 e[2].slice(0,3)，
+                 * 但这里只推得出 x/z（井在地表），y 留空 */
+                Triple(cx * 16 + dx, null, cz * 16 + dz)
             }
 
             Kind.AMETHYST_GEODE -> {
@@ -531,8 +547,9 @@ object StructureFinder {
                 val ds = decoSeed(w, cx, cz, 1974035328, a, b)
                 val m = Mt19937(ds)
                 if (umod(m.nextInt(), 24) != 0) return null
-                // 位置固定：区块角 + (4,4)
-                Pair(cx * 16 + 4, cz * 16 + 4)
+                // 位置固定：区块角 + (4,4)；Chunkbase 的 getCoords 是 e[2]
+                //（紫水晶洞返回 [x,y,z]）—— y 这里推不出，留空
+                Triple(cx * 16 + 4, null, cz * 16 + 4)
             }
 
             Kind.RAVINE -> {
@@ -558,7 +575,7 @@ object StructureFinder {
                 val z = umod(o.nextInt(), 16) + cz * 16
                 o.nextInt(); o.nextInt()   // 两次 nextFloat（无实际用途）
                 o.nextInt(); o.nextInt()   // thickness 的两次 nextFloat
-                return Pair(x, z)
+                return Triple(x, y, z)
             }
 
             Kind.MINESHAFT -> {
@@ -573,7 +590,7 @@ object StructureFinder {
                 // nextInt(80) < max(|cx|, |cz|)
                 val d = maxOf(kotlin.math.abs(cx), kotlin.math.abs(cz))
                 if (umod(m.nextInt(), 80) >= d) return null
-                Pair(cx * 16 + 8, cz * 16 + 8)
+                Triple(cx * 16 + 8, null, cz * 16 + 8)
             }
 
             else -> null
@@ -618,19 +635,28 @@ object StructureFinder {
      * 说明中间还有 2 个 nextInt 被消耗在某处（biome 检查？）。
      * 这是**经验值**，不是从代码里读出来的。
      */
-    fun dungeonAt(seed: Long, cx: Int, cz: Int): List<Pair<Int, Int>> {
+    fun dungeonAt(seed: Long, cx: Int, cz: Int): List<Pair<Int, Int>> =
+        dungeonAtY(seed, cx, cz).map { Pair(it.first, it.third) }
+
+    /**
+     * 地牢候选（带 Y，2026-12-26）。
+     *
+     * 之前这里把 y 算出来又丢掉了 —— 现在带上：Chunkbase 的地牢弹窗
+     * 也显示 Y（"Dungeon (Zombie) X: .. Y: -41 Z: .."）。
+     */
+    fun dungeonAtY(seed: Long, cx: Int, cz: Int): List<Triple<Int, Int, Int>> {
         val ab = decoAB(seed)
         val m = Mt19937(chunkSeedNa(seed, cx, cz, ab[0], ab[1]))
-        val out = ArrayList<Pair<Int, Int>>(14)
+        val out = ArrayList<Triple<Int, Int, Int>>(14)
         // 14 轮 = 4 轮（地下，y = -58..-1）+ 10 轮（洞穴位，y = 0..319）。
         // 每轮消耗 5 个 nextInt：空过 1、x、y、z、再空过 1。
         for (i in 0 until 14) {
             m.nextInt()
             val x = (cx * 16 + 8) + umod(m.nextInt(), 16)
-            if (i < 4) umod(m.nextInt(), 58) else umod(m.nextInt(), 320)
+            val y = if (i < 4) umod(m.nextInt(), 58) - 58 else umod(m.nextInt(), 320)
             val z = (cz * 16 + 8) + umod(m.nextInt(), 16)
             m.nextInt()
-            out.add(Pair(x, z))
+            out.add(Triple(x, y, z))
         }
         return out
     }
@@ -736,7 +762,7 @@ object StructureFinder {
     }
 
     /** wasm 找出来的一个点：坐标 + 图标变体（铜/铁、骷髅/僵尸…）。 */
-    data class WasmPt(val x: Int, val z: Int, val variant: String? = null)
+    data class WasmPt(val x: Int, val z: Int, val variant: String? = null, val y: Int? = null)
 
     private fun wasmFind(
         kind: Kind, seed: Long, cx: Int, cz: Int, sx: Int, sz: Int, ver: Version,
@@ -772,8 +798,10 @@ object StructureFinder {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 var x = Int.MIN_VALUE; var z = Int.MIN_VALUE
+                var y: Int? = null
                 if (o.has("x")) x = o.optInt("x", Int.MIN_VALUE)
                 if (o.has("z")) z = o.optInt("z", Int.MIN_VALUE)
+                if (o.has("y")) y = o.optInt("y", Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE }
                 if (x == Int.MIN_VALUE || z == Int.MIN_VALUE) {
                     // reference.pos / reference(数组) / pos / min
                     val pos = o.optJSONObject("reference")?.optJSONArray("pos")
@@ -782,11 +810,21 @@ object StructureFinder {
                         ?: o.optJSONArray("min")
                     if (pos != null && pos.length() >= 3) {
                         x = pos.optInt(0); z = pos.optInt(2)
+                        if (y == null) y = pos.optInt(1)
                     }
                 }
-                if (kind == Kind.FOSSIL && (x == Int.MIN_VALUE || z == Int.MIN_VALUE)) {
-                    x = o.optInt("cx") * 16 + 8
-                    z = o.optInt("cz") * 16 + 8
+                /*
+                 * 化石（2026-12-26 顺手修）：
+                 * hasPos=0 时 x/y/z 是 0（wasm 的固定值），不是真坐标 ——
+                 * 直接当坐标用会全堆到 (0,0)。这时改用区块中心、y 留空。
+                 */
+                if (kind == Kind.FOSSIL) {
+                    val hasPos = o.optInt("hasPos", 1) != 0
+                    if (!hasPos || x == Int.MIN_VALUE || z == Int.MIN_VALUE) {
+                        x = o.optInt("cx") * 16 + 8
+                        z = o.optInt("cz") * 16 + 8
+                        y = null
+                    }
                 }
                 /* 图标变体（2026-12-25）：
                  *   矿脉   vein_type = COPPER / IRON
@@ -797,7 +835,7 @@ object StructureFinder {
                     Kind.DUNGEON -> o.optString("dungeon_type", "").lowercase().ifEmpty { null }
                     else -> null
                 }
-                if (x != Int.MIN_VALUE && z != Int.MIN_VALUE) out.add(WasmPt(x, z, variant))
+                if (x != Int.MIN_VALUE && z != Int.MIN_VALUE) out.add(WasmPt(x, z, variant, y))
             }
             out
         } catch (_: Throwable) {
@@ -1376,7 +1414,7 @@ object StructureFinder {
                 for (pt in pts) {
                     val x = pt.x; val z = pt.z
                     if (x in x0..x1 && z in z0..z1) {
-                        out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16), pt.variant))
+                        out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16), pt.variant, pt.y))
                     }
                 }
             }
@@ -1496,7 +1534,7 @@ object StructureFinder {
                 // MIN_VALUE = 这个 tile 不生成（要塞的 25% 概率判定）
                 if (x == Int.MIN_VALUE) continue
                 if (x in x0..x1 && z in z0..z1) {
-                    out.add(Found(kind, x, z, rx, rz))
+                    out.add(Found(kind, x, z, rx, rz, y = if (kind == Kind.ANCIENT_CITY) -51 else null))
                 }
             }
         }
@@ -1548,7 +1586,7 @@ object StructureFinder {
             for (pt in pts) {
                 val x = pt.x; val z = pt.z
                 if (x in x0..x1 && z in z0..z1) {
-                    out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16), pt.variant))
+                    out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16), pt.variant, pt.y))
                 }
             }
             if (!isStale()) onPartial(ArrayList(out))
@@ -1610,7 +1648,7 @@ object StructureFinder {
                     val x = pt.x; val z = pt.z
                     val dx = (x - centerX).toLong(); val dz = (z - centerZ).toLong()
                     if (dx * dx + dz * dz > radius.toLong() * radius.toLong()) continue
-                    out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16), pt.variant))
+                    out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16), pt.variant, pt.y))
                 }
             }
             out.sortBy { val dx = (it.x - centerX).toLong(); val dz = (it.z - centerZ).toLong(); dx * dx + dz * dz }
@@ -1665,13 +1703,16 @@ object StructureFinder {
             if ((cx1 - cx0 + 1).toLong() * (cz1 - cz0 + 1) > 65536L) return out
             for (cz in cz0..cz1) {
                 for (cx in cx0..cx1) {
-                    val ps: List<Pair<Int, Int>> = if (kind == Kind.DUNGEON)
-                        dungeonAt(seed, cx, cz) else listOfNotNull(perChunkAt(kind, seed, cx, cz, ver))
+                    val ps: List<Triple<Int, Int, Int?>> = if (kind == Kind.DUNGEON)
+                        dungeonAtY(seed, cx, cz).map { Triple(it.first, it.third, it.second) }
+                    else listOfNotNull(
+                        perChunkAtY(kind, seed, cx, cz, ver)?.let { Triple(it.first, it.third, it.second) }
+                    )
                     for (p in ps) {
                         val dx = (p.first - centerX).toLong()
                         val dz = (p.second - centerZ).toLong()
                         if (dx * dx + dz * dz > radius.toLong() * radius.toLong()) continue
-                        out.add(Found(kind, p.first, p.second, cx, cz))
+                        out.add(Found(kind, p.first, p.second, cx, cz, y = p.third))
                     }
                 }
             }

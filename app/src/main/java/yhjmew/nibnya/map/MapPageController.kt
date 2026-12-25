@@ -2563,15 +2563,27 @@ class MapPageController(
         val act = activity
         val zh = act.resources.configuration.locales[0].language == "zh"
         val name = if (zh) f.kind.zhName else f.kind.enName
-        val title = "$name (${f.x}, ${f.z})"
+        /*
+         * 有 Y 就显示三个值（跟 Chunkbase 的弹窗一样：X / Y / Z），
+         * 没有的只有 (x, z)。
+         */
+        val title = if (f.y != null) {
+            "$name (${f.x}, ${f.y}, ${f.z})"
+        } else {
+            "$name (${f.x}, ${f.z})"
+        }
         val actions = ArrayList<GridMenuDialog.Item>(3)
         actions += GridMenuDialog.Item(act.getString(R.string.map_menu_copy_coords)) {
-            val text = "${f.x} ${f.z}"
+            val text = if (f.y != null) "${f.x} ${f.y} ${f.z}" else "${f.x} ${f.z}"
             copyText(text)
             setStatus(act.getString(R.string.map_menu_coords_copied, text))
         }
         actions += GridMenuDialog.Item(act.getString(R.string.map_menu_tp_command)) {
-            val y = playerYForCommand()
+            /*
+             * 有 Y 用结构的 Y（直接传送到它那一层），没 Y 才退回
+             * 玩家当前的 Y。
+             */
+            val y = f.y ?: playerYForCommand()
             val cmd = "/tp @s ${f.x} $y ${f.z}"
             copyText(cmd)
             setStatus(act.getString(R.string.map_menu_cmd_copied, cmd))
