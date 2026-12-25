@@ -268,6 +268,26 @@ class SeedTerrainSource(
         ): Int
 
         /**
+         * 世界出生点（wasm k_k = findSpawnPosition，与 Chunkbase 的
+         * Spawn POI 一致）。
+         *
+         * 比 cubiomes 的 estimateSpawn 更准 —— 就是游戏实际用的那个点。
+         *
+         * @return [x, z]（方块坐标）；失败返回 null
+         */
+        fun wasmSpawn(seed: Long, version: Int): IntArray? {
+            if (!available) return null
+            return try {
+                nativeWasmSpawn(seed, version)
+            } catch (t: Throwable) {
+                Log.w(TAG, "wasmSpawn 失败", t)
+                null
+            }
+        }
+
+        private external fun nativeWasmSpawn(seed: Long, version: Int): IntArray?
+
+        /**
          * getNoiseBiomeBlock(x, y, z, 'direct')（wasm k_d）。
          */
         fun wasmBiomeBlock(seed: Long, version: Int, x: Int, y: Int, z: Int): Int {

@@ -317,6 +317,12 @@ object StructureFinder {
          */
         GOLDEN_APPLE("goldenApple", 0, 0, 0, true,
             zhName = "附魔金苹果", enName = "Enchanted Golden Apple"),
+        /*
+         * 出生点（2026-12-25）。Chunkbase 的 Spawn POI：
+         * 位置 = 游戏的世界出生点（wasm provider.k / findSpawnPosition），
+         * 不是结构、也不看区域网格 —— 每个世界只有一个。
+         */
+        SPAWN("spawn", 0, 0, 0, true, zhName = "出生点", enName = "Spawn"),
         ;
 
         companion object {
@@ -1288,6 +1294,19 @@ object StructureFinder {
         val x0 = minOf(minX, maxX); val x1 = maxOf(minX, maxX)
         val z0 = minOf(minZ, maxZ); val z1 = maxOf(minZ, maxZ)
 
+        /* 出生点：每个世界一个，不看区域网格（2026-12-25）。 */
+        if (kind == Kind.SPAWN) {
+            val out = ArrayList<Found>()
+            val sp = SeedTerrainSource.wasmSpawn(seed, wasmVersion(ver))
+            if (sp != null && sp.size >= 2) {
+                val x = sp[0]; val z = sp[1]
+                if (x in x0..x1 && z in z0..z1) {
+                    out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16)))
+                }
+            }
+            return out
+        }
+
         /* wasm 引擎的结构（化石/矿脉/洞穴/岩浆池）走单独的通道 */
         if (kind in wasmFindKinds()) {
             val cx0 = Math.floorDiv(x0, 16)
@@ -1541,6 +1560,20 @@ object StructureFinder {
          * 所以按 region 数量算出来再逐个算位置 —— 比按方块扫描快得多
          * （方块级扫描在 radius=10000 时要查 4 亿个点）。
          */
+        /* 出生点：每个世界一个（2026-12-25）。 */
+        if (kind == Kind.SPAWN) {
+            val out = ArrayList<Found>()
+            val sp = SeedTerrainSource.wasmSpawn(seed, wasmVersion(ver))
+            if (sp != null && sp.size >= 2) {
+                val x = sp[0]; val z = sp[1]
+                val dx = (x - centerX).toLong(); val dz = (z - centerZ).toLong()
+                if (dx * dx + dz * dz <= radius.toLong() * radius.toLong()) {
+                    out.add(Found(kind, x, z, Math.floorDiv(x, 16), Math.floorDiv(z, 16)))
+                }
+            }
+            return out
+        }
+
         /* wasm 引擎的结构（化石/矿脉/洞穴/岩浆池）走单独的通道 */
         if (kind in wasmFindKinds()) {
             val cx0 = Math.floorDiv(centerX - radius, 16)

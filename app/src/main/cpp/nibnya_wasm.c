@@ -281,6 +281,38 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmFind(
  * 我们把这两个做成 JNI 直接暴露给 Kotlin，由 Kotlin 复刻 JS 的算法。
  */
 
+/*
+ * 世界出生点（Chunkbase 的 Spawn POI）。
+ *
+ * JS：`providers.overworld.noise().findSpawnPosition()` → provider.k()
+ * 返回 Int32Array(2) = [x, z]（方块坐标）。
+ * 走缓存的 overworld provider（get_prov），所以只要 ~1ms。
+ */
+JNIEXPORT jintArray JNICALL
+Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmSpawn(
+        JNIEnv *env, jclass cls,
+        jlong seed, jint version)
+{
+    (void) cls;
+    pthread_mutex_lock(&g_lock);
+    ensure_ready();
+    jintArray out = NULL;
+    u32 prov = get_prov((u64) seed, (u32) version, 0);
+    if (prov) {
+        struct wasm_multi_ii r = w2c_engine0x2Esimd_k_k(g_inst, prov);
+        if (r.i0 && r.i1 >= 2) {
+            const int *d = (const int *) (g_inst->w2c_memory.data + r.i0);
+            jint buf[2];
+            buf[0] = (jint) d[0];
+            buf[1] = (jint) d[1];
+            out = (*env)->NewIntArray(env, 2);
+            if (out) (*env)->SetIntArrayRegion(env, out, 0, 2, buf);
+        }
+    }
+    pthread_mutex_unlock(&g_lock);
+    return out;
+}
+
 JNIEXPORT jintArray JNICALL
 Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmHeightmap(
         JNIEnv *env, jclass cls,

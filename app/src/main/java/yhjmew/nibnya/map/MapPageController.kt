@@ -1614,6 +1614,7 @@ class MapPageController(
         StructureFinder.Kind.LAVA_POOL -> R.drawable.ic_struct_lava
         StructureFinder.Kind.END_GATEWAY -> R.drawable.ic_struct_end_gateway
         StructureFinder.Kind.GOLDEN_APPLE -> R.drawable.ic_struct_golden_apple
+        StructureFinder.Kind.SPAWN -> R.drawable.ic_struct_spawn
     }
 
 
