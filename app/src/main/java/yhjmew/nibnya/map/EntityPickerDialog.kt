@@ -63,6 +63,17 @@ object EntityPickerDialog {
         emptyRes: Int = yhjmew.nibnya.R.string.entity_filter_empty,
         searchHint: String? = null,
         showManual: Boolean = true,
+        /**
+         * 额外的一行操作（2026-12-25）：结构筛选用它放「版本：xxx」。
+         *
+         * 结构 chip 单击改成直接开筛选后，原来「结构」菜单里的
+         * 版本选择就没入口了 —— 所以把它挪进筛选对话框。
+         * 传 null 就不显示（实体/群系用不到）。
+         */
+        extraLabel: (() -> String)? = null,
+        onExtra: (() -> Unit)? = null,
+        /** 额外行的 TextView 建好后回调一次（控制器用它刷新版本文字）。 */
+        onExtraView: ((TextView) -> Unit)? = null,
         onPreview: (Set<String>, Boolean) -> Unit,
         onDone: (Set<String>, Boolean) -> Unit,
     ) {
@@ -176,6 +187,21 @@ object EntityPickerDialog {
             }
         }
         modeRow.addView(tvManual)
+
+        /*
+         * 额外操作（结构筛选的「版本：xxx」）—— 2026-12-25。
+         * 点一下打开版本选择；选完回来文字要刷新，所以 label 用 lambda。
+         */
+        if (extraLabel != null) {
+            val tvExtra = TextView(ctx).apply {
+                text = extraLabel.invoke()
+                textSize = 13f
+                setPadding(dp(ctx, 10), dp(ctx, 6), dp(ctx, 10), dp(ctx, 6))
+                setOnClickListener { onExtra?.invoke() }
+            }
+            onExtraView?.invoke(tvExtra)
+            modeRow.addView(tvExtra)
+        }
         root.addView(modeRow)
 
         fun refreshMode() {

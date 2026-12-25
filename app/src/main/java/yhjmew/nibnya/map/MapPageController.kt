@@ -1083,11 +1083,28 @@ class MapPageController(
          * 单击 → 开 / 关；长按 → 筛选菜单。
          * 和实体 chip 一样的交互，用户已经熟悉。
          */
+        /*
+         * 结构 chip（2026-12-25 改）。
+         *
+         * 用户原话：「把第一张图片，也就是现在结构一点开的这个界面
+         * 改成第二张图片，也就是筛选结构。这样子就可以和群系以及
+         * 实体点开之后就对齐了，不会说结构是额外的」。
+         *
+         * 所以单击不再开那个「结构」菜单，而是和群系 chip 一样
+         * 直接弹筛选对话框（显示哪些结构）。版本选择挪进了那个
+         * 对话框（见 openStructurePicker 的 extraLabel）。
+         *
+         * 开关还是要点：以前单击 = 开/关，现在单击 = 筛选并顺手打开。
+         * 想关掉结构层：长按 chip（保持原来的长按入口：菜单里不再有
+         * 筛选，只剩「找最近…」和版本，以及关闭）。
+         */
         chipStructures?.setOnClickListener {
-            structuresOn = !structuresOn
-            /* 只在本次会话内生效，不写 prefs（2026-12-24） */
-            mapView?.showStructures = structuresOn
-            applyChips()
+            if (!structuresOn) {
+                structuresOn = true
+                mapView?.showStructures = true
+                applyChips()
+            }
+            openStructurePicker()
         }
         chipStructures?.setOnLongClickListener {
             openStructureMenu()
@@ -1553,6 +1570,9 @@ class MapPageController(
     /**
      * 打开「选择结构查找版本」菜单。
      */
+    /** 筛选对话框里那个「版本：xxx」的文字（选完版本后要刷新它）。 */
+    private var structureVerLabelView: android.widget.TextView? = null
+
     private fun openStructureVersionMenu() {
         val versions = StructureFinder.Version.entries
         val labels = ArrayList<String>()
@@ -1573,6 +1593,9 @@ class MapPageController(
                 mapView?.invalidate()
                 d.dismiss()
                 applyChips()
+                structureVerLabelView?.text = activity.getString(
+                    R.string.structure_menu_version, effectiveStructureVer().label,
+                )
             }
             .setNegativeButton(activity.getString(R.string.btn_cancel), null)
             .show()
@@ -1641,7 +1664,11 @@ class MapPageController(
 
         val zh = activity.resources.configuration.locales[0].language == "zh"
         val items = ArrayList<String>()
-        items.add(activity.getString(R.string.structure_menu_filter))
+        /*
+         * 2026-12-25：单击 chip 已经直接开筛选对话框了，
+         * 「筛选结构…」这一项从这里去掉（不再重复入口）。
+         * 这里留下：找最近的结构（每个种类一项）、版本、以及关掉结构层。
+         */
         active.forEach { k ->
             items.add(activity.getString(
                 R.string.structure_menu_find_nearest,
@@ -1649,14 +1676,19 @@ class MapPageController(
             ))
         }
         items.add(activity.getString(R.string.structure_menu_version, effectiveStructureVer().label))
+        if (structuresOn) items.add(activity.getString(R.string.structure_menu_hide))
 
         FontAlertDialog.DlgBuilder(activity)
             .setTitle(activity.getString(R.string.structure_menu_title))
             .setItems(items.toTypedArray()) { _, which ->
                 when {
-                    which == 0 -> openStructurePicker()
-                    which <= active.size -> findAndJumpToStructure(active[which - 1])
-                    else -> openStructureVersionMenu()
+                    which < active.size -> findAndJumpToStructure(active[which])
+                    which == active.size -> openStructureVersionMenu()
+                    else -> {
+                        structuresOn = false
+                        mapView?.showStructures = false
+                        applyChips()
+                    }
                 }
             }
             .setNegativeButton(activity.getString(R.string.btn_cancel), null)
@@ -1777,6 +1809,12 @@ class MapPageController(
             emptyRes = R.string.structure_filter_empty,
             searchHint = activity.getString(R.string.structure_filter_search),
             showManual = false,
+            /* 版本选择（2026-12-25）：原来在「结构」菜单里，现在挪进来 */
+            extraLabel = {
+                activity.getString(R.string.structure_menu_version, effectiveStructureVer().label)
+            },
+            onExtra = { openStructureVersionMenu() },
+            onExtraView = { tv -> structureVerLabelView = tv },
             onPreview = { ids, ex -> mv.setStructureFilter(ids, ex) },
             onDone = { ids, ex ->
                 structureFilter = ids

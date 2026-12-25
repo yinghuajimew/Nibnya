@@ -1314,6 +1314,7 @@ The file will be removed permanently.</string>
     <string name="structure_version_title">Structure search version</string>
     <string name="structure_version_auto">Auto (%1$s)</string>
     <string name="structure_menu_filter">Filter structures…</string>
+<string name="structure_menu_hide">Hide structure layer</string>
     <string name="structure_menu_find_nearest">Nearest %1$s</string>
     <string name="structure_no_seed">No world seed — cannot search</string>
 <string name="structure_searching">Searching…</string>

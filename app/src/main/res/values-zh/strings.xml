@@ -1312,6 +1312,7 @@ ID：%3$s
     <string name="structure_version_title">结构查找版本</string>
     <string name="structure_version_auto">自动（%1$s）</string>
     <string name="structure_menu_filter">筛选结构…</string>
+<string name="structure_menu_hide">隐藏结构层</string>
     <string name="structure_menu_find_nearest">找最近的%1$s</string>
     <string name="structure_no_seed">读不到世界种子，无法查找结构</string>
 <string name="structure_searching">正在查找…</string>
