@@ -268,6 +268,76 @@ class SeedTerrainSource(
             seed: Long, version: Int, cx: Int, cz: Int,
         ): Int
 
+        /**
+         * 末地某区块群系（wasm d_a，2026-12-27）。
+         * 40 small_end_islands / 41 end_midlands / 42 end_highlands /
+         * 43 end_barrens / 9 the_end；失败 -1。
+         */
+        fun wasmEndChunkBiome(seed: Long, version: Int, cx: Int, cz: Int): Int {
+            if (!available) return -1
+            return try {
+                nativeWasmEndChunkBiome(seed, version, cx, cz)
+            } catch (t: Throwable) {
+                Log.w(TAG, "wasmEndChunkBiome 失败", t)
+                -1
+            }
+        }
+
+        @JvmStatic
+        private external fun nativeWasmEndChunkBiome(
+            seed: Long, version: Int, cx: Int, cz: Int,
+        ): Int
+
+        /** 末地 5 个群系的 ARGB（与 cubiomes 调色板一致，2026-12-27）。 */
+        private val END_COLORS = mapOf(
+            9 to 0xFF8080FF.toInt(),    // the_end
+            40 to 0xFF4B4BAB.toInt(),   // small_end_islands
+            41 to 0xFFC9C959.toInt(),   // end_midlands
+            42 to 0xFFB5B536.toInt(),   // end_highlands
+            43 to 0xFF7070CC.toInt(),   // end_barrens
+        )
+        private const val END_NEUTRAL = 0xFF1B2A3A.toInt()
+
+        /**
+         * 种子层版本档位（0..5）→ Chunkbase bedrockVersion 码（wasm 用）。
+         */
+        fun wasmVersionCode(mcLevel: Int): Int = when (mcLevel) {
+            1 -> 102000
+            2 -> 101900
+            3 -> 101800
+            4 -> 101700
+            5 -> 101600
+            else -> 267000
+        }
+
+        /**
+         * 末地底图渲染（2026-12-27）：走 wasm End provider d_c。
+         *
+         * cubiomes 的末地是 Java 的 end noise 近似：主岛（the_end）半径
+         * 1024 方块、外圈是平滑噪声斑块。Bedrock 的 End provider 实测主岛
+         * 半径只有 ~260 方块，外岛分布也不同 —— 这就是「主岛外圈形状
+         * 不对」的来源。
+         *
+         * Chunkbase 的种子地图也是用这个 provider：step>=4 时直接
+         * getBiomeArea(blockX, blockZ, cells, cells, step)（worker.js od）。
+         *
+         * @return 成功填好 out 返回 true；否则回退 cubiomes。
+         */
+        private fun renderEndWasm(
+            seed: Long, version: Int, blockX: Int, blockZ: Int,
+            cells: Int, bpc: Int, out: IntArray,
+        ): Boolean {
+            if (!available) return false
+            val area = wasmEndBiomeArea(
+                seed, version, blockX, blockZ, cells, cells, bpc,
+            ) ?: return false
+            if (area.size < cells * cells) return false
+            for (i in 0 until cells * cells) {
+                out[i] = END_COLORS[area[i]] ?: END_NEUTRAL
+            }
+            return true
+        }
+
 
         /**
          * getPreliminarySurfaceLevel(x*4, z*4)（wasm k_l）。
@@ -694,6 +764,19 @@ class SeedTerrainSource(
         // 瓦片左上角的方块坐标
         val blockX = tileX * CELLS * bpc
         val blockZ = tileZ * CELLS * bpc
+
+        /*
+         * 末地（dim==2）优先走 wasm End provider（2026-12-27）：
+         * cubiomes 的末地是 Java 噪声近似，主岛 1024 方块；Bedrock 实测
+         * 主岛只有 ~260 方块，外岛形状也不一样。wasm 失败再回退 cubiomes。
+         */
+        if (dim == 2 && renderEndWasm(
+                seed, wasmVersionCode(mcLevel), blockX, blockZ, CELLS, bpc, pixels,
+            )) {
+            val bmp0 = Bitmap.createBitmap(CELLS, CELLS, Bitmap.Config.ARGB_8888)
+            bmp0.setPixels(pixels, 0, CELLS, 0, 0, CELLS, CELLS)
+            return bmp0
+        }
 
         val rc = nativeTile(
             seed, mcLevel, dim,

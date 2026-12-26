@@ -755,6 +755,55 @@ object StructureFinder {
         return mt.uNextDouble() >= 0.5
     }
 
+    /** 末地城有效性缓存（key = seed|ver|cx|cz → 是否有效）。 */
+    private val endCityValidCache = HashMap<String, Boolean>()
+
+    /**
+     * 末地城是否真的生成在该区块（Chunkbase 的 ts / ns / is，2026-12-27）。
+     *
+     * 1. `end.getBiomeAtChunk(cx, cz)` ∈ {end_highlands 42, end_midlands 41}
+     * 2. is(): 区块高度图 hm = chunkGen.buildHeightmap(cx, cz)；
+     *    rng = MT(10387313*cz + cx)（Bedrock 的 U，非 chunkSeedNa）；
+     *    o = rng.nextInt(4) → 偏移 s,c ∈ {5,-5}（1:s=-5 2:s=c=-5 3:c=-5）；
+     *    min(hm[7,7], hm[7,7+c], hm[7+s,7], hm[7+s,7+c]) + 1 >= 60
+     *
+     * 高度图索引与 wasmHeightmap 一致：hm[x*16+z]。
+     */
+    private fun endCityValid(seed: Long, ver: Version, cx: Int, cz: Int): Boolean {
+        val k = "$seed|${ver.code}|$cx|$cz"
+        synchronized(endCityValidCache) {
+            endCityValidCache[k]?.let { return it }
+        }
+        val res = endCityValid0(seed, ver, cx, cz)
+        synchronized(endCityValidCache) {
+            if (endCityValidCache.size > 2048) endCityValidCache.clear()
+            endCityValidCache[k] = res
+        }
+        return res
+    }
+
+    private fun endCityValid0(seed: Long, ver: Version, cx: Int, cz: Int): Boolean {
+        val biome = SeedTerrainSource.wasmEndChunkBiome(seed, ver.code, cx, cz)
+        if (biome != 41 && biome != 42) return false
+        val hm = SeedTerrainSource.wasmHeightmap(seed, ver.code, cx, cz) ?: return false
+        if (hm.size < 256) return false
+        val mt = Mt19937((10387313L * cz + cx).toInt())
+        val o = mt.uIntMod(4)
+        var s = 5; var c = 5
+        when (o) {
+            1 -> s = -5
+            2 -> { s = -5; c = -5 }
+            3 -> c = -5
+        }
+        val h = minOf(
+            hm[7 * 16 + 7],
+            hm[7 * 16 + 7 + c],
+            hm[(7 + s) * 16 + 7],
+            hm[(7 + s) * 16 + 7 + c],
+        )
+        return h + 1 >= 60   // Bedrock 的 +1（worker.js is()）
+    }
+
     /**
      * 海底废墟是否「带集群的大型废墟」（Chunkbase 的 special 图标）。
      *
@@ -1671,6 +1720,17 @@ object StructureFinder {
                 if (x in x0..x1 && z in z0..z1) {
                     val cx = x shr 4
                     val cz = z shr 4
+                    /*
+                     * 末地城（2026-12-27）：Chunkbase 不是「每个区域格都生成」。
+                     *
+                     * worker.js 的 ts/ns/is：
+                     *   1. 区块群系必须是 end_highlands(42) 或 end_midlands(41)
+                     *      （wasm End provider 的 getBiomeAtChunk → d_a(cx,cz)）
+                     *   2. 区块高度图四角（RNG 抽偏移）最小值 + 1(Bedrock) >= 60
+                     *
+                     * 以前我们只算了区域坐标，没做这两步 → 虚空中也画末地城。
+                     */
+                    if (kind == Kind.END_CITY && !endCityValid(seed, ver, cx, cz)) continue
                     val variant = when (kind) {
                         Kind.VILLAGE ->
                             if (isZombieVillage(seed, rx, rz, ver)) "zombie" else null

@@ -370,6 +370,29 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmEndCityShip(
     return out;
 }
 
+/*
+ * 末地「区块群系」（2026-12-27）：wasm End provider 的 d_a(cx, cz)。
+ *
+ * d_a 的坐标就是区块坐标（和 EndCity 的 getBiomeAtChunk 一致）。
+ * 返回 40=small_end_islands / 41=end_midlands / 42=end_highlands / 43=end_barrens。
+ * 失败返回 -1。
+ */
+JNIEXPORT jint JNICALL
+Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmEndChunkBiome(
+        JNIEnv *env, jclass cls, jlong seed, jint version, jint cx, jint cz)
+{
+    (void) env; (void) cls;
+    pthread_mutex_lock(&g_lock);
+    ensure_ready();
+    jint out = -1;
+    u32 prov = get_prov((u64) seed, (u32) version, 2);
+    if (prov) {
+        out = (jint) w2c_engine0x2Esimd_d_a(g_inst, prov, (u32) cx, (u32) cz);
+    }
+    pthread_mutex_unlock(&g_lock);
+    return out;
+}
+
 JNIEXPORT jintArray JNICALL
 Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmEndBiomeArea(
         JNIEnv *env, jclass cls,
