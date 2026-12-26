@@ -38,6 +38,11 @@
 
 static w2c_engine0x2Esimd *g_inst = NULL;
 
+/* parse 回调里 malloc 的字符串跟踪表（定义在工具区，这里先声明，
+ * 因为 parse 回调在本文件靠前的位置）。 */
+static void parsed_track(char *p);
+static void parsed_clear_keep(void *keep);
+
 /* __wbg___wbindgen_throw(ptr, len) —— Rust panic 消息 */
 void w2c_0x2E0x2Frust__wasm__bg0x2Ejs_0x5F_wbg_0x5F_wbindgen_throw_5d9e815e6fdf150f(
         struct w2c_0x2E0x2Frust__wasm__bg0x2Ejs *inst, u32 ptr, u32 len)
@@ -59,6 +64,7 @@ wasm_rt_externref_t w2c_0x2E0x2Frust__wasm__bg0x2Ejs_0x5F_wbg_parse_23539455d6f8
     if (!s) return wasm_rt_externref_null_value;
     if (g_inst && len > 0) memcpy(s, g_inst->w2c_memory.data + ptr, len);
     s[len] = 0;
+    parsed_track(s);
     return (wasm_rt_externref_t) (void *) s;
 }
 
@@ -109,6 +115,10 @@ static u32 g_prov_ver = 0;
 static u32 g_prov_ov = 0;
 static u32 g_prov_nether = 0;
 static u32 g_prov_end = 0;
+/* 末地高度图 chunkGen / 末地城 hasShip finder 缓存（2026-12-27）：
+ * 之前每次调用都 new_world + f_new（~1MB），不仅慢还泄漏。 */
+static u32 g_prov_cg = 0;
+static u32 g_prov_ship = 0;
 
 static u32 new_world(u64 seed, u32 edition, u32 version)
 {
@@ -119,9 +129,21 @@ static u32 new_world(u64 seed, u32 edition, u32 version)
 
 static void prov_reset_if(u64 seed, u32 version)
 {
+    if (g_prov_ov == 0 && g_prov_nether == 0 && g_prov_end == 0 &&
+        g_prov_cg == 0 && g_prov_ship == 0) {
+        g_prov_seed = seed; g_prov_ver = version;
+        return;
+    }
     if (g_prov_seed == seed && g_prov_ver == version) return;
+    /* 换种子/版本：放掉旧 provider，否则每换一次世界漏一份世界噪声内存 */
+    if (g_prov_ov)     w2c_engine0x2Esimd_0x5F_wbg_k_free(g_inst, g_prov_ov, 0);
+    if (g_prov_nether) w2c_engine0x2Esimd_0x5F_wbg_k_free(g_inst, g_prov_nether, 0);
+    if (g_prov_end)    w2c_engine0x2Esimd_0x5F_wbg_d_free(g_inst, g_prov_end, 0);
+    if (g_prov_cg)     w2c_engine0x2Esimd_0x5F_wbg_f_free(g_inst, g_prov_cg, 0);
+    if (g_prov_ship)   w2c_engine0x2Esimd_0x5F_wbg_s_free(g_inst, g_prov_ship, 0);
     g_prov_seed = seed; g_prov_ver = version;
     g_prov_ov = 0; g_prov_nether = 0; g_prov_end = 0;
+    g_prov_cg = 0; g_prov_ship = 0;
 }
 
 /* 取缓存的 provider。dim: 0 主世界 / 1 下界 / 2 末地（Bedrock 编码）。
@@ -162,6 +184,31 @@ static u32 get_prov(u64 seed, u32 version, int dim)
  * 每次 JNI 调用都在 g_lock 内，串行安全。
  */
 
+/* 末地 chunkGen（高度图）缓存：每个 (seed,version) 一个 */
+static u32 get_chunkgen(u64 seed, u32 version)
+{
+    prov_reset_if(seed, version);
+    if (g_prov_cg) return g_prov_cg;
+    u32 w = new_world(seed, 2, version);
+    if (!w) return 0;
+    u32 cg = w2c_engine0x2Esimd_f_new(g_inst, w);
+    if (!cg) return 0;
+    g_prov_cg = cg;
+    return cg;
+}
+
+static u32 get_ship_finder(u64 seed, u32 version)
+{
+    prov_reset_if(seed, version);
+    if (g_prov_ship) return g_prov_ship;
+    u32 w = new_world(seed, 2, version);
+    if (!w) return 0;
+    u32 f = w2c_engine0x2Esimd_s_new(g_inst, w);
+    if (!f) return 0;
+    g_prov_ship = f;
+    return f;
+}
+
 /* kind 编号（与 Kotlin 侧一一对应） */
 enum {
     KIND_DUNGEON = 0,
@@ -171,6 +218,55 @@ enum {
     KIND_CAVE = 4,
     KIND_LAVA_POOL = 5,
 };
+
+
+/* ── wasm 内存释放（2026-12-27 修泄漏）────────────────────────
+ *
+ * 之前所有 JNI 入口都只读 wasm 返回的缓冲、从不调用 wasm 自己的 free：
+ *   · f_a（高度图）每次还 new_world + f_new（约 1 MB），不释放
+ *     → 末地城过滤每个候选都调一次，缩一下地图就涨几百 MB，
+ *       把 App 和后台一起拖死（用户：「有概率把软件自己崩掉，还拉着
+ *       后台其他软件一起下水」）。
+ *   · d_c（群系区域）每次 16 KB u8 缓冲不释放 → 末地底图每块瓦片漏。
+ *   · g_a/u_a/... finder 的 world+finder 不释放 → 结构一直漏。
+ *
+ * 对应 JS 包装里的写法：copy 完就 __wbindgen_free(ptr,len*size,size)，
+ * 然后 finder.free() / chunkGen.free() / provider.free()。
+ * len 是元素个数，字节长度要乘元素大小（int → *4，u8 → *1）——传错
+ * wasm 的分配器会直接 abort。
+ */
+
+/* parse 回调里 malloc 出来的 C 字符串：一次 JNI 调用结束后统一释放。
+ * 返回值本身（externref）是其中一个指针，由调用方 free，不能在这里释放。 */
+static char **g_parsed = NULL;
+static int g_parsed_n = 0, g_parsed_cap = 0;
+
+static void parsed_track(char *p)
+{
+    if (g_parsed_n >= g_parsed_cap) {
+        int cap = g_parsed_cap ? g_parsed_cap * 2 : 16;
+        char **np = (char **) realloc(g_parsed, (size_t) cap * sizeof(char *));
+        if (!np) return;
+        g_parsed = np;
+        g_parsed_cap = cap;
+    }
+    g_parsed[g_parsed_n++] = p;
+}
+
+static void parsed_clear_keep(void *keep)
+{
+    for (int i = 0; i < g_parsed_n; i++) {
+        if ((void *) g_parsed[i] != keep) free(g_parsed[i]);
+    }
+    g_parsed_n = 0;
+}
+
+static inline void wasm_free_bytes(u32 ptr, u32 len, u32 align)
+{
+    if (ptr && len) {
+        w2c_engine0x2Esimd_0x5F_wbindgen_free(g_inst, ptr, len, align);
+    }
+}
 
 /*
  * 通用 find：返回 NULL 表示失败或该范围无结果。
@@ -193,18 +289,24 @@ static char *wasm_find(u64 seed, u32 edition, u32 version, int kind,
 
     wasm_rt_externref_t r = wasm_rt_externref_null_value;
 
+    u32 f = 0;
     switch (kind) {
     case KIND_DUNGEON: {
-        u32 f = w2c_engine0x2Esimd_g_new(g_inst, wf);
+        f = w2c_engine0x2Esimd_g_new(g_inst, wf);
+        wf = 0;
         r = w2c_engine0x2Esimd_g_a(g_inst, f, prov, (u32) x, (u32) z,
                                    (u32) sx, (u32) sz);
         break;
     }
     case KIND_FOSSIL: {
-        u32 f = w2c_engine0x2Esimd_u_new(g_inst, wf);
+        f = w2c_engine0x2Esimd_u_new(g_inst, wf);
+        wf = 0;
         struct wasm_multi_ii rv = w2c_engine0x2Esimd_u_a(
                 g_inst, f, prov, (u32) x, (u32) z, (u32) sx, (u32) sz);
-        if (!rv.i0 || !rv.i1) return strdup("[]");
+        if (!rv.i0 || !rv.i1) {
+            w2c_engine0x2Esimd_0x5F_wbg_u_free(g_inst, f, 0);
+            return strdup("[]");
+        }
         const int *d = (const int *) (g_inst->w2c_memory.data + rv.i0);
         int n = (int) (rv.i1 / 7);
         /* 每条 7 个 int：cx, cz, kind, hasPos, x, y, z */
@@ -221,35 +323,55 @@ static char *wasm_find(u64 seed, u32 edition, u32 version, int kind,
         }
         out[p++] = ']';
         out[p] = 0;
+        wasm_free_bytes(rv.i0, rv.i1 * 4, 4);
+        w2c_engine0x2Esimd_0x5F_wbg_u_free(g_inst, f, 0);
         return out;
     }
     case KIND_FOSSIL_NETHER: {
-        /* 下界化石 l_a 返回 JSON? 先按 JSON 处理 */
-        u32 f = w2c_engine0x2Esimd_l_new(g_inst, wf);
+        /* 下界化石 l_a 返回 externref（JSON 字符串指针） */
+        f = w2c_engine0x2Esimd_l_new(g_inst, wf);
+        wf = 0;
         r = w2c_engine0x2Esimd_l_a(g_inst, f, (u32) x, (u32) z,
                                    (u32) sx, (u32) sz, prov);
         break;
     }
     case KIND_ORE_VEIN: {
-        u32 f = w2c_engine0x2Esimd_m_new(g_inst, wf);
+        f = w2c_engine0x2Esimd_m_new(g_inst, wf);
+        wf = 0;
         r = w2c_engine0x2Esimd_m_a(g_inst, f, prov, (u32) x, (u32) z,
                                    (u32) sx, (u32) sz);
         break;
     }
     case KIND_CAVE: {
-        u32 f = w2c_engine0x2Esimd_e_new(g_inst, wf);
+        f = w2c_engine0x2Esimd_e_new(g_inst, wf);
+        wf = 0;
         r = w2c_engine0x2Esimd_e_a(g_inst, f, prov, (u32) x, (u32) z,
                                    (u32) sx, (u32) sz);
         break;
     }
     case KIND_LAVA_POOL: {
-        u32 f = w2c_engine0x2Esimd_i_new(g_inst, wf);
+        f = w2c_engine0x2Esimd_i_new(g_inst, wf);
+        wf = 0;
         r = w2c_engine0x2Esimd_i_a(g_inst, f, prov, (u32) x, (u32) z,
                                    (u32) sx, (u32) sz);
         break;
     }
     default:
         return NULL;
+    }
+
+    /*
+     * 释放 finder（它接管了 world；g/u/l/m/e/i 的 free 会把 world 一起放掉）。
+     * 返回的 externref 是我们 malloc 的 C 字符串，由调用方 free。
+     */
+    switch (kind) {
+    case KIND_DUNGEON:       w2c_engine0x2Esimd_0x5F_wbg_g_free(g_inst, f, 0); break;
+    case KIND_FOSSIL:        /* 上面已释放 */ break;
+    case KIND_FOSSIL_NETHER: w2c_engine0x2Esimd_0x5F_wbg_l_free(g_inst, f, 0); break;
+    case KIND_ORE_VEIN:      w2c_engine0x2Esimd_0x5F_wbg_m_free(g_inst, f, 0); break;
+    case KIND_CAVE:          w2c_engine0x2Esimd_0x5F_wbg_e_free(g_inst, f, 0); break;
+    case KIND_LAVA_POOL:     w2c_engine0x2Esimd_0x5F_wbg_i_free(g_inst, f, 0); break;
+    default: break;
     }
     return (char *) r;
 }
@@ -267,9 +389,13 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmFind(
                            (int) kind, x, z, sx, sz);
     pthread_mutex_unlock(&g_lock);
 
-    if (!json) return NULL;
+    if (!json) {
+        parsed_clear_keep(NULL);
+        return NULL;
+    }
     jstring out = (*env)->NewStringUTF(env, json);
     free(json);
+    parsed_clear_keep(json);   /* 其余 parse 分配的中间字符串 */
     return out;
 }
 
@@ -308,6 +434,7 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmSpawn(
             out = (*env)->NewIntArray(env, 2);
             if (out) (*env)->SetIntArrayRegion(env, out, 0, 2, buf);
         }
+        wasm_free_bytes(r.i0, r.i1 * 4, 4);
     }
     pthread_mutex_unlock(&g_lock);
     return out;
@@ -322,10 +449,9 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmHeightmap(
     pthread_mutex_lock(&g_lock);
     ensure_ready();
 
-    u32 w = new_world((u64) seed, 2, (u32) version);
+    u32 cg = get_chunkgen((u64) seed, (u32) version);
     jintArray out = NULL;
-    if (w) {
-        u32 cg = w2c_engine0x2Esimd_f_new(g_inst, w);
+    if (cg) {
         struct wasm_multi_ii hm = w2c_engine0x2Esimd_f_a(
                 g_inst, cg, (u32) cx, (u32) cz);
         if (hm.i0 && hm.i1 >= 256) {
@@ -337,6 +463,8 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmHeightmap(
                 (*env)->SetIntArrayRegion(env, out, 0, 256, buf);
             }
         }
+        /* 每次返回的 256-int 缓冲要还；chunkGen 是缓存的，不在这里 free */
+        wasm_free_bytes(hm.i0, hm.i1 * 4, 4);
     }
     pthread_mutex_unlock(&g_lock);
     return out;
@@ -359,12 +487,9 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmEndCityShip(
     pthread_mutex_lock(&g_lock);
     ensure_ready();
     jint out = -1;
-    u32 wf = new_world((u64) seed, 2, (u32) version);
-    if (wf) {
-        u32 f = w2c_engine0x2Esimd_s_new(g_inst, wf);
-        if (f) {
-            out = w2c_engine0x2Esimd_s_a(g_inst, f, (u32) cx, (u32) cz) ? 1 : 0;
-        }
+    u32 f = get_ship_finder((u64) seed, (u32) version);
+    if (f) {
+        out = w2c_engine0x2Esimd_s_a(g_inst, f, (u32) cx, (u32) cz) ? 1 : 0;
     }
     pthread_mutex_unlock(&g_lock);
     return out;
@@ -419,6 +544,7 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmEndBiomeArea(
                 }
             }
         }
+        wasm_free_bytes(r.i0, r.i1, 1);
     }
     pthread_mutex_unlock(&g_lock);
     return out;
@@ -502,6 +628,7 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmSurfaceBlockRow(
                     (*env)->SetIntArrayRegion(env, out, 0, 256, buf);
                 }
             }
+            wasm_free_bytes(r.i0, r.i1 * 4, 4);
         }
     pthread_mutex_unlock(&g_lock);
     return out;
