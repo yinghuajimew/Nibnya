@@ -2561,11 +2561,22 @@ class MapView @JvmOverloads constructor(
              * 普通/平原/其他 → village.png。
              */
             val variant = when {
+                /*
+                 * 村庄群系 → 图标（2026-12-26 按 Chunkbase 的 Cs/Ts 表订正）：
+                 *   desert  = 2
+                 *   savanna = 35
+                 *   snowy   = 12
+                 *   taiga   = 5, 19, 30, 31
+                 *   plains  = 1, 129, 177 （默认图标）
+                 * 以前 snowy 带了 30/31/179、savanna 带了 36/163 等，都不对。
+                 * zombie 由 f.variant（"zombie"）优先。
+                 */
+                k == StructureFinder.Kind.VILLAGE && f.variant == "zombie" -> "zombie"
                 k == StructureFinder.Kind.VILLAGE && bio >= 0 -> when (bio) {
-                    2, 17 -> "desert"
-                    35, 36, 163 -> "savanna"
-                    12, 30, 31, 179 -> "snowy"
-                    5, 19, 32, 33 -> "taiga"
+                    2 -> "desert"
+                    35 -> "savanna"
+                    12 -> "snowy"
+                    5, 19, 30, 31 -> "taiga"
                     else -> f.variant
                 }
                 /*
@@ -2577,6 +2588,22 @@ class MapView @JvmOverloads constructor(
                  */
                 k == StructureFinder.Kind.RAVINE && bio >= 0 -> {
                     if (bio in OCEAN_BIOMES) "underwater" else f.variant
+                }
+                /*
+                 * 海底废墟：带集群的大型废墟才用 special 图标
+                 * （OceanRuin special，2026-12-26）。RNG 与概率表复刻
+                 * Chunkbase 的 Xc/Jc；群系拿不到时按冷海默认。
+                 */
+                k == StructureFinder.Kind.OCEAN_RUIN -> {
+                    val cx = f.x shr 4; val cz = f.z shr 4
+                    val b = if (bio >= 0) bio else 0
+                    val ck = ((cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)) xor (b.toLong() shl 48)
+                    val sp = synchronized(oceanRuinSpecialCache) {
+                        oceanRuinSpecialCache.getOrPut(ck) {
+                            StructureFinder.oceanRuinIsSpecial(worldSeed ?: 0L, cx, cz, b)
+                        }
+                    }
+                    if (sp) "special" else f.variant
                 }
                 else -> f.variant
             }
@@ -2612,6 +2639,7 @@ class MapView @JvmOverloads constructor(
     private fun structureIcon(k: StructureFinder.Kind, variant: String? = null): android.graphics.Bitmap? {
         val res = when (k) {
             StructureFinder.Kind.VILLAGE -> when (variant) {
+                "zombie" -> R.drawable.ic_struct_village_zombie
                 "desert" -> R.drawable.ic_struct_village_desert
                 "savanna" -> R.drawable.ic_struct_village_savanna
                 "snowy" -> R.drawable.ic_struct_village_snowy
@@ -2621,11 +2649,17 @@ class MapView @JvmOverloads constructor(
             StructureFinder.Kind.WITCH_HUT -> R.drawable.ic_struct_witch_hut
             StructureFinder.Kind.DESERT_TEMPLE -> R.drawable.ic_struct_desert_temple
             StructureFinder.Kind.JUNGLE_TEMPLE -> R.drawable.ic_struct_jungle_temple
-            StructureFinder.Kind.IGLOO -> R.drawable.ic_struct_igloo
+            StructureFinder.Kind.IGLOO -> when (variant) {
+                "basement" -> R.drawable.ic_struct_igloo_basement
+                else -> R.drawable.ic_struct_igloo
+            }
             StructureFinder.Kind.TRIAL_CHAMBER -> R.drawable.ic_struct_trial_chamber
             StructureFinder.Kind.RUINED_PORTAL -> R.drawable.ic_struct_ruined_portal
             StructureFinder.Kind.SHIPWRECK -> R.drawable.ic_struct_shipwreck
-            StructureFinder.Kind.OCEAN_RUIN -> R.drawable.ic_struct_ocean_ruin
+            StructureFinder.Kind.OCEAN_RUIN -> when (variant) {
+                "special" -> R.drawable.ic_struct_ocean_ruin_special
+                else -> R.drawable.ic_struct_ocean_ruin
+            }
             StructureFinder.Kind.OCEAN_MONUMENT -> R.drawable.ic_struct_ocean_monument
             StructureFinder.Kind.WOODLAND_MANSION -> R.drawable.ic_struct_mansion
             StructureFinder.Kind.PILLAGER_OUTPOST -> R.drawable.ic_struct_outpost
@@ -2633,8 +2667,26 @@ class MapView @JvmOverloads constructor(
             StructureFinder.Kind.TRAIL_RUIN -> R.drawable.ic_struct_trail_ruin
             StructureFinder.Kind.MINESHAFT -> R.drawable.ic_struct_mineshaft
             StructureFinder.Kind.NETHER_FORTRESS -> R.drawable.ic_struct_nether_fortress
-            StructureFinder.Kind.BASTION -> R.drawable.ic_struct_bastion
-            StructureFinder.Kind.END_CITY -> R.drawable.ic_struct_end_city
+            /*
+             * 堡垒遗迹（2026-12-26 修默认）：Chunkbase getImg 在不知道
+             * 类型时返回 units（"units" 是 else 分支），不是 bastion.png。
+             */
+            StructureFinder.Kind.BASTION -> when (variant) {
+                "hoglin_stable" -> R.drawable.ic_struct_bastion_stables
+                "treasure" -> R.drawable.ic_struct_bastion_treasure
+                "bridge" -> R.drawable.ic_struct_bastion_bridge
+                else -> R.drawable.ic_struct_bastion_units
+            }
+            /*
+             * 末地城（2026-12-26 修）：Chunkbase 的 getImg 是
+             * hasShip==null||hasShip → ship；只有明确没有船才 default。
+             * 以前我们默认画没船的，正好反了。hasShip 由 wasm s_a 查
+             * （variant == "noship" 时用无船图标）。
+             */
+            StructureFinder.Kind.END_CITY -> when (variant) {
+                "noship" -> R.drawable.ic_struct_end_city
+                else -> R.drawable.ic_struct_end_city_ship
+            }
             StructureFinder.Kind.STRONGHOLD -> R.drawable.ic_struct_stronghold
             StructureFinder.Kind.BURIED_TREASURE -> R.drawable.ic_struct_buried_treasure
             StructureFinder.Kind.DESERT_WELL -> R.drawable.ic_struct_desert_well
@@ -2647,14 +2699,25 @@ class MapView @JvmOverloads constructor(
                 "special" -> R.drawable.ic_struct_ravine_special
                 else -> R.drawable.ic_struct_ravine
             }
+            /*
+             * 地牢（2026-12-26 修默认）：Chunkbase 的 getImg 是
+             * zombie/skeleton/其它一律 spider —— 未知时画蜘蛛，
+             * 不是 generic dungeon（那张网格图 Chunkbase 实际不用）。
+             */
             StructureFinder.Kind.DUNGEON -> when (variant) {
                 "skeleton" -> R.drawable.ic_struct_dungeon_skeleton
-                "spider" -> R.drawable.ic_struct_dungeon_spider
                 "zombie" -> R.drawable.ic_struct_dungeon_zombie
-                else -> R.drawable.ic_struct_dungeon
+                else -> R.drawable.ic_struct_dungeon_spider
             }
             StructureFinder.Kind.FOSSIL -> R.drawable.ic_struct_fossil
-            StructureFinder.Kind.FOSSIL_NETHER -> R.drawable.ic_struct_fossil_ghast
+            /*
+             * 下界化石（2026-12-26 修）：默认是普通化石（骨头）——
+             * 只有 hasDriedGhast 才用恶魂图标。以前全画恶魂，反了。
+             */
+            StructureFinder.Kind.FOSSIL_NETHER -> when (variant) {
+                "ghast" -> R.drawable.ic_struct_fossil_ghast
+                else -> R.drawable.ic_struct_fossil
+            }
             /*
              * 矿脉按类型换图标（2026-12-25）：
              * 之前用紫水晶图标是错的 —— Chunkbase 用 raw-copper / raw-iron。
@@ -2910,6 +2973,9 @@ class MapView @JvmOverloads constructor(
         structureFindDebounce = run
         if (immediate) run.run() else postDelayed(run, 200L)
     }
+
+    /** 海底废墟 special 判定缓存（key = cx|cz|biome）。 */
+    private val oceanRuinSpecialCache = HashMap<Long, Boolean>()
 
     /** 海洋类群系 id（Java/cubiomes 口径），峡谷水下变体用。 */
     private val OCEAN_BIOMES = setOf(0, 24, 25, 44, 45, 46, 47, 48, 49, 10, 50)

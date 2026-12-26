@@ -250,6 +250,26 @@ class SeedTerrainSource(
         ): IntArray?
 
         /**
+         * 末地城所在区块有没有「船」（wasm s_a，2026-12-26）。
+         * @return 1 有船 / 0 没船 / -1 失败
+         */
+        fun wasmEndCityShip(seed: Long, version: Int, cx: Int, cz: Int): Int {
+            if (!available) return -1
+            return try {
+                nativeWasmEndCityShip(seed, version, cx, cz)
+            } catch (t: Throwable) {
+                Log.w(TAG, "wasmEndCityShip 失败", t)
+                -1
+            }
+        }
+
+        @JvmStatic
+        private external fun nativeWasmEndCityShip(
+            seed: Long, version: Int, cx: Int, cz: Int,
+        ): Int
+
+
+        /**
          * getPreliminarySurfaceLevel(x*4, z*4)（wasm k_l）。
          *
          * ⚠️ 参数是 **1:4 缩尺坐标**（区块坐标 ×4），不是区块坐标！

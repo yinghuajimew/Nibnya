@@ -342,6 +342,34 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmHeightmap(
     return out;
 }
 
+/*
+ * 末地城「有没有船」（2026-12-26）。
+ *
+ * Chunkbase 的 EndCity getImg：hasShip==null||hasShip → ship（默认带船），
+ * 只有明确 false 才用无船图标。hasShip 来自 wasm 的 s_a（Ce.a）：
+ *   new Ce(world) → finder；s_a(finder, chunkX, chunkZ) != 0 表示有船。
+ * 这里每次调都新建 finder（单点查询，开销可忽略），走缓存 provider。
+ */
+JNIEXPORT jint JNICALL
+Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmEndCityShip(
+        JNIEnv *env, jclass cls,
+        jlong seed, jint version, jint cx, jint cz)
+{
+    (void) env; (void) cls;
+    pthread_mutex_lock(&g_lock);
+    ensure_ready();
+    jint out = -1;
+    u32 wf = new_world((u64) seed, 2, (u32) version);
+    if (wf) {
+        u32 f = w2c_engine0x2Esimd_s_new(g_inst, wf);
+        if (f) {
+            out = w2c_engine0x2Esimd_s_a(g_inst, f, (u32) cx, (u32) cz) ? 1 : 0;
+        }
+    }
+    pthread_mutex_unlock(&g_lock);
+    return out;
+}
+
 JNIEXPORT jintArray JNICALL
 Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmEndBiomeArea(
         JNIEnv *env, jclass cls,

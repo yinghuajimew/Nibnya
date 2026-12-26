@@ -577,7 +577,7 @@ object StructureFinder {
                 val chance = if (ver.code >= 102106) 100 else 150
                 if (umod(o.nextInt(), chance) != 0) return null
                 val x = umod(o.nextInt(), 16) + cx * 16
-                val y = umod(o.nextInt(), 58) + 10
+                val y = umod(o.nextInt(), 57) + 10   // Go(o,10,67) → 10..66（57 个值）
                 o.nextInt()
                 o.nextInt()
                 val z = umod(o.nextInt(), 16) + cz * 16
@@ -699,6 +699,93 @@ object StructureFinder {
         val d = oz + (mt.nextInt().toLong() and 0xFFFFFFFFL).toInt() % 100
         val f = mt.nextFloat() < 0.25f
         return if (f) Pair(u, d) else null
+    }
+
+    /*
+     * ── 区域随机（2026-12-26）：给「图标变体」用 ──────────────
+     *
+     * Chunkbase 的 G()/Ya() 流程：用区域 rng 先抽偏移（线性 2 次 /
+     * 三角 4 次 nextInt），然后回调**接着**用同一个 rng 抽变体标志。
+     * 所以必须复刻「抽完偏移之后的 rng 状态」。
+     *
+     * 这里返回「已抽完偏移」的 Mt19937；seed 公式与 [mtOffset] 一致。
+     */
+    private fun regionRngAfterOffset(
+        seed: Long, salt: Int, spacing: Int, separation: Int,
+        rx: Int, rz: Int, linear: Boolean,
+    ): Mt19937 {
+        val s = seed + rx * 341873128712L + rz * 132897987541L + salt
+        val mt = Mt19937(s.toInt())
+        val r = spacing - separation
+        if (linear) {
+            mt.nextInt(); mt.nextInt()
+        } else {
+            mt.nextInt(); mt.nextInt(); mt.nextInt(); mt.nextInt()
+        }
+        return mt
+    }
+
+    /** U.nextInt(n) = raw % n（无符号）；raw = mt.nextInt() 的 32 位。 */
+    private fun Mt19937.uIntMod(n: Int): Int =
+        ((nextInt().toLong() and 0xFFFFFFFFL) % n).toInt()
+
+    /**
+     * U.nextDouble()：Java 风格 53 位（两次 nextInt 拼）。
+     *   ((a >>> 6) * 2^27 + (b >>> 5)) / 2^53
+     */
+    private fun Mt19937.uNextDouble(): Double {
+        val a = nextInt().toLong() and 0xFFFFFFFFL
+        val b = nextInt().toLong() and 0xFFFFFFFFL
+        return ((a ushr 6) * 134217728.0 + (b ushr 5)) / 9007199254740992.0
+    }
+
+    /** 村庄是否「僵尸村庄」（Chunkbase：抽完偏移后 nextInt(4)，nextDouble()<0.02）。 */
+    private fun isZombieVillage(seed: Long, rx: Int, rz: Int, ver: Version): Boolean {
+        val p = paramsOf(Kind.VILLAGE, ver)
+        val mt = regionRngAfterOffset(seed, Kind.VILLAGE.salt, p.spacing, p.separation, rx, rz, p.linear)
+        mt.uIntMod(4)
+        return mt.uNextDouble() < 0.02
+    }
+
+    /** 雪屋是否有地下室（Bedrock：区块值 → 抽完 nextInt(4) 后 nextDouble()>=0.5）。 */
+    private fun iglooHasBasement(seed: Long, cx: Int, cz: Int): Boolean {
+        val ab = decoAB(seed)
+        val mt = Mt19937(chunkSeedNa(seed, cx, cz, ab[0], ab[1]))
+        mt.uIntMod(4)
+        return mt.uNextDouble() >= 0.5
+    }
+
+    /**
+     * 海底废墟是否「带集群的大型废墟」（Chunkbase 的 special 图标）。
+     *
+     * 规则（Xc）：
+     *   rng = 用**海底神殿**参数 (32/5/10387313/三角) 在 (cx+4, cz+4)
+     *         所在区域抽完偏移后的同一个 rng；
+     *   nextInt(4);
+     *   isLarge = nextFloat() <= largeProbability（冷 .3 / 暖 .3~.5）；
+     *   若 isLarge：再 nextInt()，nextFloat() <= clusterProbability 则
+     *     消耗 16 次 nextInt，clusterSize = 4 + nextInt(5)（>0）→ special。
+     */
+    fun oceanRuinIsSpecial(seed: Long, cx: Int, cz: Int, biome: Int): Boolean {
+        val rx = Math.floorDiv(cx + 4, 32)
+        val rz = Math.floorDiv(cz + 4, 32)
+        val mt = regionRngAfterOffset(seed, 10387313, 32, 5, rx, rz, false)
+        mt.uIntMod(4)
+        // 冷/暖 & 概率表（Jc）：默认 cold .3/.25；warm .3/.5；
+        // 深冷 49/50 → cold .5/.4；冻洋 10 → cold .3/.25。
+        val warm = biome == 44 || biome == 45 || biome == 47 || biome == 48
+        val largeProb: Float
+        val clusterProb: Float
+        when {
+            warm -> { largeProb = 0.3f; clusterProb = 0.5f }
+            biome == 49 || biome == 50 -> { largeProb = 0.5f; clusterProb = 0.4f }
+            biome == 24 -> { largeProb = 0.3f; clusterProb = 0.25f } // deep_ocean 按 Jc 是 cold .3/.25
+            else -> { largeProb = 0.3f; clusterProb = 0.25f }
+        }
+        val isLarge = mt.nextFloat() <= largeProb
+        if (!isLarge) return false
+        mt.nextInt()   // JS: o.nextInt()（丢弃）
+        return mt.nextFloat() <= clusterProb
     }
 
     fun positionAt(
@@ -1582,7 +1669,25 @@ object StructureFinder {
                 // MIN_VALUE = 这个 tile 不生成（要塞的 25% 概率判定）
                 if (x == Int.MIN_VALUE) continue
                 if (x in x0..x1 && z in z0..z1) {
-                    out.add(Found(kind, x, z, rx, rz, y = if (kind == Kind.ANCIENT_CITY) -51 else null))
+                    val cx = x shr 4
+                    val cz = z shr 4
+                    val variant = when (kind) {
+                        Kind.VILLAGE ->
+                            if (isZombieVillage(seed, rx, rz, ver)) "zombie" else null
+                        Kind.IGLOO ->
+                            if (iglooHasBasement(seed, cx, cz)) "basement" else null
+                        Kind.END_CITY -> {
+                            /*
+                             * Chunkbase 的 getImg：hasShip==null||hasShip → ship。
+                             * wasm s_a 能明确告诉有没有船；失败(-1) 就按默认带船。
+                             */
+                            val ship = SeedTerrainSource.wasmEndCityShip(seed, wasmVersion(ver), cx, cz)
+                            if (ship == 0) "noship" else "ship"
+                        }
+                        else -> null
+                    }
+                    out.add(Found(kind, x, z, rx, rz, variant = variant,
+                        y = if (kind == Kind.ANCIENT_CITY) -51 else null))
                 }
             }
         }

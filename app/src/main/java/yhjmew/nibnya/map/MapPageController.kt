@@ -1618,7 +1618,7 @@ class MapPageController(
         StructureFinder.Kind.TRAIL_RUIN -> R.drawable.ic_struct_trail_ruin
         StructureFinder.Kind.MINESHAFT -> R.drawable.ic_struct_mineshaft
         StructureFinder.Kind.NETHER_FORTRESS -> R.drawable.ic_struct_nether_fortress
-        StructureFinder.Kind.BASTION -> R.drawable.ic_struct_bastion
+        StructureFinder.Kind.BASTION -> R.drawable.ic_struct_bastion_units
         StructureFinder.Kind.END_CITY -> R.drawable.ic_struct_end_city
         StructureFinder.Kind.STRONGHOLD -> R.drawable.ic_struct_stronghold
         StructureFinder.Kind.BURIED_TREASURE -> R.drawable.ic_struct_buried_treasure
@@ -1632,7 +1632,7 @@ class MapPageController(
         StructureFinder.Kind.FOSSIL_NETHER -> R.drawable.ic_struct_fossil_ghast
         StructureFinder.Kind.ORE_VEIN -> R.drawable.ic_struct_raw_iron
         StructureFinder.Kind.CAVE -> R.drawable.ic_struct_cave
-        StructureFinder.Kind.LAVA_POOL -> R.drawable.ic_struct_lava
+        StructureFinder.Kind.LAVA_POOL -> R.drawable.ic_struct_cave_lava
         StructureFinder.Kind.END_GATEWAY -> R.drawable.ic_struct_end_gateway
         StructureFinder.Kind.GOLDEN_APPLE -> R.drawable.ic_struct_golden_apple
         StructureFinder.Kind.SPAWN -> R.drawable.ic_struct_spawn
