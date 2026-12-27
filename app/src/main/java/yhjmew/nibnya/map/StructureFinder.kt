@@ -341,6 +341,24 @@ object StructureFinder {
             fun ofDim(dim: Int): List<Kind> = entries.filter { it.dim == dim }
 
             /**
+             * 每个维度的「默认显示」结构（2026-12-27）。
+             *
+             * 用户原话：「主世界显示出生点，村庄，林地府邸，要塞；下界就显示
+             * 猪灵堡垒和下界要塞；末地就显示末地城……如果需要显示别的，让
+             * 用户自己去长按出弹窗选择」。
+             *
+             * 结构 chip 单击打开时如果用户没手动筛过，就只显示这些固定项，
+             * 不再一次把几十种全算出来。长按的筛选对话框里会预先勾好这些，
+             * 用户改过之后（structureFilterTouched）就以用户的选择为准。
+             */
+            fun defaults(dim: Int): Set<String> = when (dim) {
+                0 -> setOf("spawn", "village", "woodlandMansion", "stronghold")
+                1 -> setOf("bastion", "netherFortress")
+                2 -> setOf("endCity")
+                else -> emptySet()
+            }
+
+            /**
              * 这个缩放级别（bpp = 每像素多少方块）下还画不画这类结构。
              *
              * 照 seedmap 的规则（app.js 的 nN）：

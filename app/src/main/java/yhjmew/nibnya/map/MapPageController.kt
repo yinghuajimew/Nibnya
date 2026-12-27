@@ -121,6 +121,24 @@ class MapPageController(
     /** 结构筛选：空集 = 全部。 */
     private var structureFilter: Set<String> = emptySet()
     private var structureFilterExclude = false
+    /**
+     * 用户有没有手动改过结构筛选（2026-12-27）。
+     *
+     * 没改过 → 用 [StructureFinder.Kind.defaults] 的「每维度固定默认」：
+     *   主世界：出生点 / 村庄 / 林地府邸 / 要塞
+     *   下界：猪灵堡垒(堡垒遗迹) / 下界要塞
+     *   末地：末地城
+     *
+     * 用户原话：「现在不是一点击就会展示全部吗？我的建议是固定一下，
+     * 就显示一些固定的……如果需要显示别的，让用户自己去长按出弹窗选择」。
+     * 以前 structureFilter 为空 = 显示全部（几十种，一点开满屏）。
+     */
+    private var structureFilterTouched = false
+
+    /** 当前维度实际生效的结构筛选集合。 */
+    private fun effectiveStructureFilter(): Set<String> =
+        if (structureFilterTouched) structureFilter
+        else StructureFinder.Kind.defaults(currentDim)
 
     /**
      * 结构查找用的版本档位（2026-12-23）。
@@ -741,10 +759,11 @@ class MapPageController(
         }
         applyChip(chipSlime, slimeOn)
         applyChip(chipStructures, structuresOn)
-        chipStructures?.text = if (structureFilter.isEmpty()) {
+        val effStruct = effectiveStructureFilter()
+        chipStructures?.text = if (effStruct.isEmpty() || !structureFilterTouched) {
             activity.getString(R.string.map_drawer_chip_structures)
         } else {
-            activity.getString(R.string.structure_filter_count, structureFilter.size)
+            activity.getString(R.string.structure_filter_count, effStruct.size)
         }
         applyChip(
             chipBoundary,
@@ -1674,7 +1693,7 @@ class MapPageController(
         EntityPickerDialog.show(
             activity,
             all = all,
-            selected = structureFilter,
+            selected = effectiveStructureFilter(),
             exclude = structureFilterExclude,
             labels = labels,
             /*
@@ -1701,6 +1720,7 @@ class MapPageController(
             onDone = { ids, ex ->
                 structureFilter = ids
                 structureFilterExclude = ex
+                structureFilterTouched = true
                 mv.setStructureFilter(ids, ex)
                 // 筛了东西却把结构层关着 = 什么都没发生，顺手打开
                 if (ids.isNotEmpty() && !structuresOn) {
@@ -3130,7 +3150,7 @@ class MapPageController(
                     mapView?.structureDim = currentDim
                     mapView?.structureVer = effectiveStructureVer()
                     mapView?.showStructures = structuresOn
-                    mapView?.setStructureFilter(structureFilter, structureFilterExclude)
+                    mapView?.setStructureFilter(effectiveStructureFilter(), structureFilterExclude)
                     syncPlayerMarker()
                     loadChunkKeys(s, currentDim)
                     loadEntities(s, currentDim)
@@ -4373,7 +4393,7 @@ class MapPageController(
                     )
                     mapView?.structureVer = effectiveStructureVer()
                     mapView?.showStructures = structuresOn
-                    mapView?.setStructureFilter(structureFilter, structureFilterExclude)
+                    mapView?.setStructureFilter(effectiveStructureFilter(), structureFilterExclude)
                     syncPlayerMarker()
                     // 换了世界 → 之前那份「已定位」的状态不再成立
                     setLocateFound(false)
@@ -4660,10 +4680,11 @@ class MapPageController(
          * 把开关和筛选都复位，下次进来从「关着、没筛选」开始。
          * 结构查找有 wasm 计算成本，不能让它跨世界自动跑。
          */
-        if (structuresOn || structureFilter.isNotEmpty()) {
+        if (structuresOn || structureFilter.isNotEmpty() || structureFilterTouched) {
             structuresOn = false
             structureFilter = emptySet()
             structureFilterExclude = false
+            structureFilterTouched = false
             mapView?.showStructures = false
             mapView?.setStructureFilter(emptySet(), false)
             applyChips()
