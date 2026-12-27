@@ -288,6 +288,28 @@ class SeedTerrainSource(
             seed: Long, version: Int, cx: Int, cz: Int,
         ): Int
 
+        /**
+         * 下界 noise provider 的 quart 群系（wasm k_c，2026-12-27）。
+         * 用于堡垒遗迹的群系检查（Chunkbase 的 aa）。
+         * 群系 id：8 nether_wastes / 170 soul_sand_valley /
+         * 171 crimson_forest / 172 warped_forest / 173 basalt_deltas。
+         * 失败返回 -1。
+         */
+        fun wasmNetherBiomeQuart(seed: Long, version: Int, x: Int, y: Int, z: Int): Int {
+            if (!available) return -1
+            return try {
+                nativeWasmNetherBiomeQuart(seed, version, x, y, z)
+            } catch (t: Throwable) {
+                Log.w(TAG, "wasmNetherBiomeQuart 失败", t)
+                -1
+            }
+        }
+
+        @JvmStatic
+        private external fun nativeWasmNetherBiomeQuart(
+            seed: Long, version: Int, x: Int, y: Int, z: Int,
+        ): Int
+
         /** 末地 5 个群系的 ARGB（与 cubiomes 调色板一致，2026-12-27）。 */
         private val END_COLORS = mapOf(
             9 to 0xFF8080FF.toInt(),    // the_end
@@ -328,8 +350,18 @@ class SeedTerrainSource(
             cells: Int, bpc: Int, out: IntArray,
         ): Boolean {
             if (!available) return false
+            /*
+             * d_c 的坐标单位是 **quart（4 方块）**，每个格子 = scale 个 quart
+             * （= 4*scale 方块）（2026-12-27 修）。Chunkbase 的 t_e 就是
+             * getBiomeTileData(..., floor(blockX/4), floor(blockZ/4), 64, 64,
+             * floor(blocksPerCell/4))。
+             *
+             * 之前直接把 blockX / bpc 传进去 → 整张末地偏了 4 倍、主岛
+             * 半径只剩 1/4（用户看到直径 150~200 方块的"空心圈"）。
+             */
             val area = wasmEndBiomeArea(
-                seed, version, blockX, blockZ, cells, cells, bpc,
+                seed, version, Math.floorDiv(blockX, 4), Math.floorDiv(blockZ, 4),
+                cells, cells, bpc / 4,
             ) ?: return false
             if (area.size < cells * cells) return false
             for (i in 0 until cells * cells) {

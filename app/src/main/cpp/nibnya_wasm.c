@@ -518,6 +518,29 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmEndChunkBiome(
     return out;
 }
 
+/*
+ * 下界 quart 群系（2026-12-27）：wasm Nether noise provider 的 k_c。
+ * k_c(ptr, x, y, z, 1) 第 5 个参数是 Hi.direct = 1（Chunkbase 的 aa 用 direct）。
+ * 返回群系 id（8 nether_wastes / 170 soul_sand_valley / 171 crimson /
+ * 172 warped / 173 basalt_deltas），失败 -1。
+ */
+JNIEXPORT jint JNICALL
+Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmNetherBiomeQuart(
+        JNIEnv *env, jclass cls, jlong seed, jint version, jint x, jint y, jint z)
+{
+    (void) env; (void) cls;
+    pthread_mutex_lock(&g_lock);
+    ensure_ready();
+    jint out = -1;
+    u32 prov = get_prov((u64) seed, (u32) version, 1);
+    if (prov) {
+        out = (jint) w2c_engine0x2Esimd_k_c(g_inst, prov,
+                (u32) x, (u32) y, (u32) z, 1u);
+    }
+    pthread_mutex_unlock(&g_lock);
+    return out;
+}
+
 JNIEXPORT jintArray JNICALL
 Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmEndBiomeArea(
         JNIEnv *env, jclass cls,

@@ -857,6 +857,87 @@ object StructureFinder {
     }
 
     /**
+     * 下界要塞 / 堡垒遗迹的合并判定（Chunkbase worker.js 的 os / vo，2026-12-27）。
+     *
+     * 两者共用同一套区域网格（spacing 30 / separation 4 / salt 30084232 /
+     * 线性分布，Bedrock）。Chunkbase 每个区域格只放「一个」：
+     *
+     *   rng = 区域 MT（偏移消费完后）
+     *   roll = rng.nextInt(6)
+     *     roll < 2  → 下界要塞（坐标 chunk*16+11；getCoords）
+     *     roll >= 2 → 可能堡垒遗迹（mo 的条件 nextInt(6)>=2 就是这一下）；
+     *                 再查 4 个群系点（必须都是 nether_wastes / crimson /
+     *                 warped / soul_sand_valley，不能是 basalt_deltas），
+     *                 然后 rotation = rng.nextInt(4)、
+     *                 type = 3 - rng.nextInt(4)（units/hoglin_stable/treasure/bridge）
+     *
+     * 以前我们同类当成两种独立结构：每格都同时画要塞 + 堡垒，
+     * 于是满屏重叠、堡垒图标也永远只用默认那张（类型没算）。
+     *
+     * @return 这个区域格里的结构：null = 没有；Kind.NETHER_FORTRESS 或 BASTION
+     */
+    private class NetherHit(
+        val kind: Kind, val x: Int, val z: Int,
+        val variant: String? = null,
+    )
+
+    private val BASTION_TYPES = arrayOf("units", "hoglin_stable", "treasure", "bridge")
+    private val BASTION_SIZES = arrayOf(
+        intArrayOf(46, 24, 46),
+        intArrayOf(30, 24, 48),
+        intArrayOf(38, 48, 38),
+        intArrayOf(16, 32, 32),
+    )
+
+    private fun netherAt(seed: Long, ver: Version, rx: Int, rz: Int): NetherHit? {
+        val mt = regionRngAfterOffset(seed, 30084232, 30, 4, rx, rz, true)
+        val roll = mt.uIntMod(6)
+        if (roll < 2) {
+            // 下界要塞。Ya 的偏移在 regionRngAfterOffset 之前已由 mtOffset 取，
+            // 这里重新取一遍（同种子同区域，结果相同）。
+            val off = mtOffset(seed, Kind.NETHER_FORTRESS, rx, rz, 26, true)
+            val cx = rx * 30 + off.first
+            val cz = rz * 30 + off.second
+            return NetherHit(Kind.NETHER_FORTRESS, cx * 16 + 11, cz * 16 + 11)
+        }
+        // 堡垒遗迹候选：群系检查 aa（Bedrock）
+        val off = mtOffset(seed, Kind.BASTION, rx, rz, 26, true)
+        val cx = rx * 30 + off.first
+        val cz = rz * 30 + off.second
+        val r = if (ver.code >= 101800) 0 else 8
+        val bx = cx * 16 + r
+        val bz = cz * 16 + r
+        val xa = (bx - 2) shr 2
+        val xb = (bx + 2) shr 2
+        val za = (bz - 2) shr 2
+        val zb = (bz + 2) shr 2
+        for (zz in za..zb) {
+            for (xx in xa..xb) {
+                val bio = SeedTerrainSource.wasmNetherBiomeQuart(seed, ver.code, xx, 0, zz)
+                if (bio != 8 && bio != 170 && bio != 171 && bio != 172) return null
+            }
+        }
+        val rotation = mt.uIntMod(4)
+        val typeIdx = 3 - mt.uIntMod(4)
+        val size = BASTION_SIZES[typeIdx]
+        // Qa 旋转：0:[x,y,z] 1:[-z,y,x] 2:[-x,y,-z] 3:[z,y,-x]，再各减 1
+        val sx = size[0] - 1
+        val sz = size[2] - 1
+        val rsx: Int
+        val rsz: Int
+        when (rotation) {
+            1 -> { rsx = -sz; rsz = sx }
+            2 -> { rsx = -sx; rsz = -sz }
+            3 -> { rsx = sz; rsz = -sx }
+            else -> { rsx = sx; rsz = sz }
+        }
+        // $a → to(e,t,n) = n + ((e*32 + t) / 2 | 0)
+        val x = (cx * 32 + rsx) / 2
+        val z = (cz * 32 + rsz) / 2
+        return NetherHit(Kind.BASTION, x, z, BASTION_TYPES[typeIdx])
+    }
+
+    /**
      * 扫描一片区域里的某个结构。
      *
      * @param minX 最小方块 X（可小于 maxX，自动交换）
@@ -1714,6 +1795,18 @@ object StructureFinder {
         val out = ArrayList<Found>()
         for (rz in rz0..rz1) {
             for (rx in rx0..rx1) {
+                /*
+                 * 下界要塞 / 堡垒（2026-12-27）：两者共用一套区域网格，
+                 * 每格只出一个 —— 走 netherAt 的合并判定。
+                 */
+                if (kind == Kind.NETHER_FORTRESS || kind == Kind.BASTION) {
+                    val hit = netherAt(seed, ver, rx, rz) ?: continue
+                    if (hit.kind != kind) continue
+                    if (hit.x in x0..x1 && hit.z in z0..z1) {
+                        out.add(Found(kind, hit.x, hit.z, rx, rz, variant = hit.variant))
+                    }
+                    continue
+                }
                 val (x, z) = positionAt(kind, seed, rx, rz, ver)
                 // MIN_VALUE = 这个 tile 不生成（要塞的 25% 概率判定）
                 if (x == Int.MIN_VALUE) continue
