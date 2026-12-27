@@ -25,18 +25,21 @@ extern "C" {
 #endif
 
 struct w2c_0x2E0x2Frust__wasm__bg0x2Ejs;
+struct w2c_placeholder0x2Edeferred;
 
 typedef struct w2c_engine0x2Esimd {
   struct w2c_0x2E0x2Frust__wasm__bg0x2Ejs* w2c_0x2E0x2Frust__wasm__bg0x2Ejs_instance;
-  u32 w2c_g0;
+  struct w2c_placeholder0x2Edeferred* w2c_placeholder0x2Edeferred_instance;
+  u32 w2c_0x5F_cbs_b;
   u32 w2c_0x5F_abort_handler;
   u32 w2c_0x5F_instance_terminated;
   wasm_rt_memory_t w2c_memory;
-  wasm_rt_funcref_table_t w2c_T0;
+  wasm_rt_funcref_table_t w2c_0x5F_cbs_a;
   wasm_rt_externref_table_t w2c_0x5F_wbindgen_externrefs;
+  wasm_rt_funcref_table_t w2c_0x5F_cbs_ma;
 } w2c_engine0x2Esimd;
 
-void wasm2c_engine0x2Esimd_instantiate(w2c_engine0x2Esimd*, struct w2c_0x2E0x2Frust__wasm__bg0x2Ejs*);
+void wasm2c_engine0x2Esimd_instantiate(w2c_engine0x2Esimd*, struct w2c_0x2E0x2Frust__wasm__bg0x2Ejs*, struct w2c_placeholder0x2Edeferred*);
 void wasm2c_engine0x2Esimd_free(w2c_engine0x2Esimd*);
 wasm_rt_func_type_t wasm2c_engine0x2Esimd_get_func_type(uint32_t param_count, uint32_t result_count, ...);
 
@@ -63,6 +66,854 @@ void wasm_tailcall_w2c_0x2E0x2Frust__wasm__bg0x2Ejs_0x5F_wbg_stringify_708233af0
 /* import: '.\2Frust_wasm_bg.js' '__wbindgen_init_externref_table' */
 void w2c_0x2E0x2Frust__wasm__bg0x2Ejs_0x5F_wbindgen_init_externref_table(struct w2c_0x2E0x2Frust__wasm__bg0x2Ejs*);
 void wasm_tailcall_w2c_0x2E0x2Frust__wasm__bg0x2Ejs_0x5F_wbindgen_init_externref_table(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '0' */
+void w2c_placeholder0x2Edeferred_0(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_0(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '1' */
+void w2c_placeholder0x2Edeferred_1(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_1(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '10' */
+void w2c_placeholder0x2Edeferred_10(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_10(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '100' */
+u32 w2c_placeholder0x2Edeferred_100(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_100(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '101' */
+u32 w2c_placeholder0x2Edeferred_101(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_101(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '102' */
+u32 w2c_placeholder0x2Edeferred_102(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_102(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '103' */
+u32 w2c_placeholder0x2Edeferred_103(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_103(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '104' */
+u32 w2c_placeholder0x2Edeferred_104(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_104(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '105' */
+u64 w2c_placeholder0x2Edeferred_105(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_105(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '106' */
+u64 w2c_placeholder0x2Edeferred_106(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_106(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '107' */
+u64 w2c_placeholder0x2Edeferred_107(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_107(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '108' */
+u64 w2c_placeholder0x2Edeferred_108(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_108(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '109' */
+u64 w2c_placeholder0x2Edeferred_109(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_109(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '11' */
+void w2c_placeholder0x2Edeferred_11(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_11(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '110' */
+u64 w2c_placeholder0x2Edeferred_110(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_110(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '111' */
+u32 w2c_placeholder0x2Edeferred_111(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_111(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '112' */
+u32 w2c_placeholder0x2Edeferred_112(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_112(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '113' */
+void w2c_placeholder0x2Edeferred_113(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_113(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '114' */
+void w2c_placeholder0x2Edeferred_114(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_114(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '115' */
+u32 w2c_placeholder0x2Edeferred_115(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_115(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '116' */
+u32 w2c_placeholder0x2Edeferred_116(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_116(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '117' */
+u64 w2c_placeholder0x2Edeferred_117(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_117(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '118' */
+f32 w2c_placeholder0x2Edeferred_118(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_118(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '119' */
+void w2c_placeholder0x2Edeferred_119(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_119(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '12' */
+void w2c_placeholder0x2Edeferred_12(struct w2c_placeholder0x2Edeferred*);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_12(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '120' */
+void w2c_placeholder0x2Edeferred_120(struct w2c_placeholder0x2Edeferred*, u32, u64, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_120(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '121' */
+u64 w2c_placeholder0x2Edeferred_121(struct w2c_placeholder0x2Edeferred*, u32, u64, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_121(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '122' */
+u32 w2c_placeholder0x2Edeferred_122(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_122(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '123' */
+u32 w2c_placeholder0x2Edeferred_123(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_123(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '124' */
+u32 w2c_placeholder0x2Edeferred_124(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_124(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '125' */
+u32 w2c_placeholder0x2Edeferred_125(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_125(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '126' */
+u32 w2c_placeholder0x2Edeferred_126(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_126(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '127' */
+u32 w2c_placeholder0x2Edeferred_127(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_127(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '128' */
+void w2c_placeholder0x2Edeferred_128(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_128(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '129' */
+void w2c_placeholder0x2Edeferred_129(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_129(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '13' */
+void w2c_placeholder0x2Edeferred_13(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_13(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '130' */
+void w2c_placeholder0x2Edeferred_130(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_130(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '131' */
+void w2c_placeholder0x2Edeferred_131(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_131(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '132' */
+void w2c_placeholder0x2Edeferred_132(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_132(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '133' */
+u32 w2c_placeholder0x2Edeferred_133(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_133(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '134' */
+u32 w2c_placeholder0x2Edeferred_134(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_134(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '135' */
+u32 w2c_placeholder0x2Edeferred_135(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_135(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '136' */
+u32 w2c_placeholder0x2Edeferred_136(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_136(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '137' */
+void w2c_placeholder0x2Edeferred_137(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_137(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '138' */
+u32 w2c_placeholder0x2Edeferred_138(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_138(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '139' */
+u32 w2c_placeholder0x2Edeferred_139(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_139(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '14' */
+void w2c_placeholder0x2Edeferred_14(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_14(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '140' */
+void w2c_placeholder0x2Edeferred_140(struct w2c_placeholder0x2Edeferred*, u32, u64);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_140(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '141' */
+void w2c_placeholder0x2Edeferred_141(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_141(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '142' */
+u32 w2c_placeholder0x2Edeferred_142(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_142(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '143' */
+u32 w2c_placeholder0x2Edeferred_143(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_143(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '144' */
+u32 w2c_placeholder0x2Edeferred_144(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_144(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '145' */
+f64 w2c_placeholder0x2Edeferred_145(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_145(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '146' */
+void w2c_placeholder0x2Edeferred_146(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_146(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '147' */
+void w2c_placeholder0x2Edeferred_147(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_147(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '148' */
+u32 w2c_placeholder0x2Edeferred_148(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_148(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '149' */
+u32 w2c_placeholder0x2Edeferred_149(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_149(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '15' */
+void w2c_placeholder0x2Edeferred_15(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_15(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '150' */
+void w2c_placeholder0x2Edeferred_150(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_150(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '151' */
+u32 w2c_placeholder0x2Edeferred_151(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_151(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '152' */
+u32 w2c_placeholder0x2Edeferred_152(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_152(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '153' */
+void w2c_placeholder0x2Edeferred_153(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_153(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '154' */
+u32 w2c_placeholder0x2Edeferred_154(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_154(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '155' */
+u32 w2c_placeholder0x2Edeferred_155(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_155(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '156' */
+u32 w2c_placeholder0x2Edeferred_156(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_156(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '157' */
+void w2c_placeholder0x2Edeferred_157(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_157(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '158' */
+void w2c_placeholder0x2Edeferred_158(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_158(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '159' */
+void w2c_placeholder0x2Edeferred_159(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_159(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '16' */
+void w2c_placeholder0x2Edeferred_16(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_16(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '160' */
+void w2c_placeholder0x2Edeferred_160(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_160(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '161' */
+void w2c_placeholder0x2Edeferred_161(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_161(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '162' */
+void w2c_placeholder0x2Edeferred_162(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_162(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '163' */
+void w2c_placeholder0x2Edeferred_163(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_163(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '164' */
+void w2c_placeholder0x2Edeferred_164(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_164(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '165' */
+void w2c_placeholder0x2Edeferred_165(struct w2c_placeholder0x2Edeferred*);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_165(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '166' */
+u32 w2c_placeholder0x2Edeferred_166(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_166(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '167' */
+u32 w2c_placeholder0x2Edeferred_167(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_167(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '168' */
+void w2c_placeholder0x2Edeferred_168(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_168(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '169' */
+u32 w2c_placeholder0x2Edeferred_169(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_169(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '17' */
+void w2c_placeholder0x2Edeferred_17(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_17(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '170' */
+u32 w2c_placeholder0x2Edeferred_170(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_170(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '171' */
+u32 w2c_placeholder0x2Edeferred_171(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_171(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '172' */
+u32 w2c_placeholder0x2Edeferred_172(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_172(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '173' */
+u32 w2c_placeholder0x2Edeferred_173(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_173(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '174' */
+u32 w2c_placeholder0x2Edeferred_174(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_174(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '175' */
+u32 w2c_placeholder0x2Edeferred_175(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_175(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '176' */
+u32 w2c_placeholder0x2Edeferred_176(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_176(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '177' */
+u32 w2c_placeholder0x2Edeferred_177(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_177(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '178' */
+u32 w2c_placeholder0x2Edeferred_178(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_178(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '179' */
+u32 w2c_placeholder0x2Edeferred_179(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_179(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '18' */
+void w2c_placeholder0x2Edeferred_18(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_18(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '180' */
+u32 w2c_placeholder0x2Edeferred_180(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_180(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '181' */
+u32 w2c_placeholder0x2Edeferred_181(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_181(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '182' */
+u32 w2c_placeholder0x2Edeferred_182(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_182(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '183' */
+void w2c_placeholder0x2Edeferred_183(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_183(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '184' */
+u32 w2c_placeholder0x2Edeferred_184(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_184(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '185' */
+u32 w2c_placeholder0x2Edeferred_185(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_185(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '186' */
+u32 w2c_placeholder0x2Edeferred_186(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_186(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '187' */
+void w2c_placeholder0x2Edeferred_187(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_187(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '188' */
+void w2c_placeholder0x2Edeferred_188(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_188(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '189' */
+void w2c_placeholder0x2Edeferred_189(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_189(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '19' */
+u64 w2c_placeholder0x2Edeferred_19(struct w2c_placeholder0x2Edeferred*, u64);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_19(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '190' */
+void w2c_placeholder0x2Edeferred_190(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_190(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '191' */
+u32 w2c_placeholder0x2Edeferred_191(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_191(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '192' */
+void w2c_placeholder0x2Edeferred_192(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_192(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '193' */
+void w2c_placeholder0x2Edeferred_193(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_193(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '194' */
+void w2c_placeholder0x2Edeferred_194(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_194(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '195' */
+void w2c_placeholder0x2Edeferred_195(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_195(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '196' */
+void w2c_placeholder0x2Edeferred_196(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_196(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '197' */
+u32 w2c_placeholder0x2Edeferred_197(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_197(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '198' */
+u32 w2c_placeholder0x2Edeferred_198(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_198(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '199' */
+u32 w2c_placeholder0x2Edeferred_199(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_199(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '2' */
+void w2c_placeholder0x2Edeferred_2(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_2(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '20' */
+void w2c_placeholder0x2Edeferred_20(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_20(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '200' */
+u32 w2c_placeholder0x2Edeferred_200(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_200(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '201' */
+u32 w2c_placeholder0x2Edeferred_201(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_201(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '202' */
+u32 w2c_placeholder0x2Edeferred_202(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_202(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '203' */
+u32 w2c_placeholder0x2Edeferred_203(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_203(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '204' */
+u32 w2c_placeholder0x2Edeferred_204(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_204(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '205' */
+u32 w2c_placeholder0x2Edeferred_205(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_205(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '206' */
+u32 w2c_placeholder0x2Edeferred_206(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_206(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '207' */
+u32 w2c_placeholder0x2Edeferred_207(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_207(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '208' */
+u32 w2c_placeholder0x2Edeferred_208(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_208(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '209' */
+u32 w2c_placeholder0x2Edeferred_209(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_209(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '21' */
+u32 w2c_placeholder0x2Edeferred_21(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_21(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '210' */
+u32 w2c_placeholder0x2Edeferred_210(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_210(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '211' */
+u32 w2c_placeholder0x2Edeferred_211(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_211(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '22' */
+void w2c_placeholder0x2Edeferred_22(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_22(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '23' */
+void w2c_placeholder0x2Edeferred_23(struct w2c_placeholder0x2Edeferred*);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_23(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '24' */
+void w2c_placeholder0x2Edeferred_24(struct w2c_placeholder0x2Edeferred*);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_24(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '25' */
+void w2c_placeholder0x2Edeferred_25(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_25(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '26' */
+void w2c_placeholder0x2Edeferred_26(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_26(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '27' */
+void w2c_placeholder0x2Edeferred_27(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_27(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '28' */
+void w2c_placeholder0x2Edeferred_28(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_28(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '29' */
+void w2c_placeholder0x2Edeferred_29(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_29(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '3' */
+void w2c_placeholder0x2Edeferred_3(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_3(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '30' */
+void w2c_placeholder0x2Edeferred_30(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_30(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '31' */
+void w2c_placeholder0x2Edeferred_31(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_31(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '32' */
+void w2c_placeholder0x2Edeferred_32(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_32(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '33' */
+void w2c_placeholder0x2Edeferred_33(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_33(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '34' */
+void w2c_placeholder0x2Edeferred_34(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_34(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '35' */
+void w2c_placeholder0x2Edeferred_35(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_35(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '36' */
+void w2c_placeholder0x2Edeferred_36(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_36(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '37' */
+void w2c_placeholder0x2Edeferred_37(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_37(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '38' */
+void w2c_placeholder0x2Edeferred_38(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_38(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '39' */
+void w2c_placeholder0x2Edeferred_39(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_39(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '4' */
+void w2c_placeholder0x2Edeferred_4(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_4(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '40' */
+void w2c_placeholder0x2Edeferred_40(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_40(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '41' */
+void w2c_placeholder0x2Edeferred_41(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_41(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '42' */
+void w2c_placeholder0x2Edeferred_42(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_42(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '43' */
+void w2c_placeholder0x2Edeferred_43(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_43(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '44' */
+void w2c_placeholder0x2Edeferred_44(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_44(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '45' */
+u32 w2c_placeholder0x2Edeferred_45(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_45(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '46' */
+u32 w2c_placeholder0x2Edeferred_46(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_46(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '47' */
+u32 w2c_placeholder0x2Edeferred_47(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_47(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '48' */
+u32 w2c_placeholder0x2Edeferred_48(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_48(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '49' */
+u32 w2c_placeholder0x2Edeferred_49(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_49(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '5' */
+u64 w2c_placeholder0x2Edeferred_5(struct w2c_placeholder0x2Edeferred*, u64, u64, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_5(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '50' */
+u32 w2c_placeholder0x2Edeferred_50(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_50(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '51' */
+wasm_rt_externref_t w2c_placeholder0x2Edeferred_51(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_51(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '52' */
+u32 w2c_placeholder0x2Edeferred_52(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_52(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '53' */
+struct wasm_multi_ii w2c_placeholder0x2Edeferred_53(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_53(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '54' */
+wasm_rt_externref_t w2c_placeholder0x2Edeferred_54(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_54(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '55' */
+wasm_rt_externref_t w2c_placeholder0x2Edeferred_55(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_55(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '56' */
+u32 w2c_placeholder0x2Edeferred_56(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_56(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '57' */
+struct wasm_multi_ii w2c_placeholder0x2Edeferred_57(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_57(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '58' */
+void w2c_placeholder0x2Edeferred_58(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_58(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '59' */
+u32 w2c_placeholder0x2Edeferred_59(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_59(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '6' */
+void w2c_placeholder0x2Edeferred_6(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_6(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '60' */
+u32 w2c_placeholder0x2Edeferred_60(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_60(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '61' */
+wasm_rt_externref_t w2c_placeholder0x2Edeferred_61(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_61(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '62' */
+u32 w2c_placeholder0x2Edeferred_62(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_62(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '63' */
+wasm_rt_externref_t w2c_placeholder0x2Edeferred_63(struct w2c_placeholder0x2Edeferred*, u32, u32, wasm_rt_externref_t);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_63(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '64' */
+wasm_rt_externref_t w2c_placeholder0x2Edeferred_64(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_64(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '65' */
+wasm_rt_externref_t w2c_placeholder0x2Edeferred_65(struct w2c_placeholder0x2Edeferred*, u32, u32, wasm_rt_externref_t);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_65(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '66' */
+u32 w2c_placeholder0x2Edeferred_66(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_66(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '67' */
+struct wasm_multi_ii w2c_placeholder0x2Edeferred_67(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_67(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '68' */
+u32 w2c_placeholder0x2Edeferred_68(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_68(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '69' */
+struct wasm_multi_ii w2c_placeholder0x2Edeferred_69(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_69(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '7' */
+void w2c_placeholder0x2Edeferred_7(struct w2c_placeholder0x2Edeferred*);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_7(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '70' */
+struct wasm_multi_ii w2c_placeholder0x2Edeferred_70(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_70(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '71' */
+u32 w2c_placeholder0x2Edeferred_71(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_71(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '72' */
+struct wasm_multi_ii w2c_placeholder0x2Edeferred_72(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_72(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '73' */
+struct wasm_multi_ii w2c_placeholder0x2Edeferred_73(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_73(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '74' */
+u32 w2c_placeholder0x2Edeferred_74(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_74(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '75' */
+struct wasm_multi_ii w2c_placeholder0x2Edeferred_75(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_75(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '76' */
+wasm_rt_externref_t w2c_placeholder0x2Edeferred_76(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_76(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '77' */
+u32 w2c_placeholder0x2Edeferred_77(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_77(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '78' */
+wasm_rt_externref_t w2c_placeholder0x2Edeferred_78(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_78(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '79' */
+struct wasm_multi_ii w2c_placeholder0x2Edeferred_79(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_79(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '8' */
+void w2c_placeholder0x2Edeferred_8(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_8(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '80' */
+u32 w2c_placeholder0x2Edeferred_80(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_80(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '81' */
+u32 w2c_placeholder0x2Edeferred_81(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_81(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '82' */
+void w2c_placeholder0x2Edeferred_82(struct w2c_placeholder0x2Edeferred*, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_82(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '83' */
+u32 w2c_placeholder0x2Edeferred_83(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_83(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '84' */
+struct wasm_multi_ii w2c_placeholder0x2Edeferred_84(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_84(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '85' */
+f32 w2c_placeholder0x2Edeferred_85(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_85(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '86' */
+f64 w2c_placeholder0x2Edeferred_86(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_86(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '87' */
+void w2c_placeholder0x2Edeferred_87(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_87(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '88' */
+u32 w2c_placeholder0x2Edeferred_88(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_88(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '89' */
+u32 w2c_placeholder0x2Edeferred_89(struct w2c_placeholder0x2Edeferred*, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_89(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '9' */
+void w2c_placeholder0x2Edeferred_9(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_9(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '90' */
+struct wasm_multi_ii w2c_placeholder0x2Edeferred_90(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_90(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '91' */
+f64 w2c_placeholder0x2Edeferred_91(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_91(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '92' */
+struct wasm_multi_ii w2c_placeholder0x2Edeferred_92(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_92(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '93' */
+struct wasm_multi_ii w2c_placeholder0x2Edeferred_93(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_93(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '94' */
+u32 w2c_placeholder0x2Edeferred_94(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_94(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '95' */
+struct wasm_multi_ii w2c_placeholder0x2Edeferred_95(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_95(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '96' */
+struct wasm_multi_ii w2c_placeholder0x2Edeferred_96(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_96(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '97' */
+u32 w2c_placeholder0x2Edeferred_97(struct w2c_placeholder0x2Edeferred*, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_97(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '98' */
+struct wasm_multi_ii w2c_placeholder0x2Edeferred_98(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_98(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* import: 'placeholder.deferred' '99' */
+struct wasm_multi_ii w2c_placeholder0x2Edeferred_99(struct w2c_placeholder0x2Edeferred*, u32, u32, u32, u32, u32);
+void wasm_tailcall_w2c_placeholder0x2Edeferred_99(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
 
 /* export: 'memory' */
 wasm_rt_memory_t* w2c_engine0x2Esimd_memory(w2c_engine0x2Esimd* instance);
@@ -129,6 +980,12 @@ void w2c_engine0x2Esimd_0x5F_wbg_t_free(w2c_engine0x2Esimd*, u32, u32);
 
 /* export: '__wbg_u_free' */
 void w2c_engine0x2Esimd_0x5F_wbg_u_free(w2c_engine0x2Esimd*, u32, u32);
+
+/* export: '__wbg_v_free' */
+void w2c_engine0x2Esimd_0x5F_wbg_v_free(w2c_engine0x2Esimd*, u32, u32);
+
+/* export: '__wbg_w_free' */
+void w2c_engine0x2Esimd_0x5F_wbg_w_free(w2c_engine0x2Esimd*, u32, u32);
 
 /* export: 'a_a' */
 u32 w2c_engine0x2Esimd_a_a(w2c_engine0x2Esimd*, u32, u32, u32);
@@ -427,6 +1284,24 @@ struct wasm_multi_ii w2c_engine0x2Esimd_u_b(w2c_engine0x2Esimd*, u32, u32, u32, 
 /* export: 'u_new' */
 u32 w2c_engine0x2Esimd_u_new(w2c_engine0x2Esimd*, u32);
 
+/* export: 'v_a' */
+struct wasm_multi_ii w2c_engine0x2Esimd_v_a(w2c_engine0x2Esimd*, u32, u32, u32);
+
+/* export: 'v_b' */
+struct wasm_multi_ii w2c_engine0x2Esimd_v_b(w2c_engine0x2Esimd*, u32, u32, u32, u32);
+
+/* export: 'v_new' */
+u32 w2c_engine0x2Esimd_v_new(w2c_engine0x2Esimd*, u32);
+
+/* export: 'w_a' */
+struct wasm_multi_ii w2c_engine0x2Esimd_w_a(w2c_engine0x2Esimd*, u32, u32, u32, u32);
+
+/* export: 'w_b' */
+struct wasm_multi_ii w2c_engine0x2Esimd_w_b(w2c_engine0x2Esimd*, u32, u32, u32, u32, u32);
+
+/* export: 'w_new' */
+u32 w2c_engine0x2Esimd_w_new(w2c_engine0x2Esimd*, u32);
+
 /* export: '__abort_handler' */
 u32* w2c_engine0x2Esimd_0x5F_abort_handler(w2c_engine0x2Esimd* instance);
 
@@ -448,8 +1323,218 @@ wasm_rt_externref_table_t* w2c_engine0x2Esimd_0x5F_wbindgen_externrefs(w2c_engin
 /* export: '__wbindgen_start' */
 void w2c_engine0x2Esimd_0x5F_wbindgen_start(w2c_engine0x2Esimd*);
 
+/* export: '__cbs_a' */
+wasm_rt_funcref_table_t* w2c_engine0x2Esimd_0x5F_cbs_a(w2c_engine0x2Esimd* instance);
+
+/* export: '__cbs_b' */
+u32* w2c_engine0x2Esimd_0x5F_cbs_b(w2c_engine0x2Esimd* instance);
+
+/* export: '__cbs_c' */
+u32 w2c_engine0x2Esimd_0x5F_cbs_c(w2c_engine0x2Esimd*, u32, u32, u32, u32);
+
+/* export: '__cbs_d' */
+void w2c_engine0x2Esimd_0x5F_cbs_d(w2c_engine0x2Esimd*, u32, u32);
+
+/* export: '__cbs_e' */
+void w2c_engine0x2Esimd_0x5F_cbs_e(w2c_engine0x2Esimd*, u32, u32, u32);
+
+/* export: '__cbs_f' */
+void w2c_engine0x2Esimd_0x5F_cbs_f(w2c_engine0x2Esimd*, u32, u32, u32, u32, u32, u32, u32);
+
+/* export: '__cbs_g' */
+void w2c_engine0x2Esimd_0x5F_cbs_g(w2c_engine0x2Esimd*, u32);
+
+/* export: '__cbs_h' */
+f64 w2c_engine0x2Esimd_0x5F_cbs_h(w2c_engine0x2Esimd*, u32, f64, f64, f64, f64, f64);
+
+/* export: '__cbs_i' */
+f64 w2c_engine0x2Esimd_0x5F_cbs_i(w2c_engine0x2Esimd*, u32, u32, u32, u32, u32, u32);
+
+/* export: '__cbs_j' */
+f32 w2c_engine0x2Esimd_0x5F_cbs_j(w2c_engine0x2Esimd*, u32, u32);
+
+/* export: '__cbs_k' */
+u64 w2c_engine0x2Esimd_0x5F_cbs_k(w2c_engine0x2Esimd*, u32, u32, u32, u32);
+
+/* export: '__cbs_l' */
+f64 w2c_engine0x2Esimd_0x5F_cbs_l(w2c_engine0x2Esimd*, u32, u32, u32, u32);
+
+/* export: '__cbs_m' */
+f64 w2c_engine0x2Esimd_0x5F_cbs_m(w2c_engine0x2Esimd*, u32, f64, f64, f64, u64);
+
+/* export: '__cbs_n' */
+f64 w2c_engine0x2Esimd_0x5F_cbs_n(w2c_engine0x2Esimd*, u32, f64, f64, f64, u64);
+
+/* export: '__cbs_o' */
+f64 w2c_engine0x2Esimd_0x5F_cbs_o(w2c_engine0x2Esimd*, u32, f64, f64, f64, u64);
+
+/* export: '__cbs_p' */
+f64 w2c_engine0x2Esimd_0x5F_cbs_p(w2c_engine0x2Esimd*, u32, f64, f64, f64, u64);
+
+/* export: '__cbs_q' */
+void w2c_engine0x2Esimd_0x5F_cbs_q(w2c_engine0x2Esimd*, u32, u32, u32, u32, u32, u32);
+
+/* export: '__cbs_r' */
+u32 w2c_engine0x2Esimd_0x5F_cbs_r(w2c_engine0x2Esimd*, u32, u32, u32);
+
+/* export: '__cbs_s' */
+void w2c_engine0x2Esimd_0x5F_cbs_s(w2c_engine0x2Esimd*, u32, u32, u32);
+
+/* export: '__cbs_t' */
+void w2c_engine0x2Esimd_0x5F_cbs_t(w2c_engine0x2Esimd*, u32, u32, u32, u32, u32);
+
+/* export: '__cbs_u' */
+void w2c_engine0x2Esimd_0x5F_cbs_u(w2c_engine0x2Esimd*, u32, u32, u32, u32);
+
+/* export: '__cbs_v' */
+void w2c_engine0x2Esimd_0x5F_cbs_v(w2c_engine0x2Esimd*, u32, u32);
+
+/* export: '__cbs_w' */
+void w2c_engine0x2Esimd_0x5F_cbs_w(w2c_engine0x2Esimd*, u32, u32, u32);
+
+/* export: '__cbs_x' */
+u32 w2c_engine0x2Esimd_0x5F_cbs_x(w2c_engine0x2Esimd*, u32, u32, u32, u32, u32);
+
+/* export: '__cbs_y' */
+void w2c_engine0x2Esimd_0x5F_cbs_y(w2c_engine0x2Esimd*, u32);
+
+/* export: '__cbs_z' */
+void w2c_engine0x2Esimd_0x5F_cbs_z(w2c_engine0x2Esimd*, u32);
+
+/* export: '__cbs_A' */
+void w2c_engine0x2Esimd_0x5F_cbs_A(w2c_engine0x2Esimd*, u32, u32, u32, u32, u32, u32);
+
+/* export: '__cbs_B' */
+u32 w2c_engine0x2Esimd_0x5F_cbs_B(w2c_engine0x2Esimd*, u32, u32, u32, u32);
+
+/* export: '__cbs_C' */
+void w2c_engine0x2Esimd_0x5F_cbs_C(w2c_engine0x2Esimd*, u32, u32, u32, u32);
+
+/* export: '__cbs_D' */
+f64 w2c_engine0x2Esimd_0x5F_cbs_D(w2c_engine0x2Esimd*, u32, u32, u32, f64);
+
+/* export: '__cbs_E' */
+f32 w2c_engine0x2Esimd_0x5F_cbs_E(w2c_engine0x2Esimd*, f32);
+
+/* export: '__cbs_F' */
+void w2c_engine0x2Esimd_0x5F_cbs_F(w2c_engine0x2Esimd*, u32);
+
+/* export: '__cbs_G' */
+void w2c_engine0x2Esimd_0x5F_cbs_G(w2c_engine0x2Esimd*, u32);
+
+/* export: '__cbs_H' */
+f64 w2c_engine0x2Esimd_0x5F_cbs_H(w2c_engine0x2Esimd*, u32, f64, f64, f64);
+
+/* export: '__cbs_I' */
+f32 w2c_engine0x2Esimd_0x5F_cbs_I(w2c_engine0x2Esimd*, u32, f32);
+
+/* export: '__cbs_J' */
+void w2c_engine0x2Esimd_0x5F_cbs_J(w2c_engine0x2Esimd*, u32);
+
+/* export: '__cbs_K' */
+void w2c_engine0x2Esimd_0x5F_cbs_K(w2c_engine0x2Esimd*, u32, u32, f64, f64, f64, u32, u32, u32, f64, f64, f64, f64);
+
+/* export: '__cbs_L' */
+void w2c_engine0x2Esimd_0x5F_cbs_L(w2c_engine0x2Esimd*, u32, u32, u32, u32, u32, u32);
+
+/* export: '__cbs_M' */
+u32 w2c_engine0x2Esimd_0x5F_cbs_M(w2c_engine0x2Esimd*, u32);
+
+/* export: '__cbs_N' */
+void w2c_engine0x2Esimd_0x5F_cbs_N(w2c_engine0x2Esimd*, u32);
+
+/* export: '__cbs_O' */
+void w2c_engine0x2Esimd_0x5F_cbs_O(w2c_engine0x2Esimd*, u32, u32, u32, u32);
+
+/* export: '__cbs_P' */
+void w2c_engine0x2Esimd_0x5F_cbs_P(w2c_engine0x2Esimd*, u32, u32, u32, u32, u32);
+
+/* export: '__cbs_Q' */
+void w2c_engine0x2Esimd_0x5F_cbs_Q(w2c_engine0x2Esimd*, u32);
+
+/* export: '__cbs_R' */
+void w2c_engine0x2Esimd_0x5F_cbs_R(w2c_engine0x2Esimd*, u32, u64, u64, u64, u64);
+
+/* export: '__cbs_S' */
+void w2c_engine0x2Esimd_0x5F_cbs_S(w2c_engine0x2Esimd*);
+
+/* export: '__cbs_T' */
+void w2c_engine0x2Esimd_0x5F_cbs_T(w2c_engine0x2Esimd*, u32);
+
+/* export: '__cbs_U' */
+void w2c_engine0x2Esimd_0x5F_cbs_U(w2c_engine0x2Esimd*, u32);
+
+/* export: '__cbs_V' */
+void w2c_engine0x2Esimd_0x5F_cbs_V(w2c_engine0x2Esimd*, u32);
+
+/* export: '__cbs_W' */
+void w2c_engine0x2Esimd_0x5F_cbs_W(w2c_engine0x2Esimd*, u32, u32);
+
+/* export: '__cbs_X' */
+u32 w2c_engine0x2Esimd_0x5F_cbs_X(w2c_engine0x2Esimd*, u32, u32, u32, u32, f64, f64);
+
+/* export: '__cbs_Y' */
+void w2c_engine0x2Esimd_0x5F_cbs_Y(w2c_engine0x2Esimd*, u32);
+
+/* export: '__cbs_Z' */
+void w2c_engine0x2Esimd_0x5F_cbs_Z(w2c_engine0x2Esimd*, u32, u32);
+
+/* export: '__cbs__' */
+u32 w2c_engine0x2Esimd_0x5F_cbs_0x5F(w2c_engine0x2Esimd*, u32, u32);
+
+/* export: '__cbs_$' */
+f32 w2c_engine0x2Esimd_0x5F_cbs_0x24(w2c_engine0x2Esimd*, u32, u32, u32);
+
+/* export: '__cbs_aa' */
+u32 w2c_engine0x2Esimd_0x5F_cbs_aa(w2c_engine0x2Esimd*, u32, u32);
+
+/* export: '__cbs_ba' */
+void w2c_engine0x2Esimd_0x5F_cbs_ba(w2c_engine0x2Esimd*, u32, u32, u32, u32, u32, f64, u32, u32, u32);
+
+/* export: '__cbs_ca' */
+u32 w2c_engine0x2Esimd_0x5F_cbs_ca(w2c_engine0x2Esimd*, u32, u32, u32, u32, u32);
+
+/* export: '__cbs_da' */
+u32 w2c_engine0x2Esimd_0x5F_cbs_da(w2c_engine0x2Esimd*, u32);
+
+/* export: '__cbs_ea' */
+f64 w2c_engine0x2Esimd_0x5F_cbs_ea(w2c_engine0x2Esimd*, u32, u32, u32, u32, f64);
+
+/* export: '__cbs_fa' */
+void w2c_engine0x2Esimd_0x5F_cbs_fa(w2c_engine0x2Esimd*, u32, u32, u32);
+
+/* export: '__cbs_ga' */
+u32 w2c_engine0x2Esimd_0x5F_cbs_ga(w2c_engine0x2Esimd*, u32, u32, u32, u32, u32, u32, u32);
+
+/* export: '__cbs_ha' */
+void w2c_engine0x2Esimd_0x5F_cbs_ha(w2c_engine0x2Esimd*, u32, f64, f64, u32, u32, f32);
+
+/* export: '__cbs_ia' */
+void w2c_engine0x2Esimd_0x5F_cbs_ia(w2c_engine0x2Esimd*, u32, u32, u32, u32, u32);
+
+/* export: '__cbs_ja' */
+void w2c_engine0x2Esimd_0x5F_cbs_ja(w2c_engine0x2Esimd*, u32, u32);
+
+/* export: '__cbs_ka' */
+wasm_rt_externref_t w2c_engine0x2Esimd_0x5F_cbs_ka(w2c_engine0x2Esimd*, u32, u32);
+
+/* export: '__cbs_la' */
+void w2c_engine0x2Esimd_0x5F_cbs_la(w2c_engine0x2Esimd*, u32, wasm_rt_externref_t);
+
+/* export: '__cbs_ma' */
+wasm_rt_funcref_table_t* w2c_engine0x2Esimd_0x5F_cbs_ma(w2c_engine0x2Esimd* instance);
+
 /* export for tail-call of '__wbindgen_start' */
 void wasm_tailcall_w2c_engine0x2Esimd_0x5F_wbindgen_start(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* export for tail-call of '__cbs_ja' */
+void wasm_tailcall_w2c_engine0x2Esimd_0x5F_cbs_ja(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* export for tail-call of '__cbs_ka' */
+void wasm_tailcall_w2c_engine0x2Esimd_0x5F_cbs_ka(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
+
+/* export for tail-call of '__cbs_la' */
+void wasm_tailcall_w2c_engine0x2Esimd_0x5F_cbs_la(void **instance_ptr, void *tail_call_stack, wasm_rt_tailcallee_t *next);
 
 #ifdef __cplusplus
 }

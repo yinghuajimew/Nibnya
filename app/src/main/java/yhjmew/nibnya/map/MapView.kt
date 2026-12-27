@@ -2591,10 +2591,48 @@ class MapView @JvmOverloads constructor(
             val oceanLarge = oceanInfo?.first ?: false
             val oceanCluster = oceanInfo?.second ?: 0
 
-            val label = if (k == StructureFinder.Kind.OCEAN_RUIN) {
+            var label = if (k == StructureFinder.Kind.OCEAN_RUIN) {
                 oceanRuinLabel(variant, bio, oceanLarge, oceanCluster)
             } else {
                 buildStructureLabel(k, variant, f.count, bio)
+            }
+            /*
+             * 村庄细节（2026-12-28，Chunkbase 1.26.71 的 Buildings /
+             * Weaponsmith chests）：在村庄群系名字后面再带一段标记。
+             *   武器匠宝箱 > 0 → " · 武器匠宝箱"
+             *   建筑数 >= 20  → " · 大型村庄（20+ 建筑）"
+             * 用户：「就直接在对应的村庄群系后面名称再带一个这种消息就行」。
+             */
+            if (k == StructureFinder.Kind.VILLAGE) {
+                val typeIdx = when (variant) {
+                    "desert" -> 1
+                    "savanna" -> 2
+                    "snowy" -> 3
+                    "taiga" -> 4
+                    else -> 0
+                }
+                val vkey = ((f.x shr 4).toLong() shl 40) xor
+                    ((f.z shr 4).toLong() shl 20) xor
+                    (typeIdx.toLong() shl 16) xor structureVer.code.toLong()
+                val vc = synchronized(villageCountCache) {
+                    villageCountCache.getOrPut(vkey) {
+                        SeedTerrainSource.wasmVillageCounts(
+                            seed, structureVer.code, f.x shr 4, f.z shr 4, typeIdx,
+                        ) ?: IntArray(0)
+                    }
+                }
+                if (vc != null) {
+                    val zh = resources.configuration.locales[0].language == "zh"
+                    val wc = vc.getOrElse(0) { 0 }
+                    val bld = vc.getOrElse(1) { 0 }
+                    if (wc > 0) {
+                        label += if (zh) " · 武器匠宝箱" else " · Weaponsmith Chest"
+                    }
+                    if (bld >= 20) {
+                        label += if (zh) " · 大型村庄（20+ 建筑）"
+                                 else " · Large Village (20+ Buildings)"
+                    }
+                }
             }
             val nf = f.copy(
                 variant = variant, label = label,
@@ -2976,6 +3014,8 @@ class MapView @JvmOverloads constructor(
     /** 换世界 / 换版本时清掉群系缓存（旧的群系判定不再有效）。 */
     fun clearStructureBiomeCache() {
         synchronized(structureBiomeCache) { structureBiomeCache.clear() }
+        synchronized(villageCountCache) { villageCountCache.clear() }
+        synchronized(oceanRuinSpecialCache) { oceanRuinSpecialCache.clear() }
     }
 
     /*
@@ -3171,10 +3211,12 @@ class MapView @JvmOverloads constructor(
         if (immediate) run.run() else postDelayed(run, 200L)
     }
 
-    /** 海底废墟 special 判定缓存（key = cx|cz|biome）。 */
-        /** 海底废墟 (是否大型, 集群大小) 缓存（2026-12-28）。 */
+    /** 海底废墟 (是否大型, 集群大小) 缓存（2026-12-28）。 */
     private val oceanRuinSpecialCache =
         HashMap<Long, Pair<Boolean, Int>>()
+
+    /** 村庄建筑/武器匠宝箱数缓存（key = chunk + type + seed 混合，2026-12-28）。 */
+    private val villageCountCache = HashMap<Long, IntArray>()
 
     /** 海洋类群系 id（Java/cubiomes 口径），峡谷水下变体用。 */
     private val OCEAN_BIOMES = setOf(0, 24, 25, 44, 45, 46, 47, 48, 49, 10, 50)

@@ -93,7 +93,17 @@ static int ensure_ready(void)
     wasm_rt_init();
     static w2c_engine0x2Esimd inst;
     g_inst = &inst;
-    wasm2c_engine0x2Esimd_instantiate(&inst, NULL);
+    /*
+     * 1.26.71 引擎拆成两个模块（2026-12-28）：primary（engine.c）+
+     * deferred（bridge_deferred.c）。primary 用 placeholder.deferred
+     * 指针调用 deferred 的 212 个函数，deferred 又回指 primary 的
+     * memory / 回调表 —— bridge_deferred.c 里做了 212 个转发包装。
+     * 实例化顺序：primary 先（带 deferred 占位指针），再 deferred。
+     */
+    extern void bridge_deferred_instantiate(w2c_engine0x2Esimd *prim);
+    wasm2c_engine0x2Esimd_instantiate(&inst, NULL,
+            (struct w2c_placeholder0x2Edeferred *) &inst);
+    bridge_deferred_instantiate(&inst);
     g_ready = 1;
     return 0;
 }
@@ -119,6 +129,7 @@ static u32 g_prov_end = 0;
  * 之前每次调用都 new_world + f_new（~1MB），不仅慢还泄漏。 */
 static u32 g_prov_cg = 0;
 static u32 g_prov_ship = 0;
+static u32 g_prov_village = 0;
 
 static u32 new_world(u64 seed, u32 edition, u32 version)
 {
@@ -130,7 +141,7 @@ static u32 new_world(u64 seed, u32 edition, u32 version)
 static void prov_reset_if(u64 seed, u32 version)
 {
     if (g_prov_ov == 0 && g_prov_nether == 0 && g_prov_end == 0 &&
-        g_prov_cg == 0 && g_prov_ship == 0) {
+        g_prov_cg == 0 && g_prov_ship == 0 && g_prov_village == 0) {
         g_prov_seed = seed; g_prov_ver = version;
         return;
     }
@@ -141,9 +152,10 @@ static void prov_reset_if(u64 seed, u32 version)
     if (g_prov_end)    w2c_engine0x2Esimd_0x5F_wbg_d_free(g_inst, g_prov_end, 0);
     if (g_prov_cg)     w2c_engine0x2Esimd_0x5F_wbg_f_free(g_inst, g_prov_cg, 0);
     if (g_prov_ship)   w2c_engine0x2Esimd_0x5F_wbg_s_free(g_inst, g_prov_ship, 0);
+    if (g_prov_village) w2c_engine0x2Esimd_0x5F_wbg_w_free(g_inst, g_prov_village, 0);
     g_prov_seed = seed; g_prov_ver = version;
     g_prov_ov = 0; g_prov_nether = 0; g_prov_end = 0;
-    g_prov_cg = 0; g_prov_ship = 0;
+    g_prov_cg = 0; g_prov_ship = 0; g_prov_village = 0;
 }
 
 /* 取缓存的 provider。dim: 0 主世界 / 1 下界 / 2 末地（Bedrock 编码）。
@@ -195,6 +207,19 @@ static u32 get_chunkgen(u64 seed, u32 version)
     if (!cg) return 0;
     g_prov_cg = cg;
     return cg;
+}
+
+/* 村庄数量 finder（w_new）缓存：w_a 返回 [武器匠宝箱数, 建筑数]（2026-12-28） */
+static u32 get_village_finder(u64 seed, u32 version)
+{
+    prov_reset_if(seed, version);
+    if (g_prov_village) return g_prov_village;
+    u32 w = new_world(seed, 2, version);
+    if (!w) return 0;
+    u32 f = w2c_engine0x2Esimd_w_new(g_inst, w);
+    if (!f) return 0;
+    g_prov_village = f;
+    return f;
 }
 
 static u32 get_ship_finder(u64 seed, u32 version)
@@ -512,6 +537,45 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmFind(
  * 返回 Int32Array(2) = [x, z]（方块坐标）。
  * 走缓存的 overworld provider（get_prov），所以只要 ~1ms。
  */
+/*
+ * 村庄建筑数量 / 武器匠宝箱数（2026-12-28，Chunkbase 1.26.71 的 w_a）。
+ * wasm w_new(world) 造 finder，w_a(f, cx, cz, typeIdx) 返回
+ * (ptr,len) —— wasm 内存里一个 2 元素 int 数组：
+ *   [0] = weaponsmithChests（武器匠宝箱数）
+ *   [1] = buildings（建筑数，>=20 即 Large Village）
+ * typeIdx：0 plains / 1 desert / 2 savanna / 3 snowy / 4 taiga；-1 = 未知。
+ * 返回 jintArray[2]；失败 NULL。
+ */
+JNIEXPORT jintArray JNICALL
+Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmVillageCounts(
+        JNIEnv *env, jclass cls, jlong seed, jint version,
+        jint cx, jint cz, jint typeIdx)
+{
+    (void) cls;
+    if (typeIdx < 0 || typeIdx > 4) return NULL;
+    pthread_mutex_lock(&g_lock);
+    ensure_ready();
+    u32 f = get_village_finder((u64) seed, (u32) version);
+    jintArray out = NULL;
+    if (f) {
+        struct wasm_multi_ii rv = w2c_engine0x2Esimd_w_a(
+                g_inst, f, (u32) cx, (u32) cz, (u32) typeIdx);
+        jint vals[2] = {0, 0};
+        if (rv.i0 && rv.i1 >= 2) {
+            const int *d = (const int *) (g_inst->w2c_memory.data + rv.i0);
+            vals[0] = d[0];
+            vals[1] = d[1];
+        }
+        if (rv.i0 && rv.i1) {
+            w2c_engine0x2Esimd_0x5F_wbindgen_free(g_inst, rv.i0, rv.i1 * 4u, 4u);
+        }
+        out = (*env)->NewIntArray(env, 2);
+        if (out) (*env)->SetIntArrayRegion(env, out, 0, 2, vals);
+    }
+    pthread_mutex_unlock(&g_lock);
+    return out;
+}
+
 JNIEXPORT jintArray JNICALL
 Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmSpawn(
         JNIEnv *env, jclass cls,

@@ -58,6 +58,7 @@ set(WASM_DIR ${CMAKE_CURRENT_SOURCE_DIR}/wasm)
 target_sources(nibnya PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/nibnya_wasm.c
         ${WASM_DIR}/engine.c
+        ${WASM_DIR}/bridge_deferred.c
         ${WASM_DIR}/wasm-rt-impl.c
         ${WASM_DIR}/wasm-rt-mem-impl.c
 )
@@ -73,6 +74,7 @@ target_compile_definitions(nibnya PRIVATE
 )
 # wasm2c 生成的 engine.c 很大（28 万行），开 -O2 会很慢；用 -O1 兼顾速度
 set_source_files_properties(${WASM_DIR}/engine.c PROPERTIES COMPILE_OPTIONS "-O1")
+set_source_files_properties(${WASM_DIR}/bridge_deferred.c PROPERTIES COMPILE_OPTIONS "-O1")
 # 依赖 pthread（wasm-rt-impl.c 用了）
 find_package(Threads REQUIRED)
 target_link_libraries(nibnya Threads::Threads)

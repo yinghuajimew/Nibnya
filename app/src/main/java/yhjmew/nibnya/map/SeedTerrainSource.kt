@@ -310,6 +310,32 @@ class SeedTerrainSource(
             seed: Long, version: Int, x: Int, y: Int, z: Int,
         ): Int
 
+        /**
+         * 村庄细节（2026-12-28，Chunkbase 1.26.71 的 w_a）。
+         *
+         * 返回 IntArray(2)：[0] = 武器匠宝箱数（>0 即带武器匠宝箱）、
+         * [1] = 建筑数（>=20 即 Large Village）。失败返回 null。
+         *
+         * @param typeIdx 0 plains / 1 desert / 2 savanna / 3 snowy / 4 taiga
+         */
+        fun wasmVillageCounts(
+            seed: Long, version: Int, cx: Int, cz: Int, typeIdx: Int,
+        ): IntArray? {
+            if (!available) return null
+            if (typeIdx < 0 || typeIdx > 4) return null
+            return try {
+                nativeWasmVillageCounts(seed, version, cx, cz, typeIdx)
+            } catch (t: Throwable) {
+                Log.w(TAG, "wasmVillageCounts 失败", t)
+                null
+            }
+        }
+
+        @JvmStatic
+        private external fun nativeWasmVillageCounts(
+            seed: Long, version: Int, cx: Int, cz: Int, typeIdx: Int,
+        ): IntArray?
+
         /** 末地 5 个群系的 ARGB（与 cubiomes 调色板一致，2026-12-27）。 */
         private val END_COLORS = mapOf(
             9 to 0xFF8080FF.toInt(),    // the_end
