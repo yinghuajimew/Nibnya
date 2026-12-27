@@ -217,6 +217,8 @@ enum {
     KIND_ORE_VEIN = 3,
     KIND_CAVE = 4,
     KIND_LAVA_POOL = 5,
+    KIND_ABANDONED_CAMP = 6,
+    KIND_RUINED_PORTAL = 7,
 };
 
 
@@ -354,7 +356,103 @@ static char *wasm_find(u64 seed, u32 edition, u32 version, int kind,
         wf = 0;
         r = w2c_engine0x2Esimd_i_a(g_inst, f, prov, (u32) x, (u32) z,
                                    (u32) sx, (u32) sz);
-        break;
+        /* 先存起「被岩浆淹没的洞穴」的 JSON，再去查地表/地下岩浆湖 */
+        char *caves = (char *) r;
+        r = wasm_rt_externref_null_value;
+        w2c_engine0x2Esimd_0x5F_wbg_i_free(g_inst, f, 0);
+        f = 0;
+        u32 wf2 = new_world(seed, edition, version);
+        char *lakes = NULL;
+        if (wf2) {
+            u32 lf = w2c_engine0x2Esimd_j_new(g_inst, wf2);
+            wf2 = 0;
+            wasm_rt_externref_t lv = w2c_engine0x2Esimd_j_b(
+                    g_inst, lf, prov, (u32) x, (u32) z, (u32) sx, (u32) sz);
+            lakes = (char *) lv;
+            w2c_engine0x2Esimd_0x5F_wbg_j_free(g_inst, lf, 0);
+        }
+        size_t cap = strlen(caves ? caves : "[]") +
+                     strlen(lakes ? lakes : "[]") + 32;
+        char *merged = (char *) malloc(cap);
+        if (!merged) {
+            return NULL;
+        }
+        snprintf(merged, cap, "{\"caves\":%s,\"lakes\":%s}",
+                 caves ? caves : "[]", lakes ? lakes : "[]");
+        return merged;
+    }
+    case KIND_ABANDONED_CAMP: {
+        /* 废弃营地 q_a：每条 10 个 int */
+        f = w2c_engine0x2Esimd_q_new(g_inst, wf);
+        wf = 0;
+        struct wasm_multi_ii rv = w2c_engine0x2Esimd_q_a(
+                g_inst, f, prov, (u32) x, (u32) z, (u32) sx, (u32) sz);
+        const char *camps[] = {
+            "standard", "desert", "jungle", "swamp", "mountain", "ocean", "nether"
+        };
+        int n = rv.i0 ? (int) (rv.i1 / 10) : 0;
+        size_t cap = (n > 0) ? (size_t) n * 160 + 4 : 4;
+        char *out = (char *) malloc(cap);
+        if (!out) return NULL;
+        size_t p = 0;
+        out[p++] = '[';
+        if (n > 0) {
+            const int *d = (const int *) (g_inst->w2c_memory.data + rv.i0);
+            for (int k = 0; k < n; k++) {
+                const int *e = d + k * 10;
+                int kindIdx = e[7];
+                const char *ck = (kindIdx >= 0 && kindIdx < 7) ? camps[kindIdx] : "";
+                if (k) out[p++] = ',';
+                p += (size_t) snprintf(out + p, cap - p,
+                    "{\"cx\":%d,\"cz\":%d,\"x\":%d,\"y\":%d,\"z\":%d,"
+                    "\"copper\":%s,\"biome\":%d,\"camp\":\"%s\"}",
+                    e[0], e[1], e[2], e[3], e[4],
+                    (e[5] & 1) ? "true" : "false", e[6], ck);
+            }
+        }
+        out[p++] = ']';
+        out[p] = 0;
+        if (rv.i0 && rv.i1) wasm_free_bytes(rv.i0, rv.i1 * 4, 4);
+        w2c_engine0x2Esimd_0x5F_wbg_q_free(g_inst, f, 0);
+        return out;
+    }
+    case KIND_RUINED_PORTAL: {
+        /* 废弃传送门 r_a：每条 6 个 int */
+        f = w2c_engine0x2Esimd_r_new(g_inst, wf);
+        wf = 0;
+        struct wasm_multi_ii rv = w2c_engine0x2Esimd_r_a(
+                g_inst, f, prov, (u32) x, (u32) z, (u32) sx, (u32) sz);
+        const char *variants[] = {
+            "standard", "desert", "jungle", "swamp", "mountain", "ocean", "nether"
+        };
+        const char *places[] = {
+            "on_land_surface", "partly_buried", "on_ocean_floor", "in_mountain", "underground"
+        };
+        int n = rv.i0 ? (int) (rv.i1 / 6) : 0;
+        size_t cap = (n > 0) ? (size_t) n * 160 + 4 : 4;
+        char *out = (char *) malloc(cap);
+        if (!out) return NULL;
+        size_t p = 0;
+        out[p++] = '[';
+        if (n > 0) {
+            const int *d = (const int *) (g_inst->w2c_memory.data + rv.i0);
+            for (int k = 0; k < n; k++) {
+                const int *e = d + k * 6;
+                int vi = e[3], pi = e[4];
+                const char *vn = (vi >= 0 && vi < 7) ? variants[vi] : "";
+                const char *pl = (pi >= 0 && pi < 5) ? places[pi] : "";
+                if (k) out[p++] = ',';
+                p += (size_t) snprintf(out + p, cap - p,
+                    "{\"x\":%d,\"y\":%d,\"z\":%d,\"pvariant\":\"%s\","
+                    "\"placement\":\"%s\",\"giant\":%s}",
+                    e[0], e[1], e[2], vn, pl, (e[5] & 1) ? "true" : "false");
+            }
+        }
+        out[p++] = ']';
+        out[p] = 0;
+        if (rv.i0 && rv.i1) wasm_free_bytes(rv.i0, rv.i1 * 4, 4);
+        w2c_engine0x2Esimd_0x5F_wbg_r_free(g_inst, f, 0);
+        return out;
     }
     default:
         return NULL;

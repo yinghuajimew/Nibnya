@@ -405,6 +405,14 @@ object StructureFinder {
          * huge 用带星号的 special 图标。
          */
         val count: Int = 0,
+        /**
+         * 弹窗标题用的变体文字（2026-12-28）。
+         *
+         * MapView 在画图标时才知道「村庄是什么群系的类型 / 洞穴是
+         * 哪种群系 + 大小 / 海底废墟是不是大型带集群」等 —— 把拼好的
+         * 文字放这里，点击弹窗直接显示，不再只有「村庄」「洞穴」。
+         */
+        val label: String? = null,
     )
 
     // ── 公共 API ──────────────────────────────────────────────
@@ -834,6 +842,19 @@ object StructureFinder {
      *     消耗 16 次 nextInt，clusterSize = 4 + nextInt(5)（>0）→ special。
      */
     fun oceanRuinIsSpecial(seed: Long, cx: Int, cz: Int, biome: Int): Boolean {
+        return oceanRuinInfo(seed, cx, cz, biome).first
+    }
+
+    /**
+     * 海底废墟的「是否大型 / 集群大小」（2026-12-28）。
+     *
+     * 以前只返回是不是 special（大型+集群），弹窗也就只显示「海底废墟」。
+     * 用户要看到 Large/Small、Warm/Cold、集群里几个小废墟 —— 把
+     * clusterSize 也带出来（0 = 没有集群）。
+     *
+     * 返回值：Pair(isLarge, clusterSize)
+     */
+    fun oceanRuinInfo(seed: Long, cx: Int, cz: Int, biome: Int): Pair<Boolean, Int> {
         val rx = Math.floorDiv(cx + 4, 32)
         val rz = Math.floorDiv(cz + 4, 32)
         val mt = regionRngAfterOffset(seed, 10387313, 32, 5, rx, rz, false)
@@ -850,9 +871,13 @@ object StructureFinder {
             else -> { largeProb = 0.3f; clusterProb = 0.25f }
         }
         val isLarge = mt.nextFloat() <= largeProb
-        if (!isLarge) return false
+        if (!isLarge) return Pair(false, 0)
         mt.nextInt()   // JS: o.nextInt()（丢弃）
-        return mt.nextFloat() <= clusterProb
+        if (mt.nextFloat() > clusterProb) return Pair(true, 0)
+        // 集群：消耗 16 个 nextInt，clusterSize = 4 + nextInt(5)
+        repeat(16) { mt.nextInt() }
+        val cluster = 4 + mt.uIntMod(5)
+        return Pair(true, cluster)
     }
 
     fun positionAt(
@@ -973,6 +998,7 @@ object StructureFinder {
      */
     private fun wasmFindKinds(): Set<Kind> = setOf(
         Kind.DUNGEON, Kind.FOSSIL, Kind.FOSSIL_NETHER, Kind.ORE_VEIN, Kind.CAVE, Kind.LAVA_POOL,
+        Kind.ABANDONED_CAMP, Kind.RUINED_PORTAL,
     )
 
     /** Kotlin 侧自算的 wasm 数据流结构（末地折跃门 / 金苹果）。 */
@@ -986,6 +1012,8 @@ object StructureFinder {
         Kind.ORE_VEIN -> 3
         Kind.CAVE -> 4
         Kind.LAVA_POOL -> 5
+        Kind.ABANDONED_CAMP -> 6
+        Kind.RUINED_PORTAL -> 7
         else -> -1
     }
 
@@ -1075,54 +1103,111 @@ object StructureFinder {
      */
     private fun parseWasmJson(kind: Kind, json: String): List<WasmPt> {
         return try {
+            /*
+             * 岩浆池（2026-12-28）：wasm 现在一次返回
+             * {"caves":[...lava-flooded cave...],"lakes":[...地表/地下岩浆湖...]}
+             * caves 形状同洞穴（reference.pos/count）→ type = "cave"
+             * lakes 形状 {"pos":[x,y,z],"open_to_sky":bool}
+             *   → type = "surface" / "underground"
+             */
+            if (kind == Kind.LAVA_POOL && json.trimStart().startsWith("{")) {
+                val obj = org.json.JSONObject(json)
+                val out = ArrayList<WasmPt>()
+                val caves = obj.optJSONArray("caves")
+                if (caves != null) addWasmObjects(kind, caves, out, forcedType = "cave")
+                val lakes = obj.optJSONArray("lakes")
+                if (lakes != null) addWasmObjects(kind, lakes, out, forcedType = null)
+                return out
+            }
             val arr = org.json.JSONArray(json)
             val out = ArrayList<WasmPt>(arr.length())
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                var x = Int.MIN_VALUE; var z = Int.MIN_VALUE
-                var y: Int? = null
-                if (o.has("x")) x = o.optInt("x", Int.MIN_VALUE)
-                if (o.has("z")) z = o.optInt("z", Int.MIN_VALUE)
-                if (o.has("y")) y = o.optInt("y", Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE }
-                if (x == Int.MIN_VALUE || z == Int.MIN_VALUE) {
-                    // reference.pos / reference(数组) / pos / min
-                    val pos = o.optJSONObject("reference")?.optJSONArray("pos")
-                        ?: o.optJSONArray("reference")
-                        ?: o.optJSONArray("pos")
-                        ?: o.optJSONArray("min")
-                    if (pos != null && pos.length() >= 3) {
-                        x = pos.optInt(0); z = pos.optInt(2)
-                        if (y == null) y = pos.optInt(1)
-                    }
-                }
-                /*
-                 * 化石（2026-12-26 顺手修）：
-                 * hasPos=0 时 x/y/z 是 0（wasm 的固定值），不是真坐标 ——
-                 * 直接当坐标用会全堆到 (0,0)。这时改用区块中心、y 留空。
-                 */
-                if (kind == Kind.FOSSIL) {
-                    val hasPos = o.optInt("hasPos", 1) != 0
-                    if (!hasPos || x == Int.MIN_VALUE || z == Int.MIN_VALUE) {
-                        x = o.optInt("cx") * 16 + 8
-                        z = o.optInt("cz") * 16 + 8
-                        y = null
-                    }
-                }
-                /* 图标变体（2026-12-25）：
-                 *   矿脉   vein_type = COPPER / IRON
-                 *   地牢   dungeon_type = SKELETON / ZOMBIE / SPIDER
-                 *   岩浆池 没有 type 字段（都是默认 lava），变体留空 */
-                val variant = when (kind) {
-                    Kind.ORE_VEIN -> o.optString("vein_type", "").lowercase().ifEmpty { null }
-                    Kind.DUNGEON -> o.optString("dungeon_type", "").lowercase().ifEmpty { null }
-                    else -> null
-                }
-                val count = o.optInt("count", 0)
-                if (x != Int.MIN_VALUE && z != Int.MIN_VALUE) out.add(WasmPt(x, z, variant, y, count))
-            }
+            addWasmObjects(kind, arr, out, forcedType = null)
             out
         } catch (_: Throwable) {
             emptyList()
+        }
+    }
+
+    /**
+     * 把 wasm 返回的一条条 JSON 记录转成 [WasmPt]。
+     *
+     * @param forcedType 岩浆池的 caves 部分强制标 "cave"；lakes 部分由
+     *                   open_to_sky 自己决定 surface/underground。
+     */
+    private fun addWasmObjects(
+        kind: Kind, arr: org.json.JSONArray, out: MutableList<WasmPt>,
+        forcedType: String?,
+    ) {
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            var x = Int.MIN_VALUE; var z = Int.MIN_VALUE
+            var y: Int? = null
+            if (o.has("x")) x = o.optInt("x", Int.MIN_VALUE)
+            if (o.has("z")) z = o.optInt("z", Int.MIN_VALUE)
+            if (o.has("y")) y = o.optInt("y", Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE }
+            if (x == Int.MIN_VALUE || z == Int.MIN_VALUE) {
+                // reference.pos / reference(数组) / pos / min
+                val pos = o.optJSONObject("reference")?.optJSONArray("pos")
+                    ?: o.optJSONArray("reference")
+                    ?: o.optJSONArray("pos")
+                    ?: o.optJSONArray("min")
+                if (pos != null && pos.length() >= 3) {
+                    x = pos.optInt(0); z = pos.optInt(2)
+                    if (y == null) y = pos.optInt(1)
+                }
+            }
+            /*
+             * 化石（2026-12-26 顺手修）：
+             * hasPos=0 时 x/y/z 是 0（wasm 的固定值），不是真坐标 ——
+             * 直接当坐标用会全堆到 (0,0)。这时改用区块中心、y 留空。
+             */
+            if (kind == Kind.FOSSIL) {
+                val hasPos = o.optInt("hasPos", 1) != 0
+                if (!hasPos || x == Int.MIN_VALUE || z == Int.MIN_VALUE) {
+                    x = o.optInt("cx") * 16 + 8
+                    z = o.optInt("cz") * 16 + 8
+                    y = null
+                }
+            }
+            /* 图标变体（2026-12-25 起，2026-12-28 补全）：
+             *   矿脉   vein_type = COPPER / IRON（图标）+ 大小由 ore_count 决定
+             *   地牢   dungeon_type = SKELETON / ZOMBIE / SPIDER
+             *   化石   kind: 1 = coal, 2 = diamond（只影响标题，图标同一张）
+             *   下界化石 hasDriedGhast
+             *   岩浆池 type：cave / surface / underground
+             *   废弃营地 copper
+             *   废弃传送门 placement：underground / in_mountain 等 + giant
+             */
+            val variant = when (kind) {
+                Kind.ORE_VEIN -> o.optString("vein_type", "").lowercase().ifEmpty { null }
+                Kind.DUNGEON -> o.optString("dungeon_type", "").lowercase().ifEmpty { null }
+                Kind.FOSSIL_NETHER ->
+                    if (o.optBoolean("hasDriedGhast", false)) "ghast" else null
+                Kind.FOSSIL -> when (o.optInt("kind", 0)) {
+                    1 -> "coal"
+                    2 -> "diamond"
+                    else -> null
+                }
+                Kind.LAVA_POOL -> forcedType ?: when {
+                    o.has("open_to_sky") -> if (o.optBoolean("open_to_sky", false)) "surface" else "underground"
+                    else -> "cave"
+                }
+                Kind.ABANDONED_CAMP ->
+                    if (o.optBoolean("copper", false)) "copper" else null
+                Kind.RUINED_PORTAL -> {
+                    val giant = o.optBoolean("giant", false)
+                    val placement = o.optString("placement", "")
+                    when {
+                        giant -> "giant"
+                        placement == "underground" || placement == "in_mountain" -> "underground"
+                        else -> null
+                    }
+                }
+                else -> null
+            }
+            val count = if (kind == Kind.ORE_VEIN) o.optInt("ore_count", o.optInt("count", 0))
+                        else o.optInt("count", 0)
+            if (x != Int.MIN_VALUE && z != Int.MIN_VALUE) out.add(WasmPt(x, z, variant, y, count))
         }
     }
 

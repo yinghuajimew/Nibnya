@@ -894,16 +894,20 @@ class MapView @JvmOverloads constructor(
     var onLongPress: ((blockX: Int, blockZ: Int) -> Unit)? = null
 
     /**
-     * 单击结构图标回调（2026-12-25）。
+     * 单击结构图标回调（2026-12-25；2026-12-28 改成列表）。
      *
-     * 只在单击命中某个画出来的结构图标时触发 —— 传的是
-     * [StructureFinder.Found]（种类、坐标、图标变体）。
+     * 同一个位置/同一个抽稀格里可能有多个结构（比如同一区块里
+     * 既有普通化石又有钻石化石），图标右上角显示数量；点击后把
+     * 这一组一起传出去，让用户自己选（像实体那样）。
      */
-    var onStructureTap: ((StructureFinder.Found) -> Unit)? = null
+    var onStructureTap: ((List<StructureFinder.Found>) -> Unit)? = null
 
-    /** 最近一次 drawStructures 画出来的点（供单击命中检测）。 */
+    /** 抽稀格里的结构分组（anchor 坐标 + 成员）。 */
+    data class StructureGroup(val x: Int, val z: Int, val members: List<StructureFinder.Found>)
+
+    /** 最近一次 drawStructures 画出来的分组（供单击命中检测）。 */
     @Volatile
-    private var structureHitList: List<StructureFinder.Found> = emptyList()
+    private var structureHitList: List<StructureGroup> = emptyList()
 
     /**
      * 选区 / 多选模式（2026-12-17，第二大部分）。
@@ -1349,17 +1353,17 @@ class MapView @JvmOverloads constructor(
                 if (list.isEmpty()) return false
                 val density = resources.displayMetrics.density
                 val r = 22f * density
-                var best: StructureFinder.Found? = null
+                var best: StructureGroup? = null
                 var bestD = r * r
-                for (f in list) {
-                    val sx = width / 2f + ((f.x - centerX) / bpp).toFloat()
-                    val sy = height / 2f + ((f.z - centerZ) / bpp).toFloat()
+                for (g in list) {
+                    val sx = width / 2f + ((g.x - centerX) / bpp).toFloat()
+                    val sy = height / 2f + ((g.z - centerZ) / bpp).toFloat()
                     val dx = e.x - sx; val dy = e.y - sy
                     val d = dx * dx + dy * dy
-                    if (d <= bestD) { bestD = d; best = f }
+                    if (d <= bestD) { bestD = d; best = g }
                 }
-                val f = best ?: return false
-                cb.invoke(f)
+                val g = best ?: return false
+                cb.invoke(g.members)
                 return true
             }
 
@@ -2469,6 +2473,17 @@ class MapView @JvmOverloads constructor(
      * 结构是**按种子推演**出来的（不一定真的生成了 —— 群系不对时
      * 就不会生成）。所以这一层默认关闭，由用户手动开。
      */
+        private val structureBadgeBgPaint = Paint().apply {
+        color = 0xCC000000.toInt()
+        isAntiAlias = true
+    }
+    private val structureBadgeTextPaint = Paint().apply {
+        color = android.graphics.Color.WHITE
+        textAlign = Paint.Align.CENTER
+        isAntiAlias = true
+        isFakeBoldText = true
+    }
+
     private fun drawStructures(canvas: Canvas, px: Float, py: Float) {
         if (!showStructures) return
         val seed = worldSeed ?: return
@@ -2514,16 +2529,25 @@ class MapView @JvmOverloads constructor(
          * 72 方块，村庄和神庙挨着时只有先遍历到的那个能画出来，
          * 别的种类被当成「重复」丢掉了（用户：「只显示那固定几个」）。
          */
+        /*
+         * 分组（2026-12-28）：**同一坐标**可能有多个结构（比如一个
+         * 区块里同时有普通化石和钻石化石、或者洞穴和矿脉叠在一起）。
+         * 不再「后到的直接丢掉」，而是按精确 (x,z) 放进同一组：
+         * 组内数量 >1 时在图标右上角画数字角标，点击弹出列表让用户选。
+         *
+         * 注意：抽稀（按种类分格）还是保留的 —— 缩远了同种结构太密
+         * 仍然只留一个；但那个位置上的其它结构不会被连带藏掉（它们
+         * 各自有各自的坐标，只有坐标完全一样才合并）。
+         */
         val occupiedByKind = HashMap<String, HashSet<Long>>()
-        val hit = ArrayList<StructureFinder.Found>()
+        // 精确坐标 → 组（同位置多个结构合并成一个图标 + 数字角标）
+        val groups = LinkedHashMap<Long, ArrayList<StructureFinder.Found>>()
+        val hit = ArrayList<StructureGroup>()
+        // 先收集所有通过过滤的结构（算好 variant/label），再分组绘制
+        val prepared = ArrayList<StructureFinder.Found>()
         for (f in structurePoints) {
-            if (drawn >= 400) break
+            if (prepared.size >= 400) break
             val k = f.kind
-            /*
-             * 缩放过滤（2026-12-25，照 seedmap）：缩得越远，可见的
-             * 类别越少。这里再挡一道 —— 后台重算有延迟，拖动/缩放
-             * 过程中别把旧列表里的隐藏类别画出来。
-             */
             if (!StructureFinder.Kind.visibleAt(k, bpp)) continue
             val fx = f.x; val fz = f.z
             val sx = px + ((fx - centerX) / bpp).toFloat()
@@ -2531,46 +2555,20 @@ class MapView @JvmOverloads constructor(
             if (sx < -half || sx > width + half ||
                 sy < -half || sy > height + half) continue
 
-            val gx = floor(fx / cell).toInt()
-            val gy = floor(fz / cell).toInt()
-            val key = (gx.toLong() shl 32) or (gy.toLong() and 0xFFFFFFFFL)
-            val occ = occupiedByKind.getOrPut(k.id) { HashSet(64) }
-            if (!occ.add(key)) continue
-
-            /*
-             * 群系过滤（2026-12-23 第二次）。
-             *
-             * 结构位置只是**候选** —— 游戏还要看落点群系，不对就不生成。
-             */
+            /* 群系过滤（2026-12-23 第二次）：结构位置只是候选 */
             val seedSrc = baseSource as? SeedTerrainSource
             var bio = -1
-            val needBio = k.biomes.isNotEmpty() ||
-                k == StructureFinder.Kind.RAVINE
+            val needBio = k.biomes.isNotEmpty() || k == StructureFinder.Kind.RAVINE
             if (needBio && seedSrc != null) {
                 val bkey = (seed xor (fx.toLong() shl 32) xor (fz.toLong() and 0xFFFFFFFFL))
                 bio = synchronized(structureBiomeCache) {
                     structureBiomeCache.getOrPut(bkey) { seedSrc.biomeAt(fx, fz) }
                 }
-                /* 只有有群系表的结构才做过滤；峡谷只是借 bio 判水下变体 */
                 if (k.biomes.isNotEmpty() && bio >= 0 && bio !in k.biomes) continue
             }
 
-            /*
-             * 村庄图标按群系分变体（2026-12-25，与 Chunkbase 的
-             * village-desert / savanna / snowy / taiga 一致）。
-             * 普通/平原/其他 → village.png。
-             */
-            val variant = when {
-                /*
-                 * 村庄群系 → 图标（2026-12-26 按 Chunkbase 的 Cs/Ts 表订正）：
-                 *   desert  = 2
-                 *   savanna = 35
-                 *   snowy   = 12
-                 *   taiga   = 5, 19, 30, 31
-                 *   plains  = 1, 129, 177 （默认图标）
-                 * 以前 snowy 带了 30/31/179、savanna 带了 36/163 等，都不对。
-                 * zombie 由 f.variant（"zombie"）优先。
-                 */
+            /* 变体（图标 + 标题文字） */
+            val variant: String? = when {
                 k == StructureFinder.Kind.VILLAGE && f.variant == "zombie" -> "zombie"
                 k == StructureFinder.Kind.VILLAGE && bio >= 0 -> when (bio) {
                     2 -> "desert"
@@ -2579,35 +2577,60 @@ class MapView @JvmOverloads constructor(
                     5, 19, 30, 31 -> "taiga"
                     else -> f.variant
                 }
-                /*
-                 * 峡谷水下变体（2026-12-26）：Chunkbase 用 oceanFloor 群系
-                 * 是不是 ocean 类来选水下图标；这里用落点群系近似 ——
-                 * 海洋类（含深海 / 温水 / 冷水 / 冰冻 / 冻洋）就算水下。
-                 * 另外 1.21.60+ 已经不会出 Mega 峡谷（isMegaRavine
-                 * 恒为 false），所以只分 default / underwater。
-                 */
-                k == StructureFinder.Kind.RAVINE && bio >= 0 -> {
+                k == StructureFinder.Kind.RAVINE && bio >= 0 ->
                     if (bio in OCEAN_BIOMES) "underwater" else f.variant
-                }
-                /*
-                 * 海底废墟：带集群的大型废墟才用 special 图标
-                 * （OceanRuin special，2026-12-26）。RNG 与概率表复刻
-                 * Chunkbase 的 Xc/Jc；群系拿不到时按冷海默认。
-                 */
-                k == StructureFinder.Kind.OCEAN_RUIN -> {
-                    val cx = f.x shr 4; val cz = f.z shr 4
-                    val b = if (bio >= 0) bio else 0
-                    val ck = ((cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)) xor (b.toLong() shl 48)
-                    val sp = synchronized(oceanRuinSpecialCache) {
-                        oceanRuinSpecialCache.getOrPut(ck) {
-                            StructureFinder.oceanRuinIsSpecial(worldSeed ?: 0L, cx, cz, b)
-                        }
-                    }
-                    if (sp) "special" else f.variant
+                /* 海底废墟（2026-12-28）：large / cluster 由 oceanRuinInfo 给出 */
+                k == StructureFinder.Kind.OCEAN_RUIN -> when (val info = oceanRuinInfoFor(f, bio)) {
+                    null -> f.variant
+                    else -> if (info.first) "special" else "small"
                 }
                 else -> f.variant
             }
-            val bmp = structureIcon(k, variant)
+            val oceanInfo = if (k == StructureFinder.Kind.OCEAN_RUIN)
+                oceanRuinInfoFor(f, bio) else null
+            val oceanLarge = oceanInfo?.first ?: false
+            val oceanCluster = oceanInfo?.second ?: 0
+
+            val label = if (k == StructureFinder.Kind.OCEAN_RUIN) {
+                oceanRuinLabel(variant, bio, oceanLarge, oceanCluster)
+            } else {
+                buildStructureLabel(k, variant, f.count, bio)
+            }
+            val nf = f.copy(
+                variant = variant, label = label,
+                count = if (k == StructureFinder.Kind.OCEAN_RUIN) oceanCluster else f.count,
+            )
+            prepared.add(nf)
+        }
+
+        /*
+         * 分组绘制：
+         *  · 同种类按固定格抽稀（缩远了不堆满屏）—— 被抽稀的直接不画；
+         *  · 精确同一坐标（x,z）的多个结构合并成一组，只画第一个，
+         *    组大小 >1 时在图标右上角画数字角标；
+         *  · 点击时把整组交给页面弹列表选择。
+         */
+        for (nf in prepared) {
+            val k = nf.kind
+            if (!StructureFinder.Kind.visibleAt(k, bpp)) continue
+            val gx = floor(nf.x / cell).toInt()
+            val gy = floor(nf.z / cell).toInt()
+            val occKey = (gx.toLong() shl 32) or (gy.toLong() and 0xFFFFFFFFL)
+            val occ = occupiedByKind.getOrPut(k.id) { HashSet(64) }
+            val exactKey = (nf.x.toLong() shl 32) or (nf.z.toLong() and 0xFFFFFFFFL)
+            val existing = groups[exactKey]
+            if (existing != null) {
+                existing.add(nf)
+                continue
+            }
+            if (!occ.add(occKey)) continue   // 同种抽稀掉的，不画
+            val group = ArrayList<StructureFinder.Found>(2)
+            group.add(nf)
+            groups[exactKey] = group
+
+            val sx = px + ((nf.x - centerX) / bpp).toFloat()
+            val sy = py + ((nf.z - centerZ) / bpp).toFloat()
+            val bmp = structureIcon(k, nf.variant)
             if (bmp != null) {
                 canvas.drawBitmap(
                     bmp, null,
@@ -2621,9 +2644,172 @@ class MapView @JvmOverloads constructor(
                 canvas.drawText(structureLabel(k), sx, ty, structureTextPaint)
             }
             drawn++
-            hit.add(f)
+            hit.add(StructureGroup(nf.x, nf.z, group))
+        }
+        // 画角标（组大小在循环结束后才是最终的）
+        for (g in hit) {
+            if (g.members.size <= 1) continue
+            val sx = px + ((g.x - centerX) / bpp).toFloat()
+            val sy = py + ((g.z - centerZ) / bpp).toFloat()
+            drawStructureBadge(canvas, sx + half * 0.7f, sy - half * 0.7f, g.members.size, density)
         }
         structureHitList = hit
+    }
+
+    /** 结构图标右上角的数字角标。 */
+    private fun drawStructureBadge(
+        canvas: Canvas, cx: Float, cy: Float, count: Int, density: Float,
+    ) {
+        val r = 8f * density
+        canvas.drawCircle(cx, cy, r, structureBadgeBgPaint)
+        structureBadgeTextPaint.textSize = 9f * density
+        val text = if (count > 99) "99+" else count.toString()
+        val ty = cy - (structureBadgeTextPaint.descent() + structureBadgeTextPaint.ascent()) / 2f
+        canvas.drawText(text, cx, ty, structureBadgeTextPaint)
+    }
+
+    /**
+     * 结构弹窗标题（2026-12-28）：按变体/大小/群系拼出更具体的名字。
+     *
+     * 用户：「有的是平原村庄，有的是沙漠村庄……而不是一概全部标记为
+     * 村庄」「洞穴有分大中小……还有繁茂洞穴/硫磺洞穴/深暗之域/冰洞」
+     * 「地牢是骷髅、蜘蛛、僵尸」「废弃营地有带铜箱子的」等等。
+     */
+    /**
+     * 海底废墟标签（2026-12-28）：
+     *   Large, Warm Ruin with Cluster (6 small ruins) / Small, Cold Ruin
+     * 冷暖从落点群系判断（冷水：海洋/深海/冷水/冻洋类），
+     * 大型/小型 + 集群大小由 [StructureFinder.oceanRuinInfo] 算出。
+     */
+    /** 海底废墟 info（带缓存）。 */
+    private fun oceanRuinInfoFor(f: StructureFinder.Found, bio: Int): Pair<Boolean, Int> {
+        val cx = f.x shr 4; val cz = f.z shr 4
+        val b = if (bio >= 0) bio else 0
+        val ck = ((cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)) xor (b.toLong() shl 48)
+        return synchronized(oceanRuinSpecialCache) {
+            oceanRuinSpecialCache.getOrPut(ck) {
+                StructureFinder.oceanRuinInfo(worldSeed ?: 0L, cx, cz, b)
+            }
+        }
+    }
+
+    private fun oceanRuinLabel(
+        variant: String?, bio: Int, large: Boolean, cluster: Int,
+    ): String {
+        val zh = resources.configuration.locales[0].language == "zh"
+        // 暖水海洋 44/45/47/48（cubiomes id：warm_ocean/lukewarm/deep_warm/deep_lukewarm）
+        val warm = bio == 44 || bio == 45 || bio == 47 || bio == 48
+        val sizeZh = if (large) "大型" else "小型"
+        val sizeEn = if (large) "Large" else "Small"
+        val tempZh = if (warm) "暖水" else "冷水"
+        val tempEn = if (warm) "Warm" else "Cold"
+        if (cluster > 0) {
+            return if (zh) "${sizeZh}${tempZh}废墟群（$cluster 个小废墟）"
+                   else "$sizeEn, $tempEn Ruin with Cluster ($cluster small ruins)"
+        }
+        return if (zh) "${sizeZh}${tempZh}废墟" else "$sizeEn, $tempEn Ruin"
+    }
+
+    private fun buildStructureLabel(
+        k: StructureFinder.Kind, variant: String?, count: Int, bio: Int,
+    ): String {
+        val zh = resources.configuration.locales[0].language == "zh"
+        fun pick(zhS: String, enS: String) = if (zh) zhS else enS
+        val caveSize: String
+        val caveSizeEn: String
+        when {
+            count < 600 -> { caveSize = "小型"; caveSizeEn = "small" }
+            count < 1800 -> { caveSize = "中型"; caveSizeEn = "medium" }
+            count < 5400 -> { caveSize = "大型"; caveSizeEn = "large" }
+            else -> { caveSize = "巨大"; caveSizeEn = "huge" }
+        }
+        val oreSize: String
+        val oreSizeEn: String
+        when {
+            count < 6 -> { oreSize = "小型"; oreSizeEn = "small" }
+            count < 9 -> { oreSize = "中型"; oreSizeEn = "medium" }
+            else -> { oreSize = "大型"; oreSizeEn = "large" }
+        }
+        val caveBiome = when {
+            variant == null -> null
+            variant.startsWith("lush") -> pick("繁茂洞穴", "Lush Cave")
+            variant.startsWith("dripstone") -> pick("溶洞", "Dripstone Cave")
+            variant.startsWith("sulfur") -> pick("硫磺洞穴", "Sulfur Cave")
+            variant.startsWith("ice") -> pick("冰洞", "Ice Cave")
+            variant.startsWith("deepdark") -> pick("深暗之域", "Deep Dark")
+            else -> null
+        }
+        return when (k) {
+            StructureFinder.Kind.VILLAGE -> when (variant) {
+                "zombie" -> pick("僵尸村庄", "Zombie Village")
+                "desert" -> pick("沙漠村庄", "Desert Village")
+                "savanna" -> pick("热带草原村庄", "Savanna Village")
+                "snowy" -> pick("雪原村庄", "Snowy Village")
+                "taiga" -> pick("针叶林村庄", "Taiga Village")
+                else -> pick("平原村庄", "Plains Village")
+            }
+            StructureFinder.Kind.IGLOO -> if (variant == "basement")
+                pick("带地下室的雪屋", "Igloo (with basement)")
+            else pick("无地下室的雪屋", "Igloo (without basement)")
+            StructureFinder.Kind.DUNGEON -> when (variant) {
+                "spider" -> pick("地牢（蜘蛛）", "Dungeon (Spider)")
+                "skeleton" -> pick("地牢（骷髅）", "Dungeon (Skeleton)")
+                "zombie" -> pick("地牢（僵尸）", "Dungeon (Zombie)")
+                else -> pick("地牢", "Dungeon")
+            }
+            StructureFinder.Kind.CAVE -> {
+                val base = if (zh) "洞穴（$caveSize" else "Cheese Cave ($caveSizeEn"
+                if (caveBiome != null) {
+                    if (zh) "$base · $caveBiome）" else "$base in $caveBiome)"
+                } else {
+                    if (zh) "$base）" else "$base)"
+                }
+            }
+            StructureFinder.Kind.LAVA_POOL -> when (variant) {
+                "surface" -> pick("地表岩浆池", "Surface Lava Pool")
+                "underground" -> pick("地下岩浆湖", "Underground Lava Lake")
+                else -> pick("被岩浆淹没的洞穴", "Lava-Flooded Cave")
+            }
+            StructureFinder.Kind.ORE_VEIN -> {
+                val ore = if (variant == "copper") pick("铜矿脉", "Copper Vein")
+                          else pick("铁矿脉", "Iron Vein")
+                if (zh) "$ore（$oreSize）" else "$ore ($oreSizeEn)"
+            }
+            StructureFinder.Kind.FOSSIL -> when (variant) {
+                "diamond" -> pick("钻石化石", "Diamond Fossil")
+                "coal" -> pick("煤炭化石", "Coal Fossil")
+                else -> pick("普通化石", "Fossil")
+            }
+            StructureFinder.Kind.FOSSIL_NETHER -> if (variant == "ghast")
+                pick("下界化石（带失水恶魂）", "Nether Fossil (Dried Ghast)")
+            else pick("下界化石", "Nether Fossil")
+            StructureFinder.Kind.ABANDONED_CAMP -> if (variant == "copper")
+                pick("带铜箱的废弃营地", "Abandoned Camp (Copper Chest)")
+            else pick("废弃营地", "Abandoned Camp")
+            StructureFinder.Kind.RUINED_PORTAL -> when (variant) {
+                "giant" -> pick("巨型废弃传送门", "Giant Ruined Portal")
+                "underground" -> pick("地下废弃传送门", "Ruined Portal (underground)")
+                else -> pick("地表废弃传送门", "Ruined Portal")
+            }
+            StructureFinder.Kind.BASTION -> when (variant) {
+                "hoglin_stable" -> pick("堡垒遗迹（野猪兽棚）", "Bastion (Stables)")
+                "treasure" -> pick("堡垒遗迹（宝藏室）", "Bastion (Treasure)")
+                "bridge" -> pick("堡垒遗迹（桥）", "Bastion (Bridge)")
+                else -> pick("堡垒遗迹（居住区）", "Bastion (Housing units)")
+            }
+            StructureFinder.Kind.END_CITY ->
+                if (variant == "noship") pick("末地城（无船）", "End City (no ship)")
+                else pick("末地城（带船）", "End City (with ship)")
+            StructureFinder.Kind.OCEAN_RUIN -> {
+                // 海底废墟的 variant 由调用方另算（special/large/small），
+                // 这里仅给默认名字；详细标签由 oceanRuinLabel 生成
+                pick("海底废墟", "Ocean Ruin")
+            }
+            StructureFinder.Kind.RAVINE -> if (variant == "underwater")
+                pick("水下峡谷", "Underwater Ravine")
+            else pick("峡谷", "Ravine")
+            else -> if (zh) k.zhName else k.enName
+        }
     }
 
     /**
@@ -2654,7 +2840,11 @@ class MapView @JvmOverloads constructor(
                 else -> R.drawable.ic_struct_igloo
             }
             StructureFinder.Kind.TRIAL_CHAMBER -> R.drawable.ic_struct_trial_chamber
-            StructureFinder.Kind.RUINED_PORTAL -> R.drawable.ic_struct_ruined_portal
+            StructureFinder.Kind.RUINED_PORTAL -> when (variant) {
+                "giant" -> R.drawable.ic_struct_ruined_portal_giant
+                "underground" -> R.drawable.ic_struct_ruined_portal
+                else -> R.drawable.ic_struct_ruined_portal
+            }
             StructureFinder.Kind.SHIPWRECK -> R.drawable.ic_struct_shipwreck
             StructureFinder.Kind.OCEAN_RUIN -> when (variant) {
                 "special" -> R.drawable.ic_struct_ocean_ruin_special
@@ -2692,7 +2882,10 @@ class MapView @JvmOverloads constructor(
             StructureFinder.Kind.DESERT_WELL -> R.drawable.ic_struct_desert_well
             StructureFinder.Kind.AMETHYST_GEODE -> R.drawable.ic_struct_amethyst
             StructureFinder.Kind.RUINED_PORTAL_NETHER -> R.drawable.ic_struct_ruined_portal
-            StructureFinder.Kind.ABANDONED_CAMP -> R.drawable.ic_struct_abandoned_camp
+            StructureFinder.Kind.ABANDONED_CAMP -> when (variant) {
+                "copper" -> R.drawable.ic_struct_abandoned_camp_copper
+                else -> R.drawable.ic_struct_abandoned_camp
+            }
             StructureFinder.Kind.RAVINE -> when (variant) {
                 "underwater" -> R.drawable.ic_struct_ravine_underwater
                 "underwater_special" -> R.drawable.ic_struct_ravine_underwater_special
@@ -2753,7 +2946,11 @@ class MapView @JvmOverloads constructor(
              * 另一个 finder，还没接）—— 所以用 cave-lava 图标，而不是
              * 通用 lava.png。等接上 surface/underground 再按 variant 分。
              */
-            StructureFinder.Kind.LAVA_POOL -> R.drawable.ic_struct_cave_lava
+            StructureFinder.Kind.LAVA_POOL -> when (variant) {
+                "surface" -> R.drawable.ic_struct_lava_surface
+                "underground" -> R.drawable.ic_struct_lava_underground
+                else -> R.drawable.ic_struct_cave_lava
+            }
             StructureFinder.Kind.END_GATEWAY -> R.drawable.ic_struct_end_gateway
             StructureFinder.Kind.GOLDEN_APPLE -> R.drawable.ic_struct_golden_apple
             StructureFinder.Kind.SPAWN -> R.drawable.ic_struct_spawn
@@ -2975,7 +3172,9 @@ class MapView @JvmOverloads constructor(
     }
 
     /** 海底废墟 special 判定缓存（key = cx|cz|biome）。 */
-    private val oceanRuinSpecialCache = HashMap<Long, Boolean>()
+        /** 海底废墟 (是否大型, 集群大小) 缓存（2026-12-28）。 */
+    private val oceanRuinSpecialCache =
+        HashMap<Long, Pair<Boolean, Int>>()
 
     /** 海洋类群系 id（Java/cubiomes 口径），峡谷水下变体用。 */
     private val OCEAN_BIOMES = setOf(0, 24, 25, 44, 45, 46, 47, 48, 49, 10, 50)

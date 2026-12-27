@@ -567,7 +567,7 @@ class MapPageController(
         /*
          * 单击结构图标 → 复制坐标 / 复制传送指令（2026-12-25）。
          */
-        mapView?.onStructureTap = { f -> showStructureTapMenu(f) }
+        mapView?.onStructureTap = { group -> onStructureGroupTap(group) }
 
         /*
          * 选区变化（2026-12-17）。挂在这里的理由和 onLongPress 一样：
@@ -2579,10 +2579,39 @@ class MapPageController(
      * 参照 Chunkbase 的 popup：标题 = 结构名 + 坐标；操作 = 复制坐标 /
      * 复制带 /tp 的传送指令（方便游戏里直接粘贴测试）。
      */
+    /**
+     * 点击结构（组）（2026-12-28）。
+     *
+     * 同一位置/同一抽稀格里有多个结构（例如普通化石 + 钻石化石）时，
+     * 先弹一个列表让用户选（就像实体那样），只有一个时直接进详情。
+     */
+    private fun onStructureGroupTap(group: List<StructureFinder.Found>) {
+        if (group.isEmpty()) return
+        if (group.size == 1) {
+            showStructureTapMenu(group[0])
+            return
+        }
+        val act = activity
+        val zh = act.resources.configuration.locales[0].language == "zh"
+        val actions = ArrayList<GridMenuDialog.Item>(group.size)
+        for (f in group) {
+            val name = structureDisplayName(f, zh)
+            val coords = if (f.y != null) "${f.x}, ${f.y}, ${f.z}" else "${f.x}, ${f.z}"
+            actions += GridMenuDialog.Item("$name  ($coords)") { showStructureTapMenu(f) }
+        }
+        GridMenuDialog.show(act, if (zh) "选择结构" else "Choose structure", actions)
+    }
+
+    /** 弹窗/列表用的结构名字：优先用 MapView 按变体拼好的 label。 */
+    private fun structureDisplayName(f: StructureFinder.Found, zh: Boolean): String {
+        f.label?.let { return it }
+        return if (zh) f.kind.zhName else f.kind.enName
+    }
+
     private fun showStructureTapMenu(f: StructureFinder.Found) {
         val act = activity
         val zh = act.resources.configuration.locales[0].language == "zh"
-        val name = if (zh) f.kind.zhName else f.kind.enName
+        val name = structureDisplayName(f, zh)
         /*
          * 有 Y 就显示三个值（跟 Chunkbase 的弹窗一样：X / Y / Z），
          * 没有的只有 (x, z)。
