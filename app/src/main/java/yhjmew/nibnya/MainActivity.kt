@@ -1027,8 +1027,26 @@ class MainActivity : ComponentActivity() {
         etWorldName?.setOnClickListener { showWorldSelector() }
 
         findViewById<Button?>(R.id.btn_edit_player)?.setOnClickListener {
-            val f = etWorldName!!.text.toString()
-            if (checkFolder(f)) worldVM.openPlayerData(this, f)
+            val f = etWorldName!!.text.toString().trim()
+            if (!checkFolder(f)) {
+                /*
+                 * 2026-12-28：没选存档时不再只弹「请先选择存档！」——
+                 * 直接弹出存档选择器，选完就继续「编辑玩家」。
+                 * 和侧边栏的 pendingWorldPick 机制一样。
+                 */
+                pendingWorldPick = pick@{ _ ->
+                    pendingWorldPick = null
+                    val picked = etWorldName?.text?.toString()?.trim().orEmpty()
+                    if (picked.isEmpty() || picked == getString(R.string.hint_select_world)) {
+                        toast(getString(R.string.toast_select_save_first))
+                        return@pick
+                    }
+                    worldVM.openPlayerData(this, picked)
+                }
+                showWorldSelector()
+            } else {
+                worldVM.openPlayerData(this, f)
+            }
         }
         findViewById<Button?>(R.id.btn_parse)?.setOnClickListener { reparseLevelDat() }
         /*
