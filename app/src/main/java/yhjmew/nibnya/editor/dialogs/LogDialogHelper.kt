@@ -163,7 +163,12 @@ fun MainActivity.showLogDialog(
      * AppLogger 取 —— 弹窗里可能正显示某一天的日志或某个级别过滤后的
      * 结果，用户点「保存」时想存的就是眼前这份。
      */
-    addButton(getString(R.string.btn_save)) { showSaveLogsDialog(logsProvider = { body }) }
+    /*
+     * 2026-12-28：这里原来是 R.string.btn_save（"保存修改"）——
+     * 在日志语境里意思不对（不是保存修改，是导出日志）。
+     * 换成专用文案 "导出日志" / "Export logs"。
+     */
+    addButton(getString(R.string.btn_export_logs)) { showSaveLogsDialog(logsProvider = { body }) }
     // 右边：仅「存档损坏」这类需要引导用户动作时才出现
     if (actionText != null && onAction != null) {
         addButton(actionText) { onAction() }

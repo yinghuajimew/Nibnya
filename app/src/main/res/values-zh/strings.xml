@@ -394,6 +394,7 @@
     <string name="btn_confirm_clear">确定清空</string>
     <string name="btn_view_and_edit_clips">查看/编辑片段</string>
     <string name="btn_export">导出</string>
+    <string name="btn_export_logs">导出日志</string>
     <string name="btn_try_to_fix">尝试修复</string>
     <string name="text_no_data">暂无数据 (或未找到搜索结果)</string>
     <string name="text_search_key_or_translate">搜索 Key 或 翻译...</string>

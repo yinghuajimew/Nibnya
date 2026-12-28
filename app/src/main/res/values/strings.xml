@@ -394,6 +394,7 @@ Delete them as well?</string>
     <string name="btn_confirm_clear">OK to clear</string>
     <string name="btn_view_and_edit_clips">View/edit clips</string>
     <string name="btn_export">Export</string>
+    <string name="btn_export_logs">Export logs</string>
     <string name="btn_try_to_fix">Try to fix</string>
     <string name="text_no_data">No data yet (or no search results found)</string>
     <string name="text_search_key_or_translate">Search Key or Translate...</string>
