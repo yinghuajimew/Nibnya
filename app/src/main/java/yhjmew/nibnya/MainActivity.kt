@@ -92,6 +92,16 @@ class MainActivity : ComponentActivity() {
     // 适配器
     // ============================================
     internal var nbtAdapter: NbtAdapter? = null
+
+    /**
+     * NBT 搜索框里最近一次的内容（2026-12-28）。
+     *
+     * 用户：「搜索完对应一个键的中文或者英文的时候，并不会搜索完
+     * 保留下来」—— 把查询词放在这里：重新打开搜索框会预填，回车
+     * 关窗后也继续生效；refreshAdapter / 切树形模式重建 adapter
+     * 时会自动重新过滤一遍，不会丢。
+     */
+    internal var editorSearchQuery: String? = null
     internal var nbtTreeAdapter: NbtTreeAdapter? = null
 
     // ============================================
@@ -1241,11 +1251,17 @@ class MainActivity : ComponentActivity() {
     // ============================================
     internal fun refreshAdapter(data: JsonObject?) {
         if (editorVM.isTreeMode.value) {
-            nbtTreeAdapter = NbtTreeAdapter(this, data).also { it.setViewMode(editorVM.viewMode.value) }
+            nbtTreeAdapter = NbtTreeAdapter(this, data).also {
+                it.setViewMode(editorVM.viewMode.value)
+                editorSearchQuery?.let { q -> it.filter(q) }
+            }
             nbtListView?.adapter = nbtTreeAdapter
         } else {
             editorVM.currentListData = data
-            nbtAdapter = NbtAdapter(this, data).also { it.setViewMode(editorVM.viewMode.value) }
+            nbtAdapter = NbtAdapter(this, data).also {
+                it.setViewMode(editorVM.viewMode.value)
+                editorSearchQuery?.let { q -> it.filter(q) }
+            }
             nbtAdapter!!.setPathContext(
                 if (editorVM.pathStack.size >= 2) editorVM.pathStack[editorVM.pathStack.size - 2] else ""
             )
@@ -1269,7 +1285,10 @@ class MainActivity : ComponentActivity() {
             editorVM.scrollPositionStack.clear()
             editorVM.lastTreeClickPosition = -1
             editorVM.currentListData = root
-            nbtTreeAdapter = NbtTreeAdapter(this, root).also { it.setViewMode(editorVM.viewMode.value) }
+            nbtTreeAdapter = NbtTreeAdapter(this, root).also {
+                it.setViewMode(editorVM.viewMode.value)
+                editorSearchQuery?.let { q -> it.filter(q) }
+            }
             nbtListView?.adapter = nbtTreeAdapter
         } else {
             val data = editorVM.nbtData.value ?: return

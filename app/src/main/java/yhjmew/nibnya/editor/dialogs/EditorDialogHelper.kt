@@ -1,5 +1,9 @@
 package yhjmew.nibnya.editor.dialogs
 
+import android.view.KeyEvent
+
+import android.view.inputmethod.EditorInfo
+
 import yhjmew.nibnya.map.MapSettings
 import yhjmew.nibnya.map.MapCacheInfo
 import yhjmew.nibnya.util.AppFont.tf
@@ -671,7 +675,21 @@ private fun MainActivity.showSubArrayEditDialog(original: JsonArray, start: Int,
 // NBT 搜索
 // ============================================
 fun MainActivity.showEditorSearchDialog() {
-    val et = EditText(this).apply { hint = getString(R.string.text_search_key_or_translate); isSingleLine = true }
+    val et = EditText(this).apply {
+        hint = getString(R.string.text_search_key_or_translate)
+        isSingleLine = true
+        /*
+         * 2026-12-28：搜索框重做。
+         *  · 重新打开时带回上次搜索的内容（editorSearchQuery）
+         *  · 键盘的回车 / 搜索键 = 确认搜索：应用筛选、关掉弹窗，
+         *    内容留在 editorSearchQuery 里（换模式 / 刷新 adapter
+         *    也不会丢）
+         */
+        setText(editorSearchQuery ?: "")
+        setSelection(text.length)
+        imeOptions = EditorInfo.IME_ACTION_SEARCH
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+    }
 
     // 树形 / 列表两种模式都支持搜索
     fun applyFilter(q: String?) {
@@ -679,15 +697,43 @@ fun MainActivity.showEditorSearchDialog() {
         else nbtAdapter?.filter(q)
     }
 
-    val dialog = FontAlertDialog.DlgBuilder(this).setTitle(getString(R.string.title_search_nbt_data)).setView(et)
+    fun commitSearch() {
+        val q = et.text.toString()
+        editorSearchQuery = q.takeIf { it.isNotBlank() }
+        applyFilter(editorSearchQuery)
+    }
+
+    val dialog = FontAlertDialog.DlgBuilder(this)
+        .setTitle(getString(R.string.title_search_nbt_data))
+        .setView(et)
         .setPositiveButton(getString(R.string.btn_close), null)
-        .setNeutralButton(getString(R.string.btn_clear)) { _, _ -> applyFilter(null); et.setText("") }
+        .setNeutralButton(getString(R.string.btn_clear)) { _, _ ->
+            editorSearchQuery = null
+            applyFilter(null)
+            et.setText("")
+        }
         .create()
+
+    et.setOnEditorActionListener { _, actionId, event ->
+        val enter = event != null && event.keyCode == KeyEvent.KEYCODE_ENTER &&
+            event.action == KeyEvent.ACTION_DOWN
+        if (enter || actionId == EditorInfo.IME_ACTION_SEARCH ||
+            actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO) {
+            commitSearch()
+            // 关掉软键盘再关弹窗
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager?)
+                ?.hideSoftInputFromWindow(et.windowToken, 0)
+            dialog.dismiss()
+            true
+        } else false
+    }
+
     et.addTextChangedListener(object : TextWatcher {
         override fun afterTextChanged(s: Editable?) {}
         override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
         override fun onTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {
-            applyFilter(s.toString())
+            editorSearchQuery = s.toString().takeIf { it.isNotBlank() }
+            applyFilter(editorSearchQuery)
         }
     })
     dialog.setOnShowListener {
