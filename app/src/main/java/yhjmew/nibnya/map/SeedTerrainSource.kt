@@ -453,9 +453,58 @@ class SeedTerrainSource(
             }
         }
 
+        /**
+         * 立方体群系检查（2026-12-30，对应 Chunkbase 的 Co/wo）。
+         *
+         * 以 (x,y,z) 为中心、半径 radius 的立方体内每 4 格采样一次
+         * getNoiseBiomeBlock(direct)，全部 ∈ allowed 时返回 true。
+         * 走 C 侧循环，避免几千次 JNI 调用。
+         */
+        fun wasmBiomeCubeCheck(
+            seed: Long, version: Int,
+            x: Int, y: Int, z: Int, radius: Int, allowed: IntArray,
+        ): Boolean {
+            if (!available) return true
+            return try {
+                nativeWasmBiomeCubeCheck(seed, version, x, y, z, radius, allowed) == 1
+            } catch (t: Throwable) {
+                Log.w(TAG, "wasmBiomeCubeCheck 失败", t)
+                true
+            }
+        }
+
+        @JvmStatic
+        private external fun nativeWasmBiomeCubeCheck(
+            seed: Long, version: Int,
+            x: Int, y: Int, z: Int, radius: Int, allowed: IntArray,
+        ): Int
+
         @JvmStatic
         private external fun nativeWasmBiomeBlock(
             seed: Long, version: Int, x: Int, y: Int, z: Int,
+        ): Int
+
+        /**
+         * 单个点的高度（2026-12-30，getSurfaceBlock）。
+         *
+         * htype: worldSurface=1 / oceanFloor=2 / caveDepth=3 / bottom=4 / depth0=5
+         * stype: fastApproximate=1 / enhancedNoCaves=2 / enhanced=3 / topmostAccurate=4
+         */
+        fun wasmSurfaceBlock(
+            seed: Long, version: Int, x: Int, z: Int, htype: Int, stype: Int,
+        ): Int {
+            if (!available) return 0
+            return try {
+                nativeWasmSurfaceBlock(seed, version, x, z, htype, stype)
+            } catch (t: Throwable) {
+                Log.w(TAG, "wasmSurfaceBlock 失败", t)
+                0
+            }
+        }
+
+        @JvmStatic
+        private external fun nativeWasmSurfaceBlock(
+            seed: Long, version: Int, x: Int, z: Int, htype: Int, stype: Int,
         ): Int
 
         /**

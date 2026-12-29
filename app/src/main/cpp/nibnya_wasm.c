@@ -782,6 +782,67 @@ Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmBiomeBlock(
     return out;
 }
 
+JNIEXPORT jint JNICALL
+Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmBiomeCubeCheck(
+        JNIEnv *env, jclass cls,
+        jlong seed, jint version, jint x, jint y, jint z, jint radius,
+        jintArray allowed)
+{
+    (void) cls;
+    pthread_mutex_lock(&g_lock);
+    ensure_ready();
+    jint out = 0;
+    jsize n = allowed ? (*env)->GetArrayLength(env, allowed) : 0;
+    jint ids[64];
+    if (n > 64) n = 64;
+    if (allowed && n > 0) (*env)->GetIntArrayRegion(env, allowed, 0, n, ids);
+    u32 prov = get_prov((u64) seed, (u32) version, 0);
+    if (prov && n > 0) {
+        /*
+         * Chunkbase 的 Co/wo：以 (x,y,z) 为中心、半径 radius 的立方体内，
+         * 每 4 格采一次 getNoiseBiomeBlock(direct)，必须全部落在
+         * allowed 里。Bedrock 的 y 是 prelimSurface（不是 sinkhole）。
+         */
+        int ok = 1;
+        int r4 = radius;
+        for (int yy = y - r4; yy <= y + r4 && ok; yy += 4) {
+            for (int zz = z - r4; zz <= z + r4 && ok; zz += 4) {
+                for (int xx = x - r4; xx <= x + r4; xx += 4) {
+                    jint b = (jint) w2c_engine0x2Esimd_k_d(g_inst, prov,
+                            (u32) xx, (u32) yy, (u32) zz, 1u);
+                    int hit = 0;
+                    for (jsize i = 0; i < n; i++) {
+                        if (ids[i] == b) { hit = 1; break; }
+                    }
+                    if (!hit) { ok = 0; break; }
+                }
+            }
+        }
+        out = ok ? 1 : 0;
+    }
+    pthread_mutex_unlock(&g_lock);
+    return out;
+}
+
+JNIEXPORT jint JNICALL
+Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmSurfaceBlock(
+        JNIEnv *env, jclass cls,
+        jlong seed, jint version, jint x, jint z, jint htype, jint stype)
+{
+    (void) env; (void) cls;
+    pthread_mutex_lock(&g_lock);
+    ensure_ready();
+    jint out = -1;
+    u32 prov = get_prov((u64) seed, (u32) version, 0);
+    if (prov) {
+        /* k_g(x, z, htype, stype) = getSurfaceBlock */
+        out = (jint) w2c_engine0x2Esimd_k_g(g_inst, prov,
+                (u32) x, (u32) z, (u32) htype, (u32) stype);
+    }
+    pthread_mutex_unlock(&g_lock);
+    return out;
+}
+
 JNIEXPORT jintArray JNICALL
 Java_yhjmew_nibnya_map_SeedTerrainSource_nativeWasmSurfaceBlockRow(
         JNIEnv *env, jclass cls,

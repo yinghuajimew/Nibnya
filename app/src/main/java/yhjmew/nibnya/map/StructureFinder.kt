@@ -178,9 +178,9 @@ object StructureFinder {
             biomes = intArrayOf(6, 134)),
         DESERT_TEMPLE("desertTemple", 14357617, 32, 8, true, zhName = "沙漠神殿", enName = "Desert Temple",
             biomes = intArrayOf(2, 17)),
-        JUNGLE_TEMPLE("jungleTemple", 14357619, 32, 8, true, zhName = "丛林神庙", enName = "Jungle Temple",
+        JUNGLE_TEMPLE("jungleTemple", 14357617, 32, 8, true, zhName = "丛林神庙", enName = "Jungle Temple",
             biomes = intArrayOf(21, 22)),
-        IGLOO("igloo", 14357618, 32, 8, true, zhName = "雪屋", enName = "Igloo",
+        IGLOO("igloo", 14357617, 32, 8, true, zhName = "雪屋", enName = "Igloo",
             biomes = intArrayOf(12, 30, 179)),
         TRIAL_CHAMBER("trialChamber", 94251327, 34, 12, true, javaRng = true, zhName = "试炼之地", enName = "Trial Chamber", maxTileSize = 32),
         RUINED_PORTAL("ruinedPortal", 40552231, 40, 15, true, zhName = "废弃传送门", enName = "Ruined Portal", maxTileSize = 32),
@@ -192,11 +192,11 @@ object StructureFinder {
         RUINED_PORTAL_NETHER("ruinedPortalNether", 40552231, 25, 10, true, dim = 1,
             zhName = "废弃传送门（下界）", enName = "Ruined Portal (Nether)", maxTileSize = 32),
         SHIPWRECK("shipwreck", 165745295, 24, 4, true, zhName = "沉船", enName = "Shipwreck",
-            biomes = intArrayOf(16, 26, 15, 0, 24, 46, 49, 45, 48, 10, 50, 44, 47), maxTileSize = 32),
+            biomes = intArrayOf(16, 26, 15, 0, 24, 46, 49, 45, 48, 10, 50, 44), maxTileSize = 32),
         OCEAN_RUIN("oceanRuin", 14357621, 20, 8, true, zhName = "海底废墟", enName = "Ocean Ruin",
             biomes = intArrayOf(24, 47, 48, 49, 50) /* 只要深海系（浅海不该出现） */, maxTileSize = 32),
         OCEAN_MONUMENT("oceanMonument", 10387313, 32, 5, false, zhName = "海底神殿", enName = "Ocean Monument",
-            biomes = intArrayOf(0, 24, 44, 45, 46, 48, 49, 10, 50, 47)),
+            biomes = intArrayOf(24, 47, 48, 49, 50) /* deep_ocean/deep_warm/deep_lukewarm/deep_cold/deep_frozen */),
         WOODLAND_MANSION("woodlandMansion", 10387319, 80, 20, false, zhName = "林地府邸", enName = "Woodland Mansion",
             biomes = intArrayOf(29, 157, 186, 175, 174, 187, 189) /* 黑森林 + 苍白之园 */, maxTileSize = 256),
         PILLAGER_OUTPOST("pillagerOutpost", 165745296, 80, 24, false, zhName = "掠夺者前哨站", enName = "Pillager Outpost",
@@ -608,6 +608,39 @@ object StructureFinder {
         return RavineInfo(x, y, z, thickness, mega)
     }
 
+    // ── wasm 群系/地表辅助（2026-12-30，精确对齐 Chunkbase 的 Bedrock 检查）──
+
+    /** wasm 的 getNoiseBiomeBlock（direct）—— 返回 Chunkbase 的群系 id。 */
+    private fun biomeAtY(seed: Long, ver: Version, x: Int, y: Int, z: Int): Int =
+        SeedTerrainSource.wasmBiomeBlock(seed, ver.code, x, y, z)
+
+    /** JS 的 yo()：preliminary surface；sinkhole（MAX）→ 312。 */
+    private fun prelimAt(seed: Long, ver: Version, cx: Int, cz: Int): Int {
+        var p = SeedTerrainSource.wasmPrelimSurface(seed, ver.code, cx * 4, cz * 4)
+        if (p == Int.MAX_VALUE) p = 312
+        return p
+    }
+
+    /** 区块 16×16 的 worldSurface/enhanced 最低高度；失败返回 null。 */
+    private fun surfaceMin16(seed: Long, ver: Version, cx: Int, cz: Int): Int? {
+        val row = SeedTerrainSource.wasmSurfaceBlockRow(seed, ver.code, cx, cz, 1, 3) ?: return null
+        var min = Int.MAX_VALUE
+        for (v in row) if (v < min) min = v
+        return if (min == Int.MAX_VALUE) null else min
+    }
+
+    /** Chunkbase 的 Co(noise,'direct',x,y,z,radius,allowed)（Bedrock）。 */
+    private fun cubeOk(
+        seed: Long, ver: Version, x: Int, y: Int, z: Int,
+        radius: Int, allowed: IntArray,
+    ): Boolean = SeedTerrainSource.wasmBiomeCubeCheck(seed, ver.code, x, y, z, radius, allowed)
+
+    /** Chunkbase 的 Bedrock 区块种子 Na(seed)(cx,cz)，用于 U(...) 初始化。 */
+    private fun chunkSeedAt(seed: Long, cx: Int, cz: Int): Int {
+        val ab = decoAB(seed)
+        return chunkSeedNa(seed, cx, cz, ab[0], ab[1])
+    }
+
     /** 逐区块结构（带 Y，2026-12-26）。y 只在知道时非空。 */
     fun perChunkAtY(kind: Kind, seed: Long, cx: Int, cz: Int,
         ver: Version = Version.V26_70): Triple<Int, Int?, Int>? {
@@ -749,12 +782,10 @@ object StructureFinder {
         val v = (imul(-1683231919, r) - imul(1100435783, i) +
             seed.toInt() + 97858791).toLong()
         val mt = Mt19937(v.toInt())
-        val ox = 200 * tx + 50
-        val oz = 200 * tz + 50
-        // nextIntRange(a,b) 的语义在 wasm 里是 [a,b) 均匀
-        val u = ox + (mt.nextInt().toLong() and 0xFFFFFFFFL).toInt() % 100
-        val d = oz + (mt.nextInt().toLong() and 0xFFFFFFFFL).toInt() % 100
-        val f = mt.nextFloat() < 0.25f
+        // worker kc：new U(seed) → nextIntRange(200*tx+50, 200*tx+150)（U = raw>>>1）
+        val u = 200 * tx + 50 + mt.uNextInt(100)
+        val d = 200 * tz + 50 + mt.uNextInt(100)
+        val f = mt.uNextFloat() < 0.25f
         return if (f) Pair(u, d) else null
     }
 
@@ -1745,6 +1776,185 @@ object StructureFinder {
         return out
     }
 
+    /**
+     * 沙漠神殿 / 丛林神庙 / 女巫小屋 / 雪屋（Chunkbase worker 的 ec 族，2026-12-30）。
+     *
+     * Bedrock 1.18+ 的流程：
+     *   1. 区域网格（spacing 32 / sep 8 / 线性；salt 都是 14357617）
+     *      chunk = region*32 + U(regionSeed).nextInt(24)
+     *   2. 群系：prelim = getPreliminarySurfaceLevel(chunk*4)
+     *      biome = direct biome at (chunk*16+8, prelim, chunk*16+8)
+     *      必须 ∈ allowed
+     *   3. checkChunk（Vs = Bs）：整块 16×16 的 worldSurface/enhanced 高度
+     *      都必须 >= 62（雪屋/沙漠神殿/丛林神庙/女巫小屋都用这一条）
+     *   4. 雪屋额外：rotation + basement（U(chunkSeedNa)），
+     *      最终坐标 = chunk*16 + 漂移（[3,4] / [-4,3] / [-3,-4] / [4,-3]）
+     *
+     * 之前雪屋/丛林神庙用了 Java 版 salt（14357618/14357619），
+     * 而且所有 ec 结构都没做地表高度检查 → 标点处经常什么都没有。
+     */
+    /**
+     * 古迹废墟（2026-12-30，Chunkbase 的 wu / ao）。
+     *
+     * Bedrock >= 1.20.60 起 forceRngType = java：
+     *   1. 区域网格 spacing 34 / sep 8 / salt 83469867 / 线性 / Java RNG
+     *   2. chunkX = region*34 + nextInt(26)（区域 rng 偏移）
+     *   3. chunk 内：rng = JavaRandom(Java 区块种子)（Ji(..., 'java')）
+     *        rotation = rng.nextInt(4)
+     *        tower = Su[rng.nextInt(5)]   // 5 种 tower，size 5×13×5 或 7×13×7
+     *        rotatedSize = Qa[rotation](w-1, h-1, d-1)
+     *        x = (chunkX*32 + rotatedSize[0]) / 2 | 0
+     *        z = (chunkZ*32 + rotatedSize[2]) / 2 | 0
+     *        y = -15 + getSurfaceBlock(x, z, worldSurface, topmostAccurate) + 1
+     *        biome(x, y, z) ∈ Cu = taiga/snowy_taiga/old_growth_pine_taiga/
+     *                              old_growth_spruce_taiga/old_growth_birch_forest/jungle
+     *   4. 坐标只取 x/z（Chunkbase 的 getCoords 是 e[0]/e[2]）；
+     *      y 是 NBT 用，UI 不显示（seedmap 也没 Y）
+     *
+     * 之前只做了网格偏移（chunk*16+8），没有 ao 的旋转/塔型/高度检查
+     * → 90% 标点处没有。
+     */
+    private fun trailRuinFind(
+        seed: Long, ver: Version,
+        x0: Int, z0: Int, x1: Int, z1: Int,
+    ): List<Found> {
+        val out = ArrayList<Found>()
+        if (ver.code < 102006) return out
+        val spacing = 34
+        val sep = 8
+        val r = spacing - sep
+        val salt = 83469867
+        val allowed = intArrayOf(5, 30, 32, 160, 155, 21)
+        val rx0 = Math.floorDiv(x0, spacing * 16) - 2
+        val rx1 = Math.floorDiv(x1, spacing * 16) + 2
+        val rz0 = Math.floorDiv(z0, spacing * 16) - 2
+        val rz1 = Math.floorDiv(z1, spacing * 16) + 2
+        // Su：tower_1 [5,13,5], tower_2 [5,13,5], tower_3/4/5 [7,13,7]
+        val sizes = arrayOf(
+            intArrayOf(5, 13, 5), intArrayOf(5, 13, 5), intArrayOf(7, 13, 7),
+            intArrayOf(7, 13, 7), intArrayOf(7, 13, 7),
+        )
+        for (rz in rz0..rz1) {
+            for (rx in rx0..rx1) {
+                /*
+                 * 区域 rng（ta 的 Java 版本）：seed + rx*341873128712 +
+                 * rz*132897987541 + salt，然后 setSeed(seed ^ K)。
+                 * 注意 worker 里 BigInt 先做乘加再转成 Java seed。
+                 */
+                val rseed0 = (seed + rx * 341873128712L + rz * 132897987541L + salt) xor K
+                var rseed = rseed0 and M48
+                fun lcgNext(bits: Int): Int {
+                    rseed = (rseed * K + 0xBL) and M48
+                    return (rseed ushr (48 - bits)).toInt()
+                }
+                fun lcgInt(n: Int): Int {
+                    if ((n and -n) == n) return ((n.toLong() * lcgNext(31)) shr 31).toInt()
+                    var bits: Int
+                    var v: Int
+                    do {
+                        bits = lcgNext(31)
+                        v = bits % n
+                    } while (bits - v + (n - 1) < 0)
+                    return v
+                }
+                val cx = rx * spacing + lcgInt(r)
+                val cz = rz * spacing + lcgInt(r)
+
+                // chunk 内的 ao RNG：Ji(seed, chunkX, chunkZ, undefined, 'java')
+                val jr0 = JavaRandom(seed)
+                val l1 = cx.toLong() * jr0.nextLong()
+                val l2 = cz.toLong() * jr0.nextLong()
+                val jr = JavaRandom(l1 xor l2 xor seed)
+
+                val rot = jr.nextInt(4)
+                val size = sizes[jr.nextInt(5)]
+                val w = size[0]; val h = size[1]; val d = size[2]
+                // Qa[rot](w-1, h-1, d-1)
+                val rx1s: Int; val rz1s: Int
+                when (rot) {
+                    1 -> { rx1s = -(d - 1); rz1s = w - 1 }
+                    2 -> { rx1s = -(w - 1); rz1s = -(d - 1) }
+                    3 -> { rx1s = d - 1; rz1s = -(w - 1) }
+                    else -> { rx1s = w - 1; rz1s = d - 1 }
+                }
+                val bx = (cx * 32 + rx1s) / 2
+                val bz = (cz * 32 + rz1s) / 2
+                val surf = SeedTerrainSource.wasmSurfaceBlock(seed, ver.code, bx, bz, 1, 4)
+                val y = -15 + surf + 1
+                val b = biomeAtY(seed, ver, bx, y, bz)
+                if (b !in allowed) continue
+                if (bx in x0..x1 && bz in z0..z1) {
+                    out.add(Found(Kind.TRAIL_RUIN, bx, bz, rx, rz))
+                }
+            }
+        }
+        return out
+    }
+
+    private fun ecFind(
+        kind: Kind, seed: Long, ver: Version,
+        x0: Int, z0: Int, x1: Int, z1: Int,
+    ): List<Found> {
+        val out = ArrayList<Found>()
+        val spacing = 32
+        val sep = 8
+        val r = spacing - sep
+        val salt = 14357617
+        val allowed: IntArray = when (kind) {
+            Kind.IGLOO -> intArrayOf(12, 30, 179)                 // snowy_plains/snowy_taiga/snowy_slopes
+            Kind.DESERT_TEMPLE -> intArrayOf(2, 17)               // desert/desert_hills
+            Kind.JUNGLE_TEMPLE -> intArrayOf(21, 22)              // jungle/jungle_hills
+            Kind.WITCH_HUT -> intArrayOf(6, 134)                  // swamp/swamp_hills
+            else -> return out
+        }
+        // 雪屋漂移最多 ±4 格，区域范围向外放一格
+        val margin = if (kind == Kind.IGLOO) spacing * 16 else 0
+        val rx0 = Math.floorDiv(x0 - margin, spacing * 16) - 1
+        val rx1 = Math.floorDiv(x1 + margin, spacing * 16) + 1
+        val rz0 = Math.floorDiv(z0 - margin, spacing * 16) - 1
+        val rz1 = Math.floorDiv(z1 + margin, spacing * 16) + 1
+        for (rz in rz0..rz1) {
+            for (rx in rx0..rx1) {
+                val rs = seed + rx * 341873128712L + rz * 132897987541L + salt
+                val mt = Mt19937(rs.toInt())
+                val cx = rx * spacing + mt.uNextInt(r)
+                val cz = rz * spacing + mt.uNextInt(r)
+                val bx0 = cx * 16
+                val bz0 = cz * 16
+                // 群系：prelim 处。
+                val prelim = prelimAt(seed, ver, cx, cz)
+                val b = biomeAtY(seed, ver, bx0 + 8, prelim, bz0 + 8)
+                if (b !in allowed) continue
+                // checkChunk（Bs）：16×16 地表都 >= 62。
+                val minH = surfaceMin16(seed, ver, cx, cz) ?: continue
+                if (minH < 62) continue
+                var fx = bx0 + 8
+                var fz = bz0 + 8
+                var variant: String? = null
+                if (kind == Kind.IGLOO) {
+                    val rng = Mt19937(chunkSeedAt(seed, cx, cz))
+                    val rot = rng.uNextInt(4)
+                    val basement = rng.uNextDouble() >= 0.5
+                    // Fs([3,4],[0,0], Ps[rot], 'none') 的四种结果
+                    val dx: Int; val dz: Int
+                    when (rot) {
+                        1 -> { dx = -4; dz = 3 }    // cw90
+                        2 -> { dx = -3; dz = -4 }   // cw180
+                        3 -> { dx = 4; dz = -3 }    // ccw90
+                        else -> { dx = 3; dz = 4 }  // none
+                    }
+                    fx = bx0 + dx
+                    fz = bz0 + dz
+                    variant = if (basement) "basement" else null
+                }
+                if (fx in x0..x1 && fz in z0..z1) {
+                    out.add(Found(kind, fx, fz, rx, rz, variant = variant))
+                }
+            }
+        }
+        return out
+    }
+
     fun find(
         kind: Kind,
         seed: Long,
@@ -1927,6 +2137,15 @@ object StructureFinder {
             return out
         }
 
+        /* ec 族：沙漠神殿/丛林神庙/女巫小屋/雪屋（2026-12-30） */
+        if (kind == Kind.DESERT_TEMPLE || kind == Kind.JUNGLE_TEMPLE ||
+            kind == Kind.WITCH_HUT || kind == Kind.IGLOO) {
+            return ecFind(kind, seed, ver, x0, z0, x1, z1)
+        }
+        if (kind == Kind.TRAIL_RUIN) {
+            return trailRuinFind(seed, ver, x0, z0, x1, z1)
+        }
+
         val p = paramsOf(kind, ver)
         val tileBlocks = p.spacing * 16
         val rx0 = Math.floorDiv(x0, tileBlocks) - 1
@@ -1966,6 +2185,53 @@ object StructureFinder {
                      * 以前我们只算了区域坐标，没做这两步 → 虚空中也画末地城。
                      */
                     if (kind == Kind.END_CITY && !endCityValid(seed, ver, cx, cz)) continue
+                    /*
+                     * 林地府邸（2026-12-30）：Chunkbase zc 的 Bedrock 分支
+                     *   Co(noise,'direct', cx*16+8, prelim, cz*16+8, 32, Fc)
+                     * Fc = 黑森林(29/157) + 洞穴(175/174) + 苍白之园(186) +
+                     *      硫磺洞(187) + 冰洞(189)
+                     * 之前没做这道检查，只在中心点看群系 → 满地标记。
+                     */
+                    if (kind == Kind.WOODLAND_MANSION) {
+                        val mc = intArrayOf(29, 157, 175, 174, 186, 187, 189)
+                        val pr = prelimAt(seed, ver, cx, cz)
+                        if (!cubeOk(seed, ver, cx * 16 + 8, pr, cz * 16 + 8, 32, mc)) continue
+                    }
+                    /*
+                     * 海底神殿（2026-12-30）：Chunkbase ps 的 Bedrock 分支
+                     *   1. ±16 内全是深海系：deep_cold/frozen/lukewarm/ocean/warm
+                     *   2. ±29 内全是水性群系（海洋/深海/冻洋/河流/冻河）
+                     * 之前只看一个点，浅海边也被标出来。
+                     */
+                    if (kind == Kind.OCEAN_MONUMENT) {
+                        val deep = intArrayOf(49, 50, 48, 24, 47)
+                        val water = intArrayOf(0, 10, 24, 44, 45, 46, 47, 48, 49, 50, 7, 11)
+                        val pr = prelimAt(seed, ver, cx, cz)
+                        if (!cubeOk(seed, ver, cx * 16 + 8, pr, cz * 16 + 8, 16, deep)) continue
+                        if (!cubeOk(seed, ver, cx * 16 + 8, pr, cz * 16 + 8, 29, water)) continue
+                    }
+                    /*
+                     * 沉船（2026-12-30）：Bedrock >=1.18 先在 prelim 处看群系，
+                     * 再要求半径 10（沙滩类）/20（海洋类）内都是同一群系。
+                     * （Chunkbase Qs 后面还有一段 10×10 区块的重叠检查，这里先做前两段）
+                     */
+                    if (kind == Kind.SHIPWRECK) {
+                        val allowed = intArrayOf(16, 26, 15, 0, 24, 46, 49, 45, 48, 10, 50, 44)
+                        val pr = prelimAt(seed, ver, cx, cz)
+                        val b = biomeAtY(seed, ver, cx * 16 + 8, pr, cz * 16 + 8)
+                        if (b !in allowed) continue
+                        val rad = if (b == 16 || b == 26 || b == 15) 10 else 20
+                        if (!cubeOk(seed, ver, cx * 16 + 8, pr, cz * 16 + 8, rad, intArrayOf(b))) continue
+                    }
+                    /*
+                     * 远古城市（2026-12-30）：Chunkbase 的 Ul 在 Bedrock 上
+                     * 只查一点：noise.getNoiseBiomeBlock(chunk*16, -27, chunk*16) == deep_dark。
+                     * 之前只按群系表（已改 183）—— 再补这一条，去掉边缘误报。
+                     */
+                    if (kind == Kind.ANCIENT_CITY) {
+                        val bb = biomeAtY(seed, ver, cx * 16, -27, cz * 16)
+                        if (bb != 183) continue
+                    }
                     val variant = when (kind) {
                         Kind.VILLAGE ->
                             if (isZombieVillage(seed, rx, rz, ver)) "zombie" else null
@@ -2318,6 +2584,41 @@ object StructureFinder {
      * 用于三角分布 `ra((a+b)/2)`：`(a+b)` 的整数除法向零截断。
      */
     private fun truncHalf(sum: Int): Int = sum / 2
+
+    /**
+     * Java 的 Random（48 位 LCG，2026-12-30）。
+     *
+     * 只用于 Chunkbase 里强制 `forceRngType: 'java'` 的 Bedrock 结构
+     * （古迹废墟 >=1.20.60、试炼之地等）。语义严格照 java.util.Random：
+     *   next(bits) = (seed * 0x5DEECE66D + 0xB) & (2^48-1) 的高 bits 位
+     *   nextInt(n) = 拒绝采样（非 2 的幂时循环直到 r < n）
+     */
+    private class JavaRandom(seed: Long) {
+        private var seed: Long = (seed xor K) and M48
+
+        private fun next(bits: Int): Int {
+            seed = (seed * K + 0xBL) and M48
+            return (seed ushr (48 - bits)).toInt()
+        }
+
+        fun nextInt(): Int = next(32)
+
+        fun nextInt(n: Int): Int {
+            if (n <= 0) return 0
+            if ((n and -n) == n) {
+                return ((n.toLong() * next(31)) shr 31).toInt()
+            }
+            var bits: Int
+            var v: Int
+            do {
+                bits = next(31)
+                v = bits % n
+            } while (bits - v + (n - 1) < 0)
+            return v
+        }
+
+        fun nextLong(): Long = (next(32).toLong() shl 32) + next(32)
+    }
 
     /** 标准 MT19937，只用到 nextInt()（2026-12-10，和 SlimeChunks 里同一套）。 */
     private class Mt19937(seed: Int) {
