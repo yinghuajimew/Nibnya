@@ -118,9 +118,29 @@ class MapPageController(
      */
     private var structuresOn = false
 
-    /** 结构筛选：空集 = 全部。 */
-    private var structureFilter: Set<String> = emptySet()
-    private var structureFilterExclude = false
+    /*
+     * 结构筛选按维度分开记（2026-12-31）。
+     *
+     * 用户原话：「我在主世界选择了两个结构，切换到地狱，那么他就会记住
+     * 我在主世界选择的展示结构或者是排除……可以在玩家还没有切换掉存档
+     * 之前，就可以给每个维度记录单独玩家选择的结构，这样就不会串在一起」。
+     *
+     * 所以每个维度各存一份「选中集合 + 包含/排除 + 是否手动改过」，
+     * 切维度时读的是目标维度那一份；换存档才全部清空。
+     */
+    private val structureFilterByDim = HashMap<Int, Set<String>>()
+    private val structureFilterExcludeByDim = HashMap<Int, Boolean>()
+    private val structureFilterTouchedByDim = HashMap<Int, Boolean>()
+
+    /** 当前维度的结构筛选：空集 = 全部。 */
+    private var structureFilter: Set<String>
+        get() = structureFilterByDim[currentDim] ?: emptySet()
+        set(v) { structureFilterByDim[currentDim] = v }
+
+    private var structureFilterExclude: Boolean
+        get() = structureFilterExcludeByDim[currentDim] ?: false
+        set(v) { structureFilterExcludeByDim[currentDim] = v }
+
     /**
      * 用户有没有手动改过结构筛选（2026-12-27）。
      *
@@ -133,7 +153,9 @@ class MapPageController(
      * 就显示一些固定的……如果需要显示别的，让用户自己去长按出弹窗选择」。
      * 以前 structureFilter 为空 = 显示全部（几十种，一点开满屏）。
      */
-    private var structureFilterTouched = false
+    private var structureFilterTouched: Boolean
+        get() = structureFilterTouchedByDim[currentDim] ?: false
+        set(v) { structureFilterTouchedByDim[currentDim] = v }
 
     /** 当前维度实际生效的结构筛选集合。 */
     private fun effectiveStructureFilter(): Set<String> =
@@ -3278,6 +3300,8 @@ class MapPageController(
                     mapView?.structureVer = effectiveStructureVer()
                     mapView?.showStructures = structuresOn
                     mapView?.setStructureFilter(effectiveStructureFilter(), structureFilterExclude)
+                    // 维度切换后 chip 上的「结构 N 种」要换成目标维度的筛选状态
+                    applyChips()
                     syncPlayerMarker()
                     loadChunkKeys(s, currentDim)
                     loadEntities(s, currentDim)
@@ -4807,11 +4831,13 @@ class MapPageController(
          * 把开关和筛选都复位，下次进来从「关着、没筛选」开始。
          * 结构查找有 wasm 计算成本，不能让它跨世界自动跑。
          */
-        if (structuresOn || structureFilter.isNotEmpty() || structureFilterTouched) {
+        if (structuresOn || structureFilterByDim.isNotEmpty() ||
+            structureFilterExcludeByDim.isNotEmpty() ||
+            structureFilterTouchedByDim.isNotEmpty()) {
             structuresOn = false
-            structureFilter = emptySet()
-            structureFilterExclude = false
-            structureFilterTouched = false
+            structureFilterByDim.clear()
+            structureFilterExcludeByDim.clear()
+            structureFilterTouchedByDim.clear()
             mapView?.showStructures = false
             mapView?.setStructureFilter(emptySet(), false)
             applyChips()
