@@ -406,6 +406,13 @@ object StructureFinder {
          */
         val count: Int = 0,
         /**
+         * 峡谷宽度（2026-12-29）。Chunkbase 的 thickness = 3*f1+3*f2，
+         * 显示成 "Ravine (Width: 2.5)"；mega 时宽度翻倍。
+         */
+        val thickness: Float? = null,
+        /** 巨型峡谷（Chunkbase 的 isMegaRavine：1.21.60 之前的 Bedrock 才有）。 */
+        val mega: Boolean = false,
+        /**
          * 弹窗标题用的变体文字（2026-12-28）。
          *
          * MapView 在画图标时才知道「村庄是什么群系的类型 / 洞穴是
@@ -556,6 +563,51 @@ object StructureFinder {
         ver: Version = Version.V26_70): Pair<Int, Int>? =
         perChunkAtY(kind, seed, cx, cz, ver)?.let { Pair(it.first, it.third) }
 
+    /** 峡谷信息（2026-12-29）：坐标 + 宽度 + 是否巨型。 */
+    data class RavineInfo(
+        val x: Int, val y: Int, val z: Int,
+        val thickness: Float, val mega: Boolean,
+    )
+
+    /**
+     * 峡谷（Chunkbase 的 `pl`，Bedrock）。
+     *
+     *   rng = chunkSeedNa(seed, cx, cz, a, b)
+     *   nextInt(1.21.60+ ? 100 : 150) == 0   ← 是否生成
+     *   x = nextInt(16) + cx*16
+     *   1.21.60+：y = Go(random,10,67)（nextInt(57)+10）；再 nextInt()
+     *   < 1.21.60：y = nextInt(nextInt(40)+8)+20
+     *   再 nextInt()
+     *   z = nextInt(16) + cz*16
+     *   nextFloat ×2
+     *   thickness = 3*nextFloat + 3*nextFloat
+     *   isMega = nextFloat() < 0.05 && ver < 1.21.60；mega 时厚度 ×2
+     */
+    fun ravineAt(seed: Long, cx: Int, cz: Int, ver: Version = Version.V26_70): RavineInfo? {
+        val ab = decoAB(seed)
+        val a = ab[0]; val b = ab[1]
+        val o = Mt19937(chunkSeedNa(seed, cx, cz, a, b))
+        val chance = if (ver.code >= 102106) 100 else 150
+        if (o.uNextInt(chance) != 0) return null
+        val x = o.uNextInt(16) + cx * 16
+        var y: Int
+        if (ver.code >= 102106) {
+            // Go(o, 10, 67) → 10..66
+            y = o.uNextInt(57) + 10
+            o.uNextInt()
+        } else {
+            val e = o.uNextInt(40)
+            y = o.uNextInt(e + 8) + 20
+        }
+        o.uNextInt()
+        val z = o.uNextInt(16) + cz * 16
+        o.uNextFloat(); o.uNextFloat()
+        var thickness = 3f * o.uNextFloat() + 3f * o.uNextFloat()
+        val mega = o.uNextFloat() < 0.05f && ver.code < 102106
+        if (mega) thickness *= 2f
+        return RavineInfo(x, y, z, thickness, mega)
+    }
+
     /** 逐区块结构（带 Y，2026-12-26）。y 只在知道时非空。 */
     fun perChunkAtY(kind: Kind, seed: Long, cx: Int, cz: Int,
         ver: Version = Version.V26_70): Triple<Int, Int?, Int>? {
@@ -587,29 +639,8 @@ object StructureFinder {
             }
 
             Kind.RAVINE -> {
-                /*
-                 * 峡谷（Chunkbase 的 `pl`）。
-                 * 26.70 >= 1.21.60：nextInt(100)==0；更早是 nextInt(150)。
-                 * 顺序（逐个验证过）：
-                 *   x = nextInt(16) + cx*16
-                 *   y = nextInt(58) + 10          (Go(o,10,67))
-                 *   nextInt()  ← 1.21.60+ 的 y 分支里那一次
-                 *   nextInt()  ← 后面那次
-                 *   z = nextInt(16) + cz*16
-                 *   nextFloat ×2
-                 *   thickness = 3*nextFloat + 3*nextFloat
-                 */
-                val o = Mt19937(chunkSeedNa(seed, cx, cz, a, b))
-                val chance = if (ver.code >= 102106) 100 else 150
-                if (umod(o.nextInt(), chance) != 0) return null
-                val x = umod(o.nextInt(), 16) + cx * 16
-                val y = umod(o.nextInt(), 57) + 10   // Go(o,10,67) → 10..66（57 个值）
-                o.nextInt()
-                o.nextInt()
-                val z = umod(o.nextInt(), 16) + cz * 16
-                o.nextInt(); o.nextInt()   // 两次 nextFloat（无实际用途）
-                o.nextInt(); o.nextInt()   // thickness 的两次 nextFloat
-                return Triple(x, y, z)
+                val rv = ravineAt(seed, cx, cz, ver) ?: return null
+                Triple(rv.x, rv.y, rv.z)
             }
 
             Kind.MINESHAFT -> {
@@ -1852,9 +1883,17 @@ object StructureFinder {
                         }
                         continue
                     }
-                    val p = perChunkAt(kind, seed, cx, cz, ver) ?: continue
-                    if (p.first in x0..x1 && p.second in z0..z1) {
-                        out.add(Found(kind, p.first, p.second, cx, cz))
+                    if (kind == Kind.RAVINE) {
+                        val rv = ravineAt(seed, cx, cz, ver) ?: continue
+                        if (rv.x in x0..x1 && rv.z in z0..z1) {
+                            out.add(Found(kind, rv.x, rv.z, cx, cz,
+                                y = rv.y, thickness = rv.thickness, mega = rv.mega))
+                        }
+                        continue
+                    }
+                    val p = perChunkAtY(kind, seed, cx, cz, ver) ?: continue
+                    if (p.first in x0..x1 && p.third in z0..z1) {
+                        out.add(Found(kind, p.first, p.third, cx, cz, y = p.second))
                     }
                 }
             }
@@ -2112,6 +2151,15 @@ object StructureFinder {
             if ((cx1 - cx0 + 1).toLong() * (cz1 - cz0 + 1) > 65536L) return out
             for (cz in cz0..cz1) {
                 for (cx in cx0..cx1) {
+                    if (kind == Kind.RAVINE) {
+                        val rv = ravineAt(seed, cx, cz, ver) ?: continue
+                        val dx = (rv.x - centerX).toLong()
+                        val dz = (rv.z - centerZ).toLong()
+                        if (dx * dx + dz * dz > radius.toLong() * radius.toLong()) continue
+                        out.add(Found(kind, rv.x, rv.z, cx, cz,
+                            y = rv.y, thickness = rv.thickness, mega = rv.mega))
+                        continue
+                    }
                     val ps: List<Triple<Int, Int, Int?>> = if (kind == Kind.DUNGEON)
                         dungeonAtY(seed, cx, cz).map { Triple(it.first, it.third, it.second) }
                     else listOfNotNull(

@@ -2577,8 +2577,15 @@ class MapView @JvmOverloads constructor(
                     5, 19, 30, 31 -> "taiga"
                     else -> f.variant
                 }
-                k == StructureFinder.Kind.RAVINE && bio >= 0 ->
-                    if (bio in OCEAN_BIOMES) "underwater" else f.variant
+                k == StructureFinder.Kind.RAVINE -> {
+                    val under = bio >= 0 && bio in OCEAN_BIOMES
+                    when {
+                        under && f.mega -> "underwater_special"
+                        f.mega -> "special"
+                        under -> "underwater"
+                        else -> f.variant
+                    }
+                }
                 /* 海底废墟（2026-12-28）：large / cluster 由 oceanRuinInfo 给出 */
                 k == StructureFinder.Kind.OCEAN_RUIN -> when (val info = oceanRuinInfoFor(f, bio)) {
                     null -> f.variant
@@ -2594,7 +2601,7 @@ class MapView @JvmOverloads constructor(
             var label = if (k == StructureFinder.Kind.OCEAN_RUIN) {
                 oceanRuinLabel(variant, bio, oceanLarge, oceanCluster)
             } else {
-                buildStructureLabel(k, variant, f.count, bio)
+                buildStructureLabel(k, variant, f.count, bio, f.thickness)
             }
             /*
              * 村庄细节（2026-12-28，Chunkbase 1.26.71 的 Buildings /
@@ -2750,6 +2757,7 @@ class MapView @JvmOverloads constructor(
 
     private fun buildStructureLabel(
         k: StructureFinder.Kind, variant: String?, count: Int, bio: Int,
+        thickness: Float? = null,
     ): String {
         val zh = resources.configuration.locales[0].language == "zh"
         fun pick(zhS: String, enS: String) = if (zh) zhS else enS
@@ -2843,9 +2851,20 @@ class MapView @JvmOverloads constructor(
                 // 这里仅给默认名字；详细标签由 oceanRuinLabel 生成
                 pick("海底废墟", "Ocean Ruin")
             }
-            StructureFinder.Kind.RAVINE -> if (variant == "underwater")
-                pick("水下峡谷", "Underwater Ravine")
-            else pick("峡谷", "Ravine")
+            StructureFinder.Kind.RAVINE -> {
+                val mega = variant == "special" || variant == "underwater_special"
+                val under = variant == "underwater" || variant == "underwater_special"
+                val base = when {
+                    mega && under -> pick("水下巨型峡谷", "Underwater Mega Ravine")
+                    mega -> pick("巨型峡谷", "Mega Ravine")
+                    under -> pick("水下峡谷", "Underwater Ravine")
+                    else -> pick("峡谷", "Ravine")
+                }
+                if (thickness != null) {
+                    val w = String.format(java.util.Locale.US, "%.1f", thickness)
+                    if (zh) "$base（宽度 $w）" else "$base (Width: $w)"
+                } else base
+            }
             else -> if (zh) k.zhName else k.enName
         }
     }
