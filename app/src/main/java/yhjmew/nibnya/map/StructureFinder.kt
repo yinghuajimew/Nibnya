@@ -202,7 +202,12 @@ object StructureFinder {
         PILLAGER_OUTPOST("pillagerOutpost", 165745296, 80, 24, false, zhName = "掠夺者前哨站", enName = "Pillager Outpost",
             biomes = intArrayOf(1, 2, 17, 35, 36, 5, 19, 12, 30, 31, 32, 33, 160, 161, 179)),
         ANCIENT_CITY("ancientCity", 20083232, 24, 8, false, zhName = "远古城市", enName = "Ancient City",
-            biomes = intArrayOf(183) /* deep_dark（原 190 不存在 → 永远不显示） */),
+            /*
+             * 2026-12-30：不要用 MapView 的「地表群系」过滤 —— deep_dark 是
+             * 地下群系，地表 biomeAt 永远查不到它，会把所有远古城市筛掉。
+             * 真正的判定在 find() 里：biomeAt(chunk*16, -27, chunk*16) == 183。
+             */
+            biomes = intArrayOf()),
         TRAIL_RUIN("trailRuin", 83469867, 34, 8, true, zhName = "古迹废墟", enName = "Trail Ruin",
             biomes = intArrayOf(5, 30, 32, 160, 155, 21) /* Chunkbase Cu：taiga/snowy_taiga/old_growth_pine_taiga/old_growth_spruce_taiga/old_growth_birch_forest/jungle */),
         /*
