@@ -119,6 +119,88 @@ object MapSettingsUi {
             )
         }
 
+        // ── 默认传送 Y（2026-12-29）──
+        /*
+         * 没有 Y 的结构，传送指令默认用 `~`（玩家当前高度）。
+         * 用户也可以预先定一个固定 Y；这里存进 MapSettings.tpDefaultY，
+         * 弹窗里会用这个值，并提示「图片里用的是默认 Y」。
+         */
+        run {
+            val sp = root.findViewById<Spinner?>(R.id.sp_map_tp_default_y) ?: return@run
+            val btn = root.findViewById<Button?>(R.id.btn_custom_map_tp_default_y)
+            val playerLabel = ctx.getString(R.string.map_tp_y_player)
+            val presets = listOf(-64, 0, 33, 64, 80, 95, 100, 128, 160, 200, 256, 319)
+            fun rebuild() {
+                val cur = MapSettings.tpDefaultY(ctx)
+                val labels = ArrayList<String>(presets.size + 2)
+                val values = ArrayList<Int>(presets.size + 2)
+                labels.add(playerLabel); values.add(MapSettings.NO_TP_Y)
+                for (v in presets) { labels.add("$v"); values.add(v) }
+                if (cur != MapSettings.NO_TP_Y && cur !in presets) {
+                    labels.add("✎ $cur"); values.add(cur)
+                }
+                sp.adapter = ArrayAdapter(
+                    ctx, android.R.layout.simple_spinner_item, labels
+                ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+                sp.setSelection(values.indexOf(cur).coerceAtLeast(0), false)
+            }
+            rebuild()
+
+            var picked = false
+            sp.setOnTouchListener { _, _ -> picked = true; false }
+            sp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(
+                    p: AdapterView<*>?, v: android.view.View?, pos: Int, id: Long,
+                ) {
+                    if (!picked) return
+                    picked = false
+                    val cur = MapSettings.tpDefaultY(ctx)
+                    val values = ArrayList<Int>()
+                    values.add(MapSettings.NO_TP_Y)
+                    values.addAll(presets)
+                    if (cur != MapSettings.NO_TP_Y && cur !in presets) values.add(cur)
+                    val v2 = values.getOrNull(pos) ?: return
+                    MapSettings.setTpDefaultY(ctx, v2)
+                    onChange()
+                }
+
+                override fun onNothingSelected(p: AdapterView<*>?) {}
+            }
+
+            btn?.setOnClickListener {
+                val cur = MapSettings.tpDefaultY(ctx)
+                val et = android.widget.EditText(ctx).apply {
+                    inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                        android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+                    hint = ctx.getString(R.string.map_label_tp_default_y)
+                    if (cur != MapSettings.NO_TP_Y) setText(cur.toString())
+                }
+                yhjmew.nibnya.util.FontAlertDialog.DlgBuilder(ctx)
+                    .setTitle(R.string.map_tp_y_custom_title)
+                    .setView(et)
+                    .setPositiveButton(R.string.btn_confirm) { _, _ ->
+                        val s = et.text.toString().trim()
+                        val v = s.toIntOrNull()
+                        if (v == null || v < MapSettings.TP_Y_MIN || v > MapSettings.TP_Y_MAX) {
+                            android.widget.Toast.makeText(
+                                ctx, R.string.map_tp_y_invalid, android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                            return@setPositiveButton
+                        }
+                        MapSettings.setTpDefaultY(ctx, v)
+                        rebuild()
+                        onChange()
+                    }
+                    .setNeutralButton(R.string.map_tp_y_player) { _, _ ->
+                        MapSettings.setTpDefaultY(ctx, MapSettings.NO_TP_Y)
+                        rebuild()
+                        onChange()
+                    }
+                    .setNegativeButton(R.string.btn_cancel, null)
+                    .show()
+            }
+        }
+
         // ── 提示停留（秒）──
         // 0 表示不自动消失；用 bindPresetSpinner 会额外生成「✎ 7」这类
         // 自定义行，正好满足「玩家想要改多长就去编辑器改」的要求。

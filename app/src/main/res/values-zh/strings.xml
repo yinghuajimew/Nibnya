@@ -1528,4 +1528,9 @@ ID：%3$s
     <string name="map_repair_db_failed">数据库修复失败</string>
     <string name="audit_chunk_version">修改区块版本</string>
     <string name="audit_db_repair">修复数据库</string>
+    <string name="map_label_tp_default_y">默认传送 Y</string>
+    <string name="map_desc_tp_default_y">没有显示 Y 的结构，传送指令默认用 ~（按玩家当前高度）。这里设了值就改用它；有准确 Y 的结构（如矿脉）不受影响。</string>
+    <string name="map_tp_y_player">~（玩家当前高度）</string>
+    <string name="map_tp_y_custom_title">自定义默认传送 Y</string>
+    <string name="map_tp_y_invalid">Y 应在 -64 ~ 320 之间</string>
 </resources>

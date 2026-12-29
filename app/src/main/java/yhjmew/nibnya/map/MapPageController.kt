@@ -2621,6 +2621,30 @@ class MapPageController(
         } else {
             "$name (${f.x}, ${f.z})"
         }
+        /*
+         * 传送指令的 Y（2026-12-29）：
+         *   · 结构自己有准确 Y（地牢/矿脉/洞穴…）→ 用它的 Y
+         *   · 没有 Y → 设置里设了「默认传送 Y」就用那个值；
+         *              没设就用 `~`（按玩家当前高度，如 /tp @s 2712 ~ 5432）
+         *
+         * 以前这里兜底用玩家当前 Y，结果弹出来的指令里 Y 永远是
+         * 95/96（玩家站着的高度），看起来像「结构 Y 固定 95」的 bug。
+         */
+        val defaultY = MapSettings.tpDefaultY(act)
+        val tpY: String = when {
+            f.y != null -> f.y.toString()
+            defaultY != MapSettings.NO_TP_Y -> defaultY.toString()
+            else -> "~"
+        }
+
+        // ---- 可靠性提示（放在标题下方、按钮上方）----
+        val hints = ArrayList<String>()
+        hints += structureHints(f, zh)
+        if (f.y == null && defaultY != MapSettings.NO_TP_Y) {
+            hints += if (zh) "未显示 Y 的结构：传送指令使用默认 Y = $defaultY（可在设置里修改）"
+                     else "No Y shown: teleport command uses default Y = $defaultY (change in settings)"
+        }
+
         val actions = ArrayList<GridMenuDialog.Item>(3)
         actions += GridMenuDialog.Item(act.getString(R.string.map_menu_copy_coords)) {
             val text = if (f.y != null) "${f.x} ${f.y} ${f.z}" else "${f.x} ${f.z}"
@@ -2628,16 +2652,90 @@ class MapPageController(
             setStatus(act.getString(R.string.map_menu_coords_copied, text))
         }
         actions += GridMenuDialog.Item(act.getString(R.string.map_menu_tp_command)) {
-            /*
-             * 有 Y 用结构的 Y（直接传送到它那一层），没 Y 才退回
-             * 玩家当前的 Y。
-             */
-            val y = f.y ?: playerYForCommand()
-            val cmd = "/tp @s ${f.x} $y ${f.z}"
+            val cmd = "/tp @s ${f.x} $tpY ${f.z}"
             copyText(cmd)
             setStatus(act.getString(R.string.map_menu_cmd_copied, cmd))
         }
-        GridMenuDialog.show(act, title, actions)
+        GridMenuDialog.show(act, title, actions, hint = hints.joinToString("\n").ifBlank { null })
+    }
+
+    /**
+     * 结构可靠性提示（2026-12-29，照 Chunkbase seedmap 的标签）。
+     *
+     * 一个结构可能有多条：比如化石既有「很可能（19/20）」又有
+     * 「±8 方块」和「化石就在这块岩石的某个地方……」。返回空 = 不提示。
+     */
+    private fun structureHints(f: StructureFinder.Found, zh: Boolean): List<String> {
+        fun l(zhS: String, enS: String) = if (zh) zhS else enS
+        val k = f.kind
+        val out = ArrayList<String>(3)
+        when (k) {
+            StructureFinder.Kind.AMETHYST_GEODE -> out += l(
+                "很可能 · 大约九成存在于游戏中。",
+                "Likely · About 9 in 10 of these exist in-game.",
+            )
+            StructureFinder.Kind.DESERT_WELL -> out += l(
+                "很可能 · 有时在游戏内无法使用。",
+                "Likely · Sometimes missing in-game.",
+            )
+            StructureFinder.Kind.DUNGEON -> out += l(
+                "有可能 · 游戏中经常会出现缺失的情况，而且有些真正的地牢并没有显示出来。",
+                "Possible · Often missing in-game, and some real dungeons are not shown.",
+            )
+            StructureFinder.Kind.FOSSIL -> {
+                out += l(
+                    "很可能 · 大约 19/20 存在于游戏中。",
+                    "Likely · About 19 in 20 of these exist in-game.",
+                )
+                out += l("±8 方块", "±8 blocks")
+                out += l(
+                    "化石就在这块岩石的某个地方，具体位置尚不清楚。",
+                    "The fossil is somewhere in this chunk. The exact position is not known.",
+                )
+            }
+            StructureFinder.Kind.LAVA_POOL -> when (f.variant) {
+                "surface" -> out += l(
+                    "很可能 · 大约九成存在于游戏内，其余大多被附近的植物、积雪或沼泽水遮挡。",
+                    "Likely · About 9 in 10 of these exist in-game, the rest mostly blocked by nearby plants, snow or swamp water.",
+                )
+                "underground" -> out += l(
+                    "很可能 · 有时在游戏内无法使用。",
+                    "Likely · Sometimes missing in-game.",
+                )
+            }
+            StructureFinder.Kind.RUINED_PORTAL -> {
+                if (f.variant == "giant") {
+                    out += l(
+                        "Y 不可靠 · X 和 Z 是精确的。高度通常准确，但有时也会相差很大。",
+                        "Y unreliable · X and Z are exact. The height is usually right but sometimes far off.",
+                    )
+                }
+                out += l(
+                    "±24 方块 · 传送门位于该点每个方向 24 个方块范围内。",
+                    "±24 blocks · The portal is within 24 blocks of this point in each direction.",
+                )
+                out += l(
+                    "可能在地下 · 该入口可能完全位于地下。",
+                    "May be underground · The portal may be fully underground.",
+                )
+            }
+            StructureFinder.Kind.RUINED_PORTAL_NETHER -> out += l(
+                "±24 方块 · 传送门位于该点每个方向 24 个方块范围内。",
+                "±24 blocks · The portal is within 24 blocks of this point in each direction.",
+            )
+            StructureFinder.Kind.FOSSIL_NETHER -> {
+                out += l(
+                    "很可能 · 大约九成存在于游戏中，而一些真实的化石并未展示。",
+                    "Likely · About 9 in 10 of these exist in-game, and some real fossils are not shown.",
+                )
+                out += l(
+                    "高度通常准确无误或仅相差一格，但约有二十分之一的情况存在较大偏差。",
+                    "The height is usually right or one block off, but far off for about 1 in 20.",
+                )
+            }
+            else -> {}
+        }
+        return out
     }
 
     private fun showBlockMenu(blockX: Int, blockZ: Int) {

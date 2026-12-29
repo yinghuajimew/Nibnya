@@ -64,6 +64,14 @@ object GridMenuDialog {
         title: CharSequence,
         actions: List<Item>,
         onDismiss: (() -> Unit)? = null,
+        /**
+         * 标题下方的提示文字（2026-12-29）。
+         *
+         * 结构弹窗用：seedmap 的可靠性标签（很可能 / 有可能 / ±8 方块 /
+         * ±24 方块 / Y 不可靠 / 可能在地下……）。一个结构可能有多种提示，
+         * 用换行连起来；显示在标题与按钮网格之间、居中。
+         */
+        hint: CharSequence? = null,
     ): android.app.AlertDialog? {
         val ctx: Context = activity
         val prefs: SharedPreferences = (activity as? yhjmew.nibnya.MainActivity)?.prefs
@@ -91,8 +99,20 @@ object GridMenuDialog {
             text = title
             textSize = 15f
             setTextColor(textColor)
-            setPadding(dp(4), dp(4), dp(4), dp(10))
+            setPadding(dp(4), dp(4), dp(4), if (hint.isNullOrBlank()) dp(10) else dp(4))
         })
+
+        if (!hint.isNullOrBlank()) {
+            root.addView(TextView(ctx).apply {
+                text = hint
+                textSize = 12.5f
+                gravity = Gravity.CENTER_HORIZONTAL
+                setTextColor(textColor)
+                alpha = 0.75f
+                setLineSpacing(0f, 1.15f)
+                setPadding(dp(8), 0, dp(8), dp(10))
+            })
+        }
 
         val grid = GridLayout(ctx).apply {
             columnCount = 2

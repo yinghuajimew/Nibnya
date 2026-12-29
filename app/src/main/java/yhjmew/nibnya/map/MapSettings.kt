@@ -307,4 +307,33 @@ object MapSettings {
     fun setPreloadRadius(ctx: Context, radius: Int) {
         prefs(ctx).edit().putInt("preload_radius", radius).apply()
     }
+
+    // ── 结构传送指令的默认 Y（2026-12-29）──
+
+    /**
+     * 很多结构（Chunkbase 里本来就没有 Y）：种子推演给不出高度。
+     *
+     * 用户决定：
+     *   · 没有 Y 的结构，传送指令里用 `~`（按玩家当前高度）——
+     *     如 `/tp @s 2712 ~ 5432`
+     *   · 也可以在设置里预先设一个默认 Y；设了就优先用它
+     *     （仍然不会影响那些自己有准确 Y 的结构，比如矿脉）
+     *
+     * NO_TP_Y = 关闭（使用 ~）。
+     */
+    const val NO_TP_Y = -1000
+    const val TP_Y_MIN = -64
+    const val TP_Y_MAX = 320
+
+    fun tpDefaultY(ctx: Context): Int {
+        val v = prefs(ctx).getInt("tp_default_y", NO_TP_Y)
+        if (v == NO_TP_Y) return NO_TP_Y
+        return v.coerceIn(TP_Y_MIN, TP_Y_MAX)
+    }
+
+    fun setTpDefaultY(ctx: Context, y: Int) {
+        val v = if (y == NO_TP_Y) NO_TP_Y else y.coerceIn(TP_Y_MIN, TP_Y_MAX)
+        prefs(ctx).edit().putInt("tp_default_y", v).apply()
+    }
+
 }

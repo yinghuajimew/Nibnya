@@ -173,7 +173,7 @@ object StructureFinder {
         val maxTileSize: Int = 128,
     ) {
         VILLAGE("village", 10387312, 34, 8, false, zhName = "村庄", enName = "Village",
-            biomes = intArrayOf(1, 129, 2, 17, 35, 36, 163, 5, 19, 30, 31, 12, 179)),
+            biomes = intArrayOf(1, 129, 35, 12, 5, 19, 30, 31, 2, 177)),
         WITCH_HUT("witchHut", 14357617, 32, 8, true, zhName = "女巫小屋", enName = "Witch Hut",
             biomes = intArrayOf(6, 134)),
         DESERT_TEMPLE("desertTemple", 14357617, 32, 8, true, zhName = "沙漠神殿", enName = "Desert Temple",
@@ -192,19 +192,19 @@ object StructureFinder {
         RUINED_PORTAL_NETHER("ruinedPortalNether", 40552231, 25, 10, true, dim = 1,
             zhName = "废弃传送门（下界）", enName = "Ruined Portal (Nether)", maxTileSize = 32),
         SHIPWRECK("shipwreck", 165745295, 24, 4, true, zhName = "沉船", enName = "Shipwreck",
-            biomes = intArrayOf(16, 26, 25, 0, 24, 46, 49, 45, 48, 10, 50, 44), maxTileSize = 32),
+            biomes = intArrayOf(16, 26, 15, 0, 24, 46, 49, 45, 48, 10, 50, 44, 47), maxTileSize = 32),
         OCEAN_RUIN("oceanRuin", 14357621, 20, 8, true, zhName = "海底废墟", enName = "Ocean Ruin",
-            biomes = intArrayOf(0, 24, 44, 45, 46, 48, 49, 10, 50, 47), maxTileSize = 32),
+            biomes = intArrayOf(24, 47, 48, 49, 50) /* 只要深海系（浅海不该出现） */, maxTileSize = 32),
         OCEAN_MONUMENT("oceanMonument", 10387313, 32, 5, false, zhName = "海底神殿", enName = "Ocean Monument",
             biomes = intArrayOf(0, 24, 44, 45, 46, 48, 49, 10, 50, 47)),
         WOODLAND_MANSION("woodlandMansion", 10387319, 80, 20, false, zhName = "林地府邸", enName = "Woodland Mansion",
-            biomes = intArrayOf(4, 18, 27, 28, 29, 157, 132, 155, 156), maxTileSize = 256),
+            biomes = intArrayOf(29, 157, 186, 175, 174, 187, 189) /* 黑森林 + 苍白之园 */, maxTileSize = 256),
         PILLAGER_OUTPOST("pillagerOutpost", 165745296, 80, 24, false, zhName = "掠夺者前哨站", enName = "Pillager Outpost",
             biomes = intArrayOf(1, 2, 17, 35, 36, 5, 19, 12, 30, 31, 32, 33, 160, 161, 179)),
         ANCIENT_CITY("ancientCity", 20083232, 24, 8, false, zhName = "远古城市", enName = "Ancient City",
-            biomes = intArrayOf(190)),
+            biomes = intArrayOf(183) /* deep_dark（原 190 不存在 → 永远不显示） */),
         TRAIL_RUIN("trailRuin", 83469867, 34, 8, true, zhName = "古迹废墟", enName = "Trail Ruin",
-            biomes = intArrayOf(1, 5, 12, 30, 35, 36, 179, 163, 186, 192, 185)),
+            biomes = intArrayOf(5, 30, 32, 160, 155, 21) /* Chunkbase Cu：taiga/snowy_taiga/old_growth_pine_taiga/old_growth_spruce_taiga/old_growth_birch_forest/jungle */),
         /*
          * 废弃矿井：**不走区域网格**，是 carver RNG 逐区块判定
          * （2026-12-23 发现）。

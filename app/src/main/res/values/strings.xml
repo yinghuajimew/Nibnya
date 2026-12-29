@@ -1525,4 +1525,9 @@ Both ASCII and full-width commas, as well as line breaks, work as separators.</s
     <string name="map_repair_db_failed">Database repair failed</string>
     <string name="audit_chunk_version">Chunk version converted</string>
     <string name="audit_db_repair">Database repaired</string>
+    <string name="map_label_tp_default_y">Default teleport Y</string>
+    <string name="map_desc_tp_default_y">For structures without a Y, the teleport command uses ~ (player current height). A value set here overrides it; structures with an accurate Y (e.g. ore veins) are not affected.</string>
+    <string name="map_tp_y_player">~ (player current height)</string>
+    <string name="map_tp_y_custom_title">Custom default teleport Y</string>
+    <string name="map_tp_y_invalid">Y should be between -64 and 320</string>
 </resources>
