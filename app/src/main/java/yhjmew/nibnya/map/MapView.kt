@@ -2562,6 +2562,7 @@ class MapView @JvmOverloads constructor(
             if (needBio && seedSrc != null) {
                 val bkey = (seed xor (fx.toLong() shl 32) xor (fz.toLong() and 0xFFFFFFFFL))
                 bio = synchronized(structureBiomeCache) {
+                    if (structureBiomeCache.size > 16384) structureBiomeCache.clear()
                     structureBiomeCache.getOrPut(bkey) { seedSrc.biomeAt(fx, fz) }
                 }
                 if (k.biomes.isNotEmpty() && bio >= 0 && bio !in k.biomes) continue
@@ -2622,6 +2623,7 @@ class MapView @JvmOverloads constructor(
                     ((f.z shr 4).toLong() shl 20) xor
                     (typeIdx.toLong() shl 16) xor structureVer.code.toLong()
                 val vc = synchronized(villageCountCache) {
+                    if (villageCountCache.size > 8192) villageCountCache.clear()
                     villageCountCache.getOrPut(vkey) {
                         SeedTerrainSource.wasmVillageCounts(
                             seed, structureVer.code, f.x shr 4, f.z shr 4, typeIdx,
@@ -2732,6 +2734,7 @@ class MapView @JvmOverloads constructor(
         val b = if (bio >= 0) bio else 0
         val ck = ((cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)) xor (b.toLong() shl 48)
         return synchronized(oceanRuinSpecialCache) {
+            if (oceanRuinSpecialCache.size > 8192) oceanRuinSpecialCache.clear()
             oceanRuinSpecialCache.getOrPut(ck) {
                 StructureFinder.oceanRuinInfo(worldSeed ?: 0L, cx, cz, b)
             }
@@ -3076,6 +3079,24 @@ class MapView @JvmOverloads constructor(
     private val structureTileDone: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val structureTileInflight: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
+    /*
+     * 结构点缓存上限（2026-12-31）。
+     *
+     * 之前 structurePoints / structureTileDone 只增不减 —— 用户长时间
+     * 划图测试结构真实性时，几十种结构 × 成百上千个 256 方块瓦片
+     * 会一直堆在内存里（系统因此弹过「应用内存异常，持续运行可能
+     * 导致系统卡顿，建议退出应用」——那是手机系统提示，不是 App 弹窗）。
+     *
+     * 现在：超过 MAX_STRUCTURE_POINTS 时只保留当前视口外扩 1 瓦片的点，
+     * 其余连同去重键一起清掉，同时清空 structureTileDone，
+     * 之后回到旧区域会重新算。占用压在几 MB 以内。
+     */
+    private val MAX_STRUCTURE_POINTS = 20000
+    @Volatile private var structKeepX0 = Int.MIN_VALUE
+    @Volatile private var structKeepX1 = Int.MAX_VALUE
+    @Volatile private var structKeepZ0 = Int.MIN_VALUE
+    @Volatile private var structKeepZ1 = Int.MAX_VALUE
+
     /** 缓存签名：种子|维度|版本|筛选|排除。变了就清空上面所有缓存。 */
     private var structureCacheSig: String = ""
 
@@ -3107,6 +3128,25 @@ class MapView @JvmOverloads constructor(
             clearStructureCache()
             structureFindKey = null
         }
+    }
+
+    /** 结构点/瓦片缓存超限时，只留当前视口附近的点（2026-12-31）。 */
+    private fun trimStructurePoints() {
+        val kx0 = structKeepX0; val kx1 = structKeepX1
+        val kz0 = structKeepZ0; val kz1 = structKeepZ1
+        val kept = ArrayList<StructureFinder.Found>(structurePoints.size)
+        for (f in structurePoints) {
+            if (f.x in kx0..kx1 && f.z in kz0..kz1) kept.add(f)
+        }
+        structurePoints = kept
+        structurePointKeys.clear()
+        for (f in kept) structurePointKeys.add(structurePointKey(f))
+        /*
+         * 已完成的瓦片标记也清掉：回到旧区域时重新算，
+         * 避免 structureTileDone 这个字符串集合无限增长。
+         */
+        structureTileDone.clear()
+        post { invalidate() }
     }
 
     private fun structurePointKey(f: StructureFinder.Found): Long =
@@ -3142,6 +3182,11 @@ class MapView @JvmOverloads constructor(
         val x1 = kotlin.math.ceil(centerX + halfW).toInt()
         val z0 = floor(centerZ - halfH).toInt()
         val z1 = kotlin.math.ceil(centerZ + halfH).toInt()
+        // 裁剪结构点时保留的范围：视口外扩 1 个瓦片（256 方块）
+        structKeepX0 = x0 - 256
+        structKeepX1 = x1 + 256
+        structKeepZ0 = z0 - 256
+        structKeepZ1 = z1 + 256
 
         val dim = structureDim
         val ver = structureVer
@@ -3219,7 +3264,11 @@ class MapView @JvmOverloads constructor(
                         }
                         if (added) {
                             structurePoints = pl
-                            post { invalidate() }
+                            if (pl.size > MAX_STRUCTURE_POINTS) {
+                                trimStructurePoints()
+                            } else {
+                                post { invalidate() }
+                            }
                         }
                     }
                 }

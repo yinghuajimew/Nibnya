@@ -3300,6 +3300,7 @@ class MapPageController(
                     mapView?.structureVer = effectiveStructureVer()
                     mapView?.showStructures = structuresOn
                     mapView?.setStructureFilter(effectiveStructureFilter(), structureFilterExclude)
+                    mapView?.clearStructureCacheNow()
                     // 维度切换后 chip 上的「结构 N 种」要换成目标维度的筛选状态
                     applyChips()
                     syncPlayerMarker()
@@ -4840,6 +4841,7 @@ class MapPageController(
             structureFilterTouchedByDim.clear()
             mapView?.showStructures = false
             mapView?.setStructureFilter(emptySet(), false)
+            mapView?.clearStructureCacheNow()
             applyChips()
         }
         mapView?.setEntities(emptyList())
