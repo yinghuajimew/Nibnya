@@ -113,13 +113,10 @@
         android:visibility="gone">
 
         <!--
-          玩家坐标提示 + 步长单位下拉（2026-12-20）。
-
-          用户原话：「只需要放下拉就行了，不放跳转按钮，因为毕竟使用也比较少」。
-          所以这里只有一个下拉，没有「跳转」按钮 —— 传送直接点地图。
-
-          下拉决定下面那 6 个 ± 按钮一次走多少：单层 = 1，分区 = 16。
-          默认「分区」（用户指定）。
+          玩家坐标行 + 传送步进 chip（2026-12-31 合并）。
+          用户：「可以把那个移到那里，而不用再多占一小行，这样子还能多出来
+          一点空间」—— 把 chip 并到「玩家 → (x, y, z)」这一行右边，
+          去掉原来单独占一行的提示。
         -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -129,17 +126,19 @@
             android:orientation="horizontal">
 
             <TextView
+                android:id="@+id/tv_drawer_player_line"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="@string/map_drawer_coords_hint"
-                android:textColor="@color/c_map_text_faint"
-                android:textSize="10.5sp" />
+                android:layout_height="wrap_content"
+                android:text="@string/map_player_line_empty"
+                android:textColor="@color/c_map_text_dim"
+                android:textSize="11.5sp" />
 
             <TextView
                 android:id="@+id/tv_axis_step_unit"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
                 android:background="@drawable/bg_map_chip_off"
                 android:clickable="true"
                 android:focusable="true"
@@ -152,24 +151,6 @@
                 android:textColor="@color/c_link_lang"
                 android:textSize="11sp" />
         </LinearLayout>
-
-        <!--
-          当前将传送到的坐标（2026-12-20 从底部挪上来）。
-
-          用户原话：「当点击传送玩家的时候，可以把这个给他移到那里去，
-          或者用户手动进行移动玩家这样子也方便看，不用说放在那里」。
-
-          放在输入框正上方：改数字时眼睛就在这一带，不用往下找。
-          三个框任意一个变化都会立刻刷新这一行。
-        -->
-        <TextView
-            android:id="@+id/tv_drawer_player_line"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="@string/map_player_line_empty"
-            android:textColor="@color/c_map_text_dim"
-            android:textSize="11.5sp" />
 
         <!-- 三轴：每列 = 轴名 + 输入框 + 一对步进键 -->
         <LinearLayout

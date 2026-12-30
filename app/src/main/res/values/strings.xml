@@ -1078,9 +1078,9 @@ If the game uses a non-standard location, use "Custom path" instead.</string>
     <string name="map_box_crosshair">Center crosshair</string>
     <string name="map_desc_crosshair">Shows a crosshair at the center of the map. When on, a long-press near the crosshair acts on the block the crosshair points at instead of where your finger landed. Off by default.</string>
     <string name="teleport_title">Jump to position</string>
-    <string name="teleport_unit_title">Step unit</string>
-    <string name="teleport_unit_single">Single layer</string>
-    <string name="teleport_unit_chunk">Chunk</string>
+    <string name="teleport_unit_title">Teleport step</string>
+    <string name="teleport_unit_single">Per block</string>
+    <string name="teleport_unit_chunk">Per chunk</string>
     <string name="teleport_preview_real">Real pos: %1$d, %2$d, %3$d</string>
     <string name="teleport_preview_chunk">Chunk pos: %1$d, %2$d, %3$d</string>
     <string name="teleport_preview_scale">Overworld-Nether scale: (1:%1$d)</string>

@@ -1081,9 +1081,9 @@ ID：%3$s
     <string name="map_box_crosshair">屏幕中心十字</string>
     <string name="map_desc_crosshair">在地图正中显示一个十字。开启后长按十字附近，操作的是十字指着的那个方块，而不是手指压到的位置；关闭时（默认）长按哪里就是哪里</string>
     <string name="teleport_title">跳转坐标</string>
-    <string name="teleport_unit_title">步长单位</string>
-    <string name="teleport_unit_single">单层</string>
-    <string name="teleport_unit_chunk">分区</string>
+    <string name="teleport_unit_title">传送步进</string>
+    <string name="teleport_unit_single">按每格方块传送</string>
+    <string name="teleport_unit_chunk">按区块传送</string>
     <string name="teleport_preview_real">真实坐标：%1$d, %2$d, %3$d</string>
     <string name="teleport_preview_chunk">区块坐标：%1$d, %2$d, %3$d</string>
     <string name="teleport_preview_scale">主世界-下界比例：(1:%1$d)</string>

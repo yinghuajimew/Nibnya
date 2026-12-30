@@ -2152,9 +2152,13 @@ class MapPageController(
 
         /*
          * 先记下「改动前」的状态，保存成功后压入撤销栈（2026-12-20）。
-         * 记录必须在写之前 —— 写完之后读到的就是新值了。
+         * 记录必须用**会话里已保存的旧位置**，不能用 playerBase()：
+         * playerBase() 会优先返回 pendingPos（这次要保存的新位置），
+         * 之前就是这么写的 → 撤销栈记成了新坐标，点撤销等于原地不动。
+         * 用户原话：「当点击传送，玩家也记入在撤销当中，随时可以撤回
+         * 上次的传送点以及再次撤回上次的传送点」。
          */
-        val beforePos = playerBase()?.let {
+        val beforePos = s.playerPos?.let {
             Triple(it.x.toInt(), it.y.toInt(), it.z.toInt())
         }
         val beforeSpawn = try {
