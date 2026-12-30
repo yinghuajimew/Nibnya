@@ -113,10 +113,8 @@
         android:visibility="gone">
 
         <!--
-          玩家坐标行 + 传送步进 chip（2026-12-31 合并）。
-          用户：「可以把那个移到那里，而不用再多占一小行，这样子还能多出来
-          一点空间」—— 把 chip 并到「玩家 → (x, y, z)」这一行右边，
-          去掉原来单独占一行的提示。
+          玩家 + 重生点同一行，传送步进 chip 在右侧（2026-12-31）。
+          用户：「把玩家和出生点放在一行」。
         -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -125,14 +123,29 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/tv_drawer_player_line"
+            <LinearLayout
                 android:layout_width="0dp"
-                android:layout_weight="1"
                 android:layout_height="wrap_content"
-                android:text="@string/map_player_line_empty"
-                android:textColor="@color/c_map_text_dim"
-                android:textSize="11.5sp" />
+                android:layout_weight="1"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tv_drawer_player_line"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/map_player_line_empty"
+                    android:textColor="@color/c_map_text_dim"
+                    android:textSize="11.5sp" />
+
+                <TextView
+                    android:id="@+id/tv_drawer_spawn_line"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:textColor="@color/c_map_text_dim"
+                    android:textSize="11.5sp"
+                    android:visibility="gone" />
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/tv_axis_step_unit"
@@ -153,12 +166,11 @@
         </LinearLayout>
 
         <!--
-          重生点 → (x, y, z)（2026-12-31 从底部挪到玩家坐标旁边）。
-          用户：「不止传送玩家这个设置出生点也有，也可以放在和玩家位置旁边」。
-          优先显示未保存的 pendingSpawn，没有就显示存档里的出生点。
+          待保存提示行（2026-12-31）：玩家/重生点下面一行。
+          按修改先后顺序显示「玩家位置待保存」「出生点设置待保存」。
         -->
         <TextView
-            android:id="@+id/tv_drawer_spawn_line"
+            android:id="@+id/tv_drawer_pending_inline"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
@@ -564,32 +576,6 @@
                 android:textSize="11.5sp" />
         </LinearLayout>
 
-        <!--
-          未保存改动（2026-12-09）。
-          没有改动时整行不出现 —— 常显「0 项」只是噪音。
-        -->
-        <LinearLayout
-            android:id="@+id/row_drawer_pending"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:visibility="gone">
-
-            <TextView
-                android:id="@+id/tv_drawer_pending"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="@color/c_map_text_dim"
-                android:textSize="11.5sp" />
-
-            <Space
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
-
-                    </LinearLayout>
 
     </LinearLayout>
 </LinearLayout>

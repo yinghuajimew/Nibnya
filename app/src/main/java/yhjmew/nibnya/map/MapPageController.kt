@@ -98,12 +98,13 @@ class MapPageController(
     private val btnFit: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_fit)
     private val btnJump: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_jump)
     private val btnSave: TextView? = activity.findViewById(R.id.btn_map_save)
-    private val rowPending: android.view.View? = activity.findViewById(R.id.row_drawer_pending)
-    private val tvPending: TextView? = activity.findViewById(R.id.tv_drawer_pending)
+
     private val tvPlayerLine: TextView? =
         activity.findViewById(R.id.tv_drawer_player_line)
     private val tvSpawnLine: TextView? =
         activity.findViewById(R.id.tv_drawer_spawn_line)
+    private val tvPendingInline: TextView? =
+        activity.findViewById(R.id.tv_drawer_pending_inline)
     private val btnMapUndo: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_undo)
     private val btnMapRedo: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_redo)
 
@@ -1256,6 +1257,15 @@ class MapPageController(
     /** 未保存的重生点改动：(x, y, z)；null = 没改。 */
     private var pendingSpawn: Triple<Int, Int, Int>? = null
 
+    /**
+     * 未保存项的出现顺序（2026-12-31）。
+     *
+     * 用户：「如果用户是先修改出生点，然后再修改玩家，那么就这样显示
+     * 『玩家位置待保存   出生点设置待保存』就按照谁先来的顺序」。
+     * 存 "pos" / "spawn"，首次修改时加进来，保存或清空时移除。
+     */
+    private val pendingOrder = ArrayList<String>(2)
+
     /* ── 撤销 / 重做（2026-12-20）────────────────────────────
      *
      * 用户原话：「在地图上修改的任何一步，比如说传送玩家或者是说修改
@@ -1364,7 +1374,13 @@ class MapPageController(
     }
 
     /** 记录一次改动：更新标记、输入框、保存按钮。 */
+    /** 记下某类改动首次出现的顺序（2026-12-31，见 pendingOrder）。 */
+    private fun markPendingFirst(tag: String) {
+        if (!pendingOrder.contains(tag)) pendingOrder.add(tag)
+    }
+
     private fun applyPending(pos: MapPlayerPos.Pos) {
+        if (pendingPos == null) markPendingFirst("pos")
         pendingPos = pos.copy(
             x = pos.x.coerceIn(-WORLD_LIMIT.toDouble(), WORLD_LIMIT.toDouble()),
             z = pos.z.coerceIn(-WORLD_LIMIT.toDouble(), WORLD_LIMIT.toDouble()),
@@ -1382,11 +1398,8 @@ class MapPageController(
         val dirty = count > 0
         btnSave?.visibility =
             if (dirty) android.view.View.VISIBLE else android.view.View.GONE
-        /*
-         * 重生点行挪到玩家坐标旁边（2026-12-31）。
-         * 用户：「不止传送玩家这个设置出生点也有，也可以放在和玩家位置旁边」。
-         * 有 pendingSpawn 显示待保存目标；否则显示存档里的 Spawn。
-         */
+
+        // 玩家/重生点行：有 pendingSpawn 显示待保存目标；否则显示存档 Spawn
         val spawnPos = pendingSpawn ?: session?.spawnPoint()
         if (spawnPos != null) {
             tvSpawnLine?.visibility = android.view.View.VISIBLE
@@ -1397,14 +1410,35 @@ class MapPageController(
         } else {
             tvSpawnLine?.visibility = android.view.View.GONE
         }
+
         /*
-         * 底部 rowPending 只留「玩家位置待保存」；重生点已经在上方常显。
+         * 待保存提示行（2026-12-31）：
+         * 玩家/重生点下面一行，按修改先后顺序显示
+         *   「玩家位置待保存」「出生点设置待保存」
+         * 用户：「如果用户是先修改出生点，然后再修改玩家，那么就这样显示
+         *   『玩家位置待保存   出生点设置待保存』就按照谁先来的顺序」。
          */
-        val bottomDirty = pendingPos != null
-        rowPending?.visibility =
-            if (bottomDirty) android.view.View.VISIBLE else android.view.View.GONE
-        if (bottomDirty) {
-            tvPending?.text = activity.getString(R.string.map_pending_player_only)
+        if (dirty) {
+            val parts = ArrayList<String>(2)
+            for (tag in pendingOrder) {
+                if (tag == "pos" && pendingPos != null) {
+                    parts += activity.getString(R.string.map_pending_player_only)
+                } else if (tag == "spawn" && pendingSpawn != null) {
+                    parts += activity.getString(R.string.map_pending_spawn_only)
+                }
+            }
+            // 兜底：万一顺序表缺项，按 pos 再 spawn 补上
+            if (pendingPos != null && !parts.contains(activity.getString(R.string.map_pending_player_only))) {
+                parts.add(0, activity.getString(R.string.map_pending_player_only))
+            }
+            if (pendingSpawn != null && !parts.contains(activity.getString(R.string.map_pending_spawn_only))) {
+                parts += activity.getString(R.string.map_pending_spawn_only)
+            }
+            tvPendingInline?.visibility = android.view.View.VISIBLE
+            tvPendingInline?.text = parts.joinToString("   ")
+        } else {
+            tvPendingInline?.visibility = android.view.View.GONE
+            tvPendingInline?.text = ""
         }
     }
 
@@ -1413,6 +1447,7 @@ class MapPageController(
         if (pendingPos == null && pendingSpawn == null) return
         pendingPos = null
         pendingSpawn = null
+        pendingOrder.clear()
         refreshAxisLabels()
         syncPlayerMarker()
         updateDirtyUi()
@@ -2133,6 +2168,7 @@ class MapPageController(
          * 先落一个即时值让界面不卡，后台算完再覆盖。
          */
         val y = baseY()
+        if (pendingSpawn == null) markPendingFirst("spawn")
         pendingSpawn = Triple(blockX, y, blockZ)
         updateDirtyUi()
         setStatus(
@@ -2213,9 +2249,13 @@ class MapPageController(
                     )
                     redoStack.clear()
                 }
-                if (spawn != null) pendingSpawn = null
+                if (spawn != null) {
+                    pendingSpawn = null
+                    pendingOrder.remove("spawn")
+                }
                 if (pos != null) {
                     pendingPos = null
+                    pendingOrder.remove("pos")
                     s.setPlayerPos(pos.x, pos.z, pos.y, currentDim)
                 }
                 refreshAxisLabels()
@@ -2986,12 +3026,12 @@ class MapPageController(
         val uniq = chunks.distinct()
         if (uniq.isEmpty()) return
         val isSingle = uniq.size == 1
-        val msgRes = if (isSingle) R.string.map_delete_chunk_confirm_msg
-                     else R.string.map_delete_chunks_confirm_msg
+        // 无论单块还是多块都明确说出要删几个（2026-12-31 用户反馈）
         val msg = if (isSingle) {
-            act.getString(msgRes, uniq[0].first, uniq[0].second)
+            act.getString(R.string.map_delete_chunk_confirm_msg, uniq[0].first, uniq[0].second) +
+                "\n" + act.getString(R.string.map_delete_chunk_count_line, 1)
         } else {
-            act.getString(msgRes, uniq.size)
+            act.getString(R.string.map_delete_chunks_confirm_msg, uniq.size)
         }
         FontAlertDialog.DlgBuilder(act)
             .setTitle(act.getString(R.string.map_delete_chunk_confirm_title))
@@ -4433,7 +4473,7 @@ class MapPageController(
         actions += act.getString(R.string.map_selection_fit) to { doSelectionFit() }
         actions += act.getString(R.string.map_selection_copy_list) to { doSelectionCopy() }
         actions += act.getString(R.string.map_more_set_biome) to { doSelectionBiome() }
-        actions += act.getString(R.string.map_selection_delete_biome_chunks) to {
+        actions += act.getString(R.string.map_selection_delete_biome_chunks, n) to {
             confirmDeleteChunks(mv.selectedChunksSnapshot())
         }
         actions += act.getString(R.string.map_selection_clear) to { doSelectionClear() }
@@ -5154,6 +5194,7 @@ class MapPageController(
         // 会话没了，草稿位置也失去意义（世界可能已经换掉）
         pendingPos = null
         pendingSpawn = null
+        pendingOrder.clear()
         updateDirtyUi()
 
         // 换世界后旧的高亮也没意义，清掉免得下次进来一片灰
