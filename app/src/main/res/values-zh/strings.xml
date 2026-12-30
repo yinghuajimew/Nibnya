@@ -1546,4 +1546,16 @@ ID：%3$s
     <string name="map_jump_invalid">请输入有效的数字</string>
     <string name="map_jump_done">已跳转到 (%1$d, %2$d)</string>
     <string name="map_jump_tp_ok">已跳转并把 (%1$d, %2$d) 设为传送目标</string>
+    <string name="map_menu_delete_chunk">删除区块</string>
+    <string name="map_selection_delete_biome_chunks">删除选中区块</string>
+    <string name="map_delete_chunk_confirm_title">删除区块</string>
+    <string name="map_delete_chunk_confirm_msg">确定删除区块 (%1$d, %2$d) 吗？
+删除后游戏会在下次进入时重新生成该区块。
+此操作可以在撤销中撤回。</string>
+    <string name="map_delete_chunks_confirm_msg">确定删除选中的 %1$d 个区块吗？
+删除后游戏会在下次进入时重新生成这些区块。
+此操作可以在撤销中撤回。</string>
+    <string name="map_delete_chunk_done">已删除区块（可撤销）</string>
+    <string name="map_delete_chunk_failed">删除区块失败</string>
+    <string name="map_delete_chunk_nothing">该区块没有可删除的数据</string>
 </resources>

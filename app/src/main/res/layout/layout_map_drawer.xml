@@ -152,6 +152,20 @@
                 android:textSize="11sp" />
         </LinearLayout>
 
+        <!--
+          重生点 → (x, y, z)（2026-12-31 从底部挪到玩家坐标旁边）。
+          用户：「不止传送玩家这个设置出生点也有，也可以放在和玩家位置旁边」。
+          优先显示未保存的 pendingSpawn，没有就显示存档里的出生点。
+        -->
+        <TextView
+            android:id="@+id/tv_drawer_spawn_line"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textColor="@color/c_map_text_dim"
+            android:textSize="11.5sp"
+            android:visibility="gone" />
+
         <!-- 三轴：每列 = 轴名 + 输入框 + 一对步进键 -->
         <LinearLayout
             android:layout_width="match_parent"

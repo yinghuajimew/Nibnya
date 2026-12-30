@@ -2018,7 +2018,8 @@ class MapView @JvmOverloads constructor(
             // 尺寸标签（按区块算，因为最终选中的是区块）
             val ccx = (maxOf(fx, tx) shr 4) - (minOf(fx, tx) shr 4) + 1
             val ccz = (maxOf(fz, tz) shr 4) - (minOf(fz, tz) shr 4) + 1
-            val label = "$ccx × $ccz 区块"
+            val label = if (resources.configuration.locales[0].language == "zh")
+                "$ccx × $ccz 区块" else "$ccx × $ccz chunks"
             val tw = selLabelPaint.measureText(label)
             val pad = 4f * density
             val lh = selLabelPaint.textSize + pad * 2

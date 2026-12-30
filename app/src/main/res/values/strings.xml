@@ -1543,4 +1543,16 @@ Both ASCII and full-width commas, as well as line breaks, work as separators.</s
     <string name="map_jump_invalid">Please enter a valid number</string>
     <string name="map_jump_done">Jumped to (%1$d, %2$d)</string>
     <string name="map_jump_tp_ok">Jumped to (%1$d, %2$d) and set as teleport target</string>
+    <string name="map_menu_delete_chunk">Delete chunk</string>
+    <string name="map_selection_delete_biome_chunks">Delete selected chunks</string>
+    <string name="map_delete_chunk_confirm_title">Delete chunk</string>
+    <string name="map_delete_chunk_confirm_msg">Delete chunk (%1$d, %2$d)?
+The game will regenerate it next time it loads this area.
+This can be undone.</string>
+    <string name="map_delete_chunks_confirm_msg">Delete the %1$d selected chunks?
+The game will regenerate them next time it loads this area.
+This can be undone.</string>
+    <string name="map_delete_chunk_done">Chunk deleted (can be undone)</string>
+    <string name="map_delete_chunk_failed">Failed to delete chunk</string>
+    <string name="map_delete_chunk_nothing">Nothing to delete in this chunk</string>
 </resources>

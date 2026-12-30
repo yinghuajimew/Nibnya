@@ -102,6 +102,8 @@ class MapPageController(
     private val tvPending: TextView? = activity.findViewById(R.id.tv_drawer_pending)
     private val tvPlayerLine: TextView? =
         activity.findViewById(R.id.tv_drawer_player_line)
+    private val tvSpawnLine: TextView? =
+        activity.findViewById(R.id.tv_drawer_spawn_line)
     private val btnMapUndo: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_undo)
     private val btnMapRedo: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_redo)
 
@@ -218,6 +220,14 @@ class MapPageController(
 
     /** 当前维度（0 主世界 / 1 下界 / 2 末地）。 */
     private var currentDim: Int = MapSettings.DIM_OVERWORLD
+
+    /**
+     * 下次 openWorld 时是否把维度重置回主世界（2026-12-31）。
+     *
+     * 用户要求重新选择存档时默认回主世界；但内部 reloadMap（删区块、
+     * 改群系、区块修复后刷新）也在调 openWorld，那些不该改变维度。
+     */
+    private var resetDimOnOpen = true
 
     /** 当前世界目录。null = 主页还没打开世界。 */
     private var folder: String? = null
@@ -451,6 +461,7 @@ class MapPageController(
                 folder = f
                 updateWorldLabel()
                 if (changed) {
+                    resetDimOnOpen = true
                     activity.lifecycleScope.launch {
                         dropSessionAndWait()
                         if (visible && folder == f && f != null) openWorld()
@@ -1261,6 +1272,11 @@ class MapPageController(
         val kind: Int,
         val x: Int, val y: Int, val z: Int,
         val dim: Int,
+        /**
+         * 删除区块的撤销数据（2026-12-31）：每个区块的 (cx, cz, 键值快照)。
+         * 其它 kind 为空。
+         */
+        val chunkSnapshots: List<Triple<Int, Int, List<Pair<ByteArray, ByteArray>>>> = emptyList(),
     )
 
     private val undoStack = ArrayDeque<UndoStep>()
@@ -1269,6 +1285,7 @@ class MapPageController(
     /** [UndoStep.kind] 的取值（2026-12-20）。 */
     private val UNDO_PLAYER = 0
     private val UNDO_SPAWN = 1
+    private val UNDO_CHUNK_DELETE = 2
 
     /**
      * 当前维度真实存在的区块（已排序）。
@@ -1365,33 +1382,29 @@ class MapPageController(
         val dirty = count > 0
         btnSave?.visibility =
             if (dirty) android.view.View.VISIBLE else android.view.View.GONE
+        /*
+         * 重生点行挪到玩家坐标旁边（2026-12-31）。
+         * 用户：「不止传送玩家这个设置出生点也有，也可以放在和玩家位置旁边」。
+         * 有 pendingSpawn 显示待保存目标；否则显示存档里的 Spawn。
+         */
+        val spawnPos = pendingSpawn ?: session?.spawnPoint()
+        if (spawnPos != null) {
+            tvSpawnLine?.visibility = android.view.View.VISIBLE
+            tvSpawnLine?.text = activity.getString(
+                R.string.map_pending_spawn,
+                spawnPos.first, spawnPos.second, spawnPos.third,
+            )
+        } else {
+            tvSpawnLine?.visibility = android.view.View.GONE
+        }
+        /*
+         * 底部 rowPending 只留「玩家位置待保存」；重生点已经在上方常显。
+         */
+        val bottomDirty = pendingPos != null
         rowPending?.visibility =
-            if (dirty) android.view.View.VISIBLE else android.view.View.GONE
-        if (dirty) {
-            /*
-             * 显示**改了什么**，而不只是「N 项」（2026-12-13）。
-             *
-             * 用户改了玩家位置和重生点，界面上只有「待保存 2 项」，
-             * 点保存前根本不知道要写什么。批处理的价值在于「确认」，
-             * 看不见内容就没法确认。
-             */
-            val parts = ArrayList<String>(2)
-            // 玩家位置不再出现在这里 —— 它在输入框上方常显（2026-12-20）
-            pendingSpawn?.let { s ->
-                parts += activity.getString(
-                    R.string.map_pending_spawn,
-                    s.first, s.second, s.third,
-                )
-            }
-            /*
-             * 只有玩家位置待保存时 parts 是空的 ——
-             * 那一行会显示成一条空条（有 padding 但没字），很怪。
-             * 这时改显示「玩家位置待保存」。
-             */
-            if (parts.isEmpty() && pendingPos != null) {
-                parts += activity.getString(R.string.map_pending_player_only)
-            }
-            tvPending?.text = parts.joinToString("\n")
+            if (bottomDirty) android.view.View.VISIBLE else android.view.View.GONE
+        if (bottomDirty) {
+            tvPending?.text = activity.getString(R.string.map_pending_player_only)
         }
     }
 
@@ -1904,26 +1917,37 @@ class MapPageController(
             setPadding(dp(20), dp(8), dp(20), dp(4))
         }
 
-        // 模式切换
-        val rowMode = android.widget.LinearLayout(act).apply {
-            orientation = android.widget.LinearLayout.HORIZONTAL
-        }
+        // 模式切换：竖着放两个 RadioButton（2026-12-31）。
+        /*
+         * 之前是横向 RadioGroup，英文 "By chunk coordinates" 在窄宽度里
+         * 换行后第二行被裁掉（用户截图：「剩下的另一半文本看不见」）。
+         * 改成纵向、每个占满宽度、支持多行 —— 长文案不会再被截。
+         */
         val rbBlock = android.widget.RadioButton(act).apply {
             text = act.getString(R.string.map_jump_block_mode)
             id = android.view.View.generateViewId()
+            textSize = 14f
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
         }
         val rbChunk = android.widget.RadioButton(act).apply {
             text = act.getString(R.string.map_jump_chunk_mode)
             id = android.view.View.generateViewId()
+            textSize = 14f
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
         }
         val rgMode = android.widget.RadioGroup(act).apply {
-            orientation = android.widget.RadioGroup.HORIZONTAL
+            orientation = android.widget.RadioGroup.VERTICAL
             addView(rbBlock)
             addView(rbChunk)
         }
         rgMode.check(if (chunkMode) rbChunk.id else rbBlock.id)
-        rowMode.addView(rgMode)
-        root.addView(rowMode)
+        root.addView(rgMode)
 
         val inputLabel = android.widget.TextView(act).apply {
             textSize = 12f
@@ -2288,6 +2312,7 @@ class MapPageController(
                         s.setPlayerPos(step.x.toDouble(), step.z.toDouble(), step.y.toDouble(), currentDim)
                         refreshAxisLabels()
                         syncPlayerMarker()
+                        updateDirtyUi()
                     }
                     onDone(ok)
                 }
@@ -2297,7 +2322,25 @@ class MapPageController(
                 vm.writeSpawnPoint(
                     activity, s.worldFolder, java.io.File(datPath),
                     step.x, step.y, step.z,
-                ) { onDone(it) }
+                ) { ok ->
+                    if (ok) {
+                        updateDirtyUi()
+                    }
+                    onDone(ok)
+                }
+            }
+            UNDO_CHUNK_DELETE -> {
+                /*
+                 * 恢复被删掉的区块键（2026-12-31）。写回真存档后重载
+                 * 地图会话，让画面重新出现这些区块。
+                 */
+                vm.restoreChunkSnapshots(
+                    activity, s.worldFolder, step.chunkSnapshots,
+                    step.dim, s.workDir.absolutePath,
+                ) { ok, _ ->
+                    if (ok) reloadMap()
+                    onDone(ok)
+                }
             }
             else -> onDone(false)
         }
@@ -2927,16 +2970,83 @@ class MapPageController(
         return out
     }
 
+    /**
+     * 删除区块（2026-12-31）：长按单区块 / 多选选区共用。
+     *
+     * 用户要求：二次弹窗确认防误删，且删除操作可撤销。
+     * 流程：
+     *   1. 确认框（单块显示坐标；多块显示数量）
+     *   2. 从会话工作库快照这些区块的所有键（撤销用）
+     *   3. vm.deleteChunks 写回真存档（一次复制），成功后把快照压入撤销栈
+     *   4. reloadMap() 让地图重读会话（游戏下次进入会重新生成）
+     */
+    private fun confirmDeleteChunks(chunks: List<Pair<Int, Int>>) {
+        val act = activity
+        val s = session ?: return
+        val uniq = chunks.distinct()
+        if (uniq.isEmpty()) return
+        val isSingle = uniq.size == 1
+        val msgRes = if (isSingle) R.string.map_delete_chunk_confirm_msg
+                     else R.string.map_delete_chunks_confirm_msg
+        val msg = if (isSingle) {
+            act.getString(msgRes, uniq[0].first, uniq[0].second)
+        } else {
+            act.getString(msgRes, uniq.size)
+        }
+        FontAlertDialog.DlgBuilder(act)
+            .setTitle(act.getString(R.string.map_delete_chunk_confirm_title))
+            .setMessage(msg)
+            .setPositiveButton(act.getString(R.string.btn_delete)) { _, _ ->
+                activity.lifecycleScope.launch {
+                    setStatus(act.getString(R.string.map_tp_in_progress))
+                    val snapshots = withContext(Dispatchers.IO) {
+                        try {
+                            uniq.map { (cx, cz) ->
+                                Triple(cx, cz, s.snapshotChunkForDelete(cx, cz, currentDim))
+                            }
+                        } catch (_: Throwable) {
+                            emptyList()
+                        }
+                    }
+                    if (snapshots.all { it.third.isEmpty() }) {
+                        setStatus(act.getString(R.string.map_delete_chunk_nothing))
+                        return@launch
+                    }
+                    vm.deleteChunks(
+                        act, s.worldFolder, uniq, currentDim,
+                        s.workDir.absolutePath,
+                    ) { ok, _ ->
+                        if (ok) {
+                            undoStack.addLast(
+                                UndoStep(
+                                    UNDO_CHUNK_DELETE, 0, 0, 0, currentDim,
+                                    chunkSnapshots = snapshots.filter { it.third.isNotEmpty() },
+                                )
+                            )
+                            redoStack.clear()
+                            setStatus(act.getString(R.string.map_delete_chunk_done))
+                            reloadMap()
+                        } else {
+                            setStatus(act.getString(R.string.map_delete_chunk_failed))
+                        }
+                    }
+                }
+            }
+            .setNegativeButton(act.getString(R.string.btn_cancel), null)
+            .show()
+    }
+
     private fun showBlockMenu(blockX: Int, blockZ: Int) {
         lastBlockInfo = null
         val act = activity
         val cx = blockX shr 4
         val cz = blockZ shr 4
 
-        // 群系：从存档层的色表推不出来，这里只显示坐标与区块
+        // 标题（中英文按系统语言）
+        val zhT = act.resources.configuration.locales[0].language == "zh"
         val title = buildString {
             append("($blockX, $blockZ)")
-            append("  区块($cx, $cz)")
+            if (zhT) append("  区块($cx, $cz)") else append("  Chunk($cx, $cz)")
         }
 
         /*
@@ -3058,6 +3168,10 @@ class MapPageController(
             showChunkRepair(cx, cz)
         }
 
+        actions += GridMenuDialog.Item(act.getString(R.string.map_menu_delete_chunk)) {
+            confirmDeleteChunks(listOf(Pair(cx, cz)))
+        }
+
         actions += GridMenuDialog.Item(act.getString(R.string.map_menu_tp_command)) {
             /*
              * 直接给一条能粘进游戏聊天的指令。
@@ -3141,14 +3255,17 @@ class MapPageController(
                         )
                 val extra = buildString {
                     if (info.blockId.isNotBlank()) {
-                        append("  高度: ").append(info.y)
-                        append("  方块: ").append(shortBlockName(info.blockId))
+                        if (zhB) append("  高度: ") else append("  Y: ")
+                        append(info.y)
+                        if (zhB) append("  方块: ") else append("  Block: ")
+                        append(shortBlockName(info.blockId))
                     }
                     if (info.biomeName != null) {
-                        append("  群系: ").append(info.biomeName)
+                        if (zhB) append("  群系: ") else append("  Biome: ")
+                        append(info.biomeName)
                     }
                     if (biomeSummary.size > 1) {
-                        append("  区块内: ")
+                        if (zhB) append("  区块内: ") else append("  In chunk: ")
                         append(biomeSummary.joinToString(" / ") { (id, pct) ->
                             "${biomeLabel(id)} $pct%"
                         })
@@ -4316,6 +4433,9 @@ class MapPageController(
         actions += act.getString(R.string.map_selection_fit) to { doSelectionFit() }
         actions += act.getString(R.string.map_selection_copy_list) to { doSelectionCopy() }
         actions += act.getString(R.string.map_more_set_biome) to { doSelectionBiome() }
+        actions += act.getString(R.string.map_selection_delete_biome_chunks) to {
+            confirmDeleteChunks(mv.selectedChunksSnapshot())
+        }
         actions += act.getString(R.string.map_selection_clear) to { doSelectionClear() }
 
         /*
@@ -4591,6 +4711,14 @@ class MapPageController(
             return
         }
 
+        if (resetDimOnOpen) {
+            resetDimOnOpen = false
+            if (currentDim != MapSettings.DIM_OVERWORLD) {
+                currentDim = MapSettings.DIM_OVERWORLD
+                updateDimLabel()
+            }
+        }
+
         loadJob?.cancel()
         loadJob = activity.lifecycleScope.launch {
             try {
@@ -4757,6 +4885,8 @@ class MapPageController(
                     loadChunkKeys(s, currentDim)
                     loadEntities(s, currentDim)
                     loadedFolder = f
+                    // 重生点行（在玩家坐标旁）要读刚打开的 session
+                    updateDirtyUi()
                     setStatus(
                         activity.getString(
                             R.string.map_status_tiles_ready,

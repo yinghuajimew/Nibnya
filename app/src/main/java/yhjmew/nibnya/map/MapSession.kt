@@ -932,6 +932,12 @@ class MapSession private constructor(
      *
      * ⚠️ 会写库，必须在 IO 线程调用。
      */
+    fun snapshotChunkForDelete(cx: Int, cz: Int, dim: Int): List<Pair<ByteArray, ByteArray>> =
+        yhjmew.nibnya.map.ChunkReader(database().rawDb()).snapshotChunkForDelete(cx, cz, dim)
+
+    fun restoreChunkSnapshot(items: List<Pair<ByteArray, ByteArray>>): Boolean =
+        yhjmew.nibnya.map.ChunkReader(database().rawDb()).restoreChunkSnapshot(items)
+
     fun deleteChunk(cx: Int, cz: Int, dim: Int): Int =
         yhjmew.nibnya.map.ChunkReader(database().rawDb()).deleteChunk(cx, cz, dim)
 

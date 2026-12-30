@@ -2478,6 +2478,155 @@ class WorldViewModel : ViewModel(), DraftAutoSaver.Provider {
     }
 
     /**
+     * 删除多个区块（2026-12-31，长按/选区删除 + 可撤销）。
+     *
+     * 链路同 applyChunkEdit：working_db 副本 → 逐区块 deleteChunk →
+     * 强制备份 → 覆盖回存档 → 删副本。一次复制处理多个区块，
+     * 选区选了很多区块时不用重复复制整个 db。
+     *
+     * @param chunks 区块坐标列表 (cx,cz)
+     */
+    fun deleteChunks(
+        context: Context,
+        folder: String,
+        chunks: List<Pair<Int, Int>>,
+        dim: Int,
+        sourceDbPath: String,
+        onDone: ((Boolean, Int) -> Unit)? = null,
+    ) {
+        AuditLog.record(
+            context,
+            getString(R.string.audit_chunk_delete),
+            folder,
+            chunks.joinToString(",") { "chunk(${it.first},${it.second})" } + " dim=$dim",
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            _isLoading.value = true
+            _loadingMessage.value = getString(R.string.map_chunk_repair_running)
+            var ok = false
+            var touched = 0
+            var workName: String? = null
+            try {
+                val src = File(sourceDbPath)
+                if (!src.exists() || !src.isDirectory) {
+                    throw Exception(getString(R.string.map_tp_bad_source))
+                }
+                val uniqueId = System.currentTimeMillis().toString()
+                workName = "working_db_$uniqueId"
+                val work = File(worksDir(context), workName)
+                smartCopy(src, work)
+                cleanLevelDbMeta(work)
+                val db = PlayerDbManager(work.absolutePath)
+                try {
+                    val reader = yhjmew.nibnya.map.ChunkReader(db.rawDb())
+                    for ((cx, cz) in chunks) {
+                        touched += reader.deleteChunk(cx, cz, dim)
+                    }
+                    ok = touched > 0
+                } finally {
+                    try {
+                        db.close()
+                    } catch (_: Throwable) {
+                    }
+                }
+                if (!ok) throw Exception(getString(R.string.map_chunk_repair_nothing_done))
+                try {
+                    backupDbCopy(context, folder, work)
+                } catch (e: Throwable) {
+                    throw Exception(getString(R.string.map_tp_backup_failed, e.message ?: ""))
+                }
+                pushWorkingDbToWorld(context, folder, work) { _, _ -> }
+                AppLogger.info(
+                    "ChunkDelete", "删除区块 ${chunks.size} 个，删掉 $touched 个键 dim=$dim",
+                )
+            } catch (e: Throwable) {
+                AppLogger.warn("ChunkDelete", "删除区块失败：${e.message}")
+            } finally {
+                try {
+                    if (workName != null) {
+                        File(worksDir(context), workName).deleteRecursively()
+                    }
+                } catch (_: Throwable) {
+                }
+                _isLoading.value = false
+                _progressMessage.value = ""
+            }
+            withContext(Dispatchers.Main) {
+                onDone?.invoke(ok, touched)
+            }
+        }
+    }
+
+    /**
+     * 恢复被删除的区块键（2026-12-31，删除区块的撤销）。
+     *
+     * @param snapshot (cx, cz, dim, 键值对列表) —— 删除前由
+     *                 ChunkReader.snapshotChunkForDelete 取得
+     */
+    fun restoreChunkSnapshots(
+        context: Context,
+        folder: String,
+        snapshots: List<Triple<Int, Int, List<Pair<ByteArray, ByteArray>>>>,
+        dim: Int,
+        sourceDbPath: String,
+        onDone: ((Boolean, Int) -> Unit)? = null,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _isLoading.value = true
+            _loadingMessage.value = getString(R.string.map_chunk_repair_running)
+            var ok = false
+            var restored = 0
+            var workName: String? = null
+            try {
+                val src = File(sourceDbPath)
+                if (!src.exists() || !src.isDirectory) {
+                    throw Exception(getString(R.string.map_tp_bad_source))
+                }
+                val uniqueId = System.currentTimeMillis().toString()
+                workName = "working_db_$uniqueId"
+                val work = File(worksDir(context), workName)
+                smartCopy(src, work)
+                cleanLevelDbMeta(work)
+                val db = PlayerDbManager(work.absolutePath)
+                try {
+                    val reader = yhjmew.nibnya.map.ChunkReader(db.rawDb())
+                    for ((_, _, keys) in snapshots) {
+                        if (reader.restoreChunkSnapshot(keys)) restored += keys.size
+                    }
+                    ok = restored > 0
+                } finally {
+                    try {
+                        db.close()
+                    } catch (_: Throwable) {
+                    }
+                }
+                if (!ok) throw Exception(getString(R.string.map_chunk_repair_nothing_done))
+                try {
+                    backupDbCopy(context, folder, work)
+                } catch (e: Throwable) {
+                    throw Exception(getString(R.string.map_tp_backup_failed, e.message ?: ""))
+                }
+                pushWorkingDbToWorld(context, folder, work) { _, _ -> }
+                AppLogger.info("ChunkDelete", "恢复区块键 $restored 个 dim=$dim")
+            } catch (e: Throwable) {
+                AppLogger.warn("ChunkDelete", "恢复区块失败：${e.message}")
+            } finally {
+                try {
+                    if (workName != null) {
+                        File(worksDir(context), workName).deleteRecursively()
+                    }
+                } catch (_: Throwable) {
+                }
+                _isLoading.value = false
+                _progressMessage.value = ""
+            }
+            withContext(Dispatchers.Main) {
+                onDone?.invoke(ok, restored)
+            }
+        }
+    }
+
+    /**
      * 修改一个区块的子区块版本（v8 ↔ v9）（2026-12-18，参考 NaroX）。
      *
      * 链路与 [applyChunkEdit] 完全一致：working_db 副本 → 改 →

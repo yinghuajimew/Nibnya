@@ -238,6 +238,40 @@ class ChunkReader(private val db: LevelDb) {
      *
      * @return 实际删掉的键数
      */
+    /**
+     * 删区块前快照（2026-12-31，撤销用）。
+     *
+     * 把 deleteChunk 会删掉的那些键的当前值全部记下来，返回
+     * [(key, value)]；恢复时原样 put 回去。空区块返回空列表。
+     */
+    fun snapshotChunkForDelete(cx: Int, cz: Int, dim: Int = 0): List<Pair<ByteArray, ByteArray>> {
+        val out = ArrayList<Pair<ByteArray, ByteArray>>()
+        try {
+            for (yIndex in rangeFor(dim)) {
+                val k = chunkKey(cx, cz, KEY_SUBCHUNK_TERRAIN, dim, yIndex)
+                val v = db.get(k)
+                if (v != null) out.add(Pair(k, v))
+            }
+            for (type in intArrayOf(KEY_VERSION_NEW, KEY_VERSION_OLD, KEY_DATA_3D, KEY_DATA_2D)) {
+                val k = chunkKey(cx, cz, type, dim)
+                val v = db.get(k)
+                if (v != null) out.add(Pair(k, v))
+            }
+        } catch (_: Throwable) {
+        }
+        return out
+    }
+
+    /** 把快照里记录的键值写回去（删除区块的撤销）。 */
+    fun restoreChunkSnapshot(items: List<Pair<ByteArray, ByteArray>>): Boolean {
+        return try {
+            for ((k, v) in items) db.put(k, v)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     fun deleteChunk(cx: Int, cz: Int, dim: Int = 0): Int {
         var n = 0
         for (yIndex in rangeFor(dim)) {
