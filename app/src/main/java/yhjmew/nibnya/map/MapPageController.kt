@@ -263,7 +263,14 @@ class MapPageController(
          */
         yhjmew.nibnya.map.DimensionConfig.install(activity)
 
-        currentDim = MapSettings.dimension(activity)
+        /*
+         * 维度不跨会话记忆（2026-12-31）。
+         *
+         * 用户原话：「在上一次存档选择了末地查看完后关闭，再选同样或
+         * 别的存档，不会回到主世界而是其他维度」—— 默认每次进来都是
+         * 主世界，只有本次会话里手动切维度才改。
+         */
+        currentDim = MapSettings.DIM_OVERWORLD
         updateDimLabel()
         tvDim?.setOnClickListener { showDimMenu() }
         btnMore?.setOnClickListener { showMoreMenu() }
@@ -2946,16 +2953,44 @@ class MapPageController(
                         null
                     }
                 }
+                val biomeSummary = withContext(Dispatchers.IO) {
+                    try {
+                        s.chunkBiomeSummary(cx, cz, currentDim)
+                    } catch (_: Throwable) {
+                        emptyList()
+                    }
+                }
                 if (info == null) return@launch
 
                 lastBlockInfo = info
 
+                /*
+                 * 标题（用户箭头指的那块）补上群系信息（2026-12-31）：
+                 *   · 当前点群系：来自 BlockInfo（存档优先，读不到退种子）
+                 *   · 单区块内多群系：16×16 顶部群系列统计，按占比从高到低
+                 *     例：区块内群系: 平原 60% / 森林 40%
+                 * 单群系时只显示当前点那一个，不重复列出。
+                 */
+                val zhB = activity.resources.configuration.locales[0].language == "zh"
+                fun biomeLabel(id: Int): String =
+                    yhjmew.nibnya.map.BiomeColors.nameOf(id)
+                        ?: yhjmew.nibnya.nbt.NbtTranslator.getString(
+                            yhjmew.nibnya.R.string.biome_unknown_fmt, id,
+                        )
                 val extra = buildString {
                     if (info.blockId.isNotBlank()) {
                         append("  高度: ").append(info.y)
                         append("  方块: ").append(shortBlockName(info.blockId))
                     }
-                    if (info.biomeName != null) append("  ").append(info.biomeName)
+                    if (info.biomeName != null) {
+                        append("  群系: ").append(info.biomeName)
+                    }
+                    if (biomeSummary.size > 1) {
+                        append("  区块内: ")
+                        append(biomeSummary.joinToString(" / ") { (id, pct) ->
+                            "${biomeLabel(id)} $pct%"
+                        })
+                    }
                 }
                 if (extra.isNotEmpty()) dlg?.setTitle(title + extra)
             }
@@ -3233,6 +3268,11 @@ class MapPageController(
         val s = session ?: run { openWorld(); return }
         val tiles = s.tilesOrNull() ?: run { openWorld(); return }
 
+        // 每次打开世界都从主世界开始（不沿用上次关闭时的维度）
+        if (currentDim != MapSettings.DIM_OVERWORLD) {
+            currentDim = MapSettings.DIM_OVERWORLD
+            updateDimLabel()
+        }
         loadJob?.cancel()
         loadJob = activity.lifecycleScope.launch {
             try {

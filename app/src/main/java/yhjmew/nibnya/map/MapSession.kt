@@ -1081,6 +1081,34 @@ class MapSession private constructor(
      *
      * 单点查询，不走遮罩那条路。
      */
+    /**
+     * 单区块内的群系组成（2026-12-31，长按标题用）。
+     *
+     * 从区块的 Data3D/Data2D 顶部群系列（16×16）统计不同群系及占比，
+     * 返回 [(Java 群系 id, 占比%)] 按占比从高到低。
+     * 读不到区块群系数据时返回空列表。
+     * ⚠️ 会读库，需 IO 线程。
+     */
+    fun chunkBiomeSummary(cx: Int, cz: Int, dim: Int): List<Pair<Int, Int>> {
+        return try {
+            val col = ChunkReader(database().rawDb()).readChunk(cx, cz, dim)?.biomes
+                ?: return emptyList()
+            val counts = HashMap<Int, Int>()
+            for (raw in col.ids) {
+                if (raw < 0) continue
+                val java = BiomeIds.toJava(raw)
+                if (java < 0) continue
+                counts[java] = (counts[java] ?: 0) + 1
+            }
+            if (counts.isEmpty()) return emptyList()
+            counts.entries
+                .map { (id, n) -> Pair(id, Math.round(n * 100f / 256f)) }
+                .sortedByDescending { it.second }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
     fun biomeNameAt(x: Int, z: Int, dim: Int): String? {
         val src = seedSource
         val id = try {
