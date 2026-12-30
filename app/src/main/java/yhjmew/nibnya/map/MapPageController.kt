@@ -3208,8 +3208,24 @@ class MapPageController(
             showChunkRepair(cx, cz)
         }
 
-        actions += GridMenuDialog.Item(act.getString(R.string.map_menu_delete_chunk)) {
-            confirmDeleteChunks(listOf(Pair(cx, cz)))
+        /*
+         * 删除区块（2026-12-31 二次修复）：
+         * 多选状态下用户长按选中范围内的区块再点删除，应该删除**整个选区**
+         * （用户截图：已选 31 个区块，但确认框只显示 (3,9) 一个）。
+         * 当前区块在选区里时 → 删选区并显示数量；否则删当前这一块。
+         */
+        val selectedChunksNow = mapView?.selectedChunksSnapshot() ?: emptyList()
+        val inSelection = selectedChunksNow.any { it.first == cx && it.second == cz }
+        if (selectedChunksNow.isNotEmpty() && inSelection) {
+            actions += GridMenuDialog.Item(
+                act.getString(R.string.map_selection_delete_biome_chunks, selectedChunksNow.size)
+            ) {
+                confirmDeleteChunks(selectedChunksNow)
+            }
+        } else {
+            actions += GridMenuDialog.Item(act.getString(R.string.map_menu_delete_chunk)) {
+                confirmDeleteChunks(listOf(Pair(cx, cz)))
+            }
         }
 
         actions += GridMenuDialog.Item(act.getString(R.string.map_menu_tp_command)) {
