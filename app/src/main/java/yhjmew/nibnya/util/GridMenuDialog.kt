@@ -72,6 +72,14 @@ object GridMenuDialog {
          * 用换行连起来；显示在标题与按钮网格之间、居中。
          */
         hint: CharSequence? = null,
+        /**
+         * 标题 TextView 的实时引用（2026-12-31）。
+         *
+         * 标题是自定义视图里的 TextView，dlg.setTitle() 改的是 AlertDialog
+         * 自己的标题栏（这里根本没显示）—— 所以异步查到群系/方块信息后
+         * 要更新这个 TextView。调用方拿引用后自己 setText。
+         */
+        onTitleView: ((TextView) -> Unit)? = null,
     ): android.app.AlertDialog? {
         val ctx: Context = activity
         val prefs: SharedPreferences = (activity as? yhjmew.nibnya.MainActivity)?.prefs
@@ -95,12 +103,14 @@ object GridMenuDialog {
          * 标题放在滚动区外 —— 滚动时它不跟着走，
          * 用户随时知道自己在看哪一格。
          */
-        root.addView(TextView(ctx).apply {
+        val titleView = TextView(ctx).apply {
             text = title
             textSize = 15f
             setTextColor(textColor)
             setPadding(dp(4), dp(4), dp(4), if (hint.isNullOrBlank()) dp(10) else dp(4))
-        })
+        }
+        root.addView(titleView)
+        onTitleView?.invoke(titleView)
 
         if (!hint.isNullOrBlank()) {
             root.addView(TextView(ctx).apply {

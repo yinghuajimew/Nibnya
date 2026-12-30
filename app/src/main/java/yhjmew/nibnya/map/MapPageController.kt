@@ -96,6 +96,7 @@ class MapPageController(
 
     private val btnLocate: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_locate)
     private val btnFit: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_fit)
+    private val btnJump: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_jump)
     private val btnSave: TextView? = activity.findViewById(R.id.btn_map_save)
     private val rowPending: android.view.View? = activity.findViewById(R.id.row_drawer_pending)
     private val tvPending: TextView? = activity.findViewById(R.id.tv_drawer_pending)
@@ -701,6 +702,7 @@ class MapPageController(
         btnMore?.visibility = v
         btnLocate?.visibility = v
         btnFit?.visibility = v
+        btnJump?.visibility = v
         // 抽屉在空态下也没有内容可操作，整块收起
         activity.findViewById<android.view.View?>(R.id.layout_map_drawer)?.visibility = v
     }
@@ -936,7 +938,7 @@ class MapPageController(
 
     internal fun setFabBackground(d: android.graphics.drawable.Drawable) {
         // 两个浮动按钮共用同一个形状，各拿一份副本
-        listOf(btnLocate, btnFit).forEach { b ->
+        listOf(btnLocate, btnFit, btnJump).forEach { b ->
             b?.background = d.constantState?.newDrawable()?.mutate()
         }
     }
@@ -1806,6 +1808,7 @@ class MapPageController(
             }
         }
         btnFit?.setOnClickListener { fitToData() }
+        btnJump?.setOnClickListener { showJumpDialog() }
         /*
          * 保存前问一次（2026-12-20）。
          * 用户原话：「在编辑实体上的保存和地图上的保存，
@@ -1870,6 +1873,159 @@ class MapPageController(
      * 这个判定天然是「玩家真正玩到过的地方」，不会被远处的孤立区块
      * 拉坏比例。
      */
+    /**
+     * 摄像机跳转（2026-12-31）。
+     *
+     * 用户原话：「摄像机跳转也就是可以支持 x 跟 z 轴以及按区块去跳转，
+     * 按钮可以放在定位/适配那两个的下方……按方块坐标只输一个也可以，
+     * 另一个不输的话沿用玩家原来的 Z/X；按区块坐标自动换算成方块并
+     * 居中；传送玩家的时候传送到这个区块的中心；确认后只移动地图视野
+     * 中心不改玩家位置；也可以加一个同时设为传送目标的开关」。
+     *
+     * 面板：
+     *   · 两行输入：方块 X / Z，或切到「按区块坐标」输入区块 X / Z
+     *   · 留空的轴用玩家当前位置的对应轴
+     *   · 区块坐标 → 方块坐标 = cx*16+8（区块中心）
+     *   · 复选「同时设为传送目标」= 同时调用 setPendingTarget（需要
+     *     有存档；只跳视野不需要存档，但没有 session 也不该乱设目标）
+     */
+    private fun showJumpDialog() {
+        val act = activity
+        val zh = act.resources.configuration.locales[0].language == "zh"
+        val density = act.resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+
+        val prefs = act.getSharedPreferences("nibnya_map", android.content.Context.MODE_PRIVATE)
+        // 上次用的模式："block" / "chunk"
+        var chunkMode = prefs.getBoolean("jump_chunk_mode", false)
+
+        val root = android.widget.LinearLayout(act).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+
+        // 模式切换
+        val rowMode = android.widget.LinearLayout(act).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+        }
+        val rbBlock = android.widget.RadioButton(act).apply {
+            text = act.getString(R.string.map_jump_block_mode)
+            id = android.view.View.generateViewId()
+        }
+        val rbChunk = android.widget.RadioButton(act).apply {
+            text = act.getString(R.string.map_jump_chunk_mode)
+            id = android.view.View.generateViewId()
+        }
+        val rgMode = android.widget.RadioGroup(act).apply {
+            orientation = android.widget.RadioGroup.HORIZONTAL
+            addView(rbBlock)
+            addView(rbChunk)
+        }
+        rgMode.check(if (chunkMode) rbChunk.id else rbBlock.id)
+        rowMode.addView(rgMode)
+        root.addView(rowMode)
+
+        val inputLabel = android.widget.TextView(act).apply {
+            textSize = 12f
+            alpha = 0.75f
+            setPadding(0, dp(6), 0, dp(4))
+        }
+        root.addView(inputLabel)
+
+        // X/Z 两个输入框
+        val rowInputs = android.widget.LinearLayout(act).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        val et1 = android.widget.EditText(act).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+            textSize = 14f
+            setSingleLine(true)
+        }
+        val et2 = android.widget.EditText(act).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+            textSize = 14f
+            setSingleLine(true)
+        }
+        val lp = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        lp.setMargins(dp(2), dp(2), dp(2), dp(2))
+        rowInputs.addView(et1, lp)
+        rowInputs.addView(et2, lp)
+        root.addView(rowInputs)
+
+        fun applyModeLabels() {
+            if (chunkMode) {
+                inputLabel.text = act.getString(R.string.map_jump_hint)
+                et1.hint = act.getString(R.string.map_jump_chunk_x)
+                et2.hint = act.getString(R.string.map_jump_chunk_z)
+            } else {
+                inputLabel.text = act.getString(R.string.map_jump_hint)
+                et1.hint = act.getString(R.string.map_jump_block_x)
+                et2.hint = act.getString(R.string.map_jump_block_z)
+            }
+        }
+        applyModeLabels()
+
+        // 同时设为传送目标
+        val cbTarget = android.widget.CheckBox(act).apply {
+            text = act.getString(R.string.map_jump_also_target)
+            setPadding(0, dp(8), 0, 0)
+        }
+        root.addView(cbTarget)
+
+        rgMode.setOnCheckedChangeListener { _, id ->
+            chunkMode = id == rbChunk.id
+            applyModeLabels()
+        }
+
+        yhjmew.nibnya.util.FontAlertDialog.DlgBuilder(act)
+            .setTitle(R.string.map_jump_title)
+            .setView(root)
+            .setPositiveButton(R.string.btn_confirm) { _, _ ->
+                prefs.edit().putBoolean("jump_chunk_mode", chunkMode).apply()
+                val s1 = et1.text.toString().trim()
+                val s2 = et2.text.toString().trim()
+                val v1 = if (s1.isEmpty()) null else s1.toIntOrNull()
+                val v2 = if (s2.isEmpty()) null else s2.toIntOrNull()
+                if ((s1.isNotEmpty() && v1 == null) || (s2.isNotEmpty() && v2 == null)) {
+                    android.widget.Toast.makeText(
+                        act, R.string.map_jump_invalid, android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    return@setPositiveButton
+                }
+                // 留空的轴沿用玩家当前位置（没有玩家数据用 0）
+                val p = playerBase()
+                val px = p?.x?.toInt() ?: 0
+                val pz = p?.z?.toInt() ?: 0
+                val x: Int
+                val z: Int
+                if (chunkMode) {
+                    val cx = v1 ?: (px shr 4)
+                    val cz = v2 ?: (pz shr 4)
+                    x = cx * 16 + 8
+                    z = cz * 16 + 8
+                } else {
+                    x = v1 ?: px
+                    z = v2 ?: pz
+                }
+                mapView?.centerOn(x, z)
+                refreshAxisLabels()
+                if (cbTarget.isChecked) {
+                    setPendingTarget(x, z)
+                }
+                setStatus(
+                    act.getString(
+                        if (cbTarget.isChecked) R.string.map_jump_tp_ok else R.string.map_jump_done,
+                        x, z,
+                    )
+                )
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+    }
+
     private fun fitToData() {
         val s = session ?: return
 
@@ -2923,7 +3079,9 @@ class MapPageController(
          *
          * 同样的项数只占一半高度。
          */
-        val dlg = GridMenuDialog.show(act, title, actions)
+        var blockTitleView: android.widget.TextView? = null
+        val dlg = GridMenuDialog.show(act, title, actions,
+            onTitleView = { tv -> blockTitleView = tv })
 
         /*
          * 补详情到标题（2026-12-12 / 2026-12-13）。
@@ -2992,7 +3150,10 @@ class MapPageController(
                         })
                     }
                 }
-                if (extra.isNotEmpty()) dlg?.setTitle(title + extra)
+                if (extra.isNotEmpty()) {
+                    // GridMenuDialog 的标题是自定义 TextView，dlg.setTitle 改不到它
+                    blockTitleView?.text = title + extra
+                }
             }
         }
     }

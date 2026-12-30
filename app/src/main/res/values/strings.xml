@@ -1530,4 +1530,17 @@ Both ASCII and full-width commas, as well as line breaks, work as separators.</s
     <string name="map_tp_y_player">~ (player current height)</string>
     <string name="map_tp_y_custom_title">Custom default teleport Y</string>
     <string name="map_tp_y_invalid">Y should be between -64 and 320</string>
+    <string name="map_fab_jump">Jump to coordinates/chunk</string>
+    <string name="map_jump_title">Move camera</string>
+    <string name="map_jump_block_mode">By block coordinates</string>
+    <string name="map_jump_chunk_mode">By chunk coordinates</string>
+    <string name="map_jump_block_x">X block</string>
+    <string name="map_jump_block_z">Z block</string>
+    <string name="map_jump_chunk_x">Chunk X</string>
+    <string name="map_jump_chunk_z">Chunk Z</string>
+    <string name="map_jump_hint">One field is enough: the other keeps the current player value. Chunk coordinates are converted to the chunk center (cx*16+8).</string>
+    <string name="map_jump_also_target">Also set as teleport target</string>
+    <string name="map_jump_invalid">Please enter a valid number</string>
+    <string name="map_jump_done">Jumped to (%1$d, %2$d)</string>
+    <string name="map_jump_tp_ok">Jumped to (%1$d, %2$d) and set as teleport target</string>
 </resources>

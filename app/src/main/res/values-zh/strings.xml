@@ -1533,4 +1533,17 @@ ID：%3$s
     <string name="map_tp_y_player">~（玩家当前高度）</string>
     <string name="map_tp_y_custom_title">自定义默认传送 Y</string>
     <string name="map_tp_y_invalid">Y 应在 -64 ~ 320 之间</string>
+    <string name="map_fab_jump">跳转到坐标/区块</string>
+    <string name="map_jump_title">跳转摄像机</string>
+    <string name="map_jump_block_mode">按方块坐标</string>
+    <string name="map_jump_chunk_mode">按区块坐标</string>
+    <string name="map_jump_block_x">X 方块</string>
+    <string name="map_jump_block_z">Z 方块</string>
+    <string name="map_jump_chunk_x">区块 X</string>
+    <string name="map_jump_chunk_z">区块 Z</string>
+    <string name="map_jump_hint">只填一个也可以：另一个沿用玩家当前位置。区块坐标会自动换算成该区块中心（cx*16+8）。</string>
+    <string name="map_jump_also_target">同时设为传送目标</string>
+    <string name="map_jump_invalid">请输入有效的数字</string>
+    <string name="map_jump_done">已跳转到 (%1$d, %2$d)</string>
+    <string name="map_jump_tp_ok">已跳转并把 (%1$d, %2$d) 设为传送目标</string>
 </resources>
