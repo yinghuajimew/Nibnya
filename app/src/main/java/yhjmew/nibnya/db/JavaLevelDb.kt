@@ -16,7 +16,7 @@ import yhjmew.nibnya.util.AppLogger
  * 但**不依赖任何 .so**，任何架构都能跑。定位是「兜底 / 兼容模式」。
  *
  * ## 兼容性已验证
- * 用真实存档（C:\MinecraftRef\samples\ext\w1\db）实测：
+ * 用真实存档（C:\AI\Nibnya\MinecraftRef\samples\ext\w1\db）实测：
  * ```
  * C++ 版：subchunks=60432  bounds x=-192..130 z=-107..142
  * Java 版：subchunks=60432  bounds x=-192..130 z=-107..142

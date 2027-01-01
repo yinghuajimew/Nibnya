@@ -220,7 +220,7 @@ VARIANT       = /storage/emulated/0/Android/data/<pkg>/files/minecraftWorlds/ �
 - 崩溃日志：`crash-2026-10-22_18-36-12.log`（`GridPreviewView.applyDrag` `coerceIn` 空区间）
 - 运行日志：`debug-2026-10-26_23-04-16.log`、`debug-2026-10-27_01-47-01.log`、
   `debug-2026-11-06_21-39-09.log`
-- 存档样本：`C:\MinecraftRef\samples\ext\w1\db`
+- 存档样本：`C:\AI\Nibnya\MinecraftRef\samples\ext\w1\db`
 - 玩家 NBT 快照：`1_U5nJfMmEQ_20261026_230314.json`
 - level.dat 快照：`1_U5nJfMmEQ_20261026_230321.json`
 

@@ -56,7 +56,7 @@ REPO_URL = 'https://github.com/yinghuajimew/leveldb-java-src.git'
 OUT = os.path.join(HERE, 'build', 'leveldb-java-classes')
 LIBS = os.path.join(HERE, 'app', 'libs')
 
-JAVAC = r'C:\jdk17\bin\javac.exe'
+JAVAC = r'C:\AI\Nibnya\tools\jdk-17.0.20.1+1\bin\javac.exe'
 if not os.path.exists(JAVAC):
     JAVAC = shutil.which('javac') or 'javac'
 

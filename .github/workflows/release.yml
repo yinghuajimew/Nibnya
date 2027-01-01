@@ -167,8 +167,8 @@ jobs:
       #
       # 本地发布流程：
       #   1. 改版本号（app/build.gradle）
-      #   2. python C:\build-helpers\build_run.py --task assembleRelease
-      #   3. C:\AI文件夹\樱喵编辑器\verify-release.bat
+      #   2. python C:\AI\Nibnya\build-helpers\build_run.py --task assembleRelease
+      #   3. C:\AI\Nibnya\verify-release.bat
       #      确认 package / 权限 / 证书指纹三项都对
       #   4. 把 APK 复制到 docs/Nibnya-<tag>-release.apk
       #   5. gh release create <tag> docs/<apk> --title ... --notes-file release-notes/<ver>.md --prerelease
