@@ -1567,4 +1567,6 @@ This can be undone.</string>
     <string name="map_seed_menu">Enter seed preview…</string>
     <string name="map_world_title_menu">Map</string>
     <string name="map_seed_dialog_title">Enter world seed</string>
+    <string name="map_seed_random_btn">Random</string>
+    <string name="map_seed_random_label">Random seed</string>
 </resources>

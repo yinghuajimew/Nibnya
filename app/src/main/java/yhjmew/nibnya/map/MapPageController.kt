@@ -286,6 +286,15 @@ class MapPageController(
                 }
                 startSeedPreview(seed, MapSettings.DIM_OVERWORLD)
             }
+        /* 随机种子预览（2027-01-02）：不用手输，直接随机一个 64 位种子 */
+        activity.findViewById<android.widget.Button?>(R.id.btn_map_seed_random)
+            ?.setOnClickListener {
+                val seed = randomSeed()
+                val et = activity.findViewById<android.widget.EditText?>(R.id.et_map_seed)
+                et?.setText(seed.toString())
+                startSeedPreview(seed, MapSettings.DIM_OVERWORLD)
+            }
+
         /*
          * 点顶栏标题（2027-01-02 用户要求）：无论在未选择存档 / 种子预览 /
          * 正常世界，都可以点左上角标题切换到「选择存档」或「输入种子预览」。
@@ -4855,6 +4864,10 @@ class MapPageController(
             .show()
     }
 
+    /** 随机任意世界种子（2027-01-02）：种子是任意 64 位有符号整数。 */
+    private fun randomSeed(): Long =
+        java.security.SecureRandom().nextLong()
+
     /** 输入/更换种子（从标题菜单进入，不必回到空态）。 */
     private fun showSeedInputDialog() {
         val act = activity
@@ -4873,7 +4886,7 @@ class MapPageController(
             setPadding(dp(20), dp(8), dp(20), dp(4))
             addView(et)
         }
-        FontAlertDialog.DlgBuilder(act)
+        val dlg = FontAlertDialog.DlgBuilder(act)
             .setTitle(R.string.map_seed_dialog_title)
             .setView(wrap)
             .setPositiveButton(R.string.map_seed_preview_btn) { _, _ ->
@@ -4887,7 +4900,17 @@ class MapPageController(
                 startSeedPreview(seed, MapSettings.DIM_OVERWORLD)
             }
             .setNegativeButton(R.string.btn_cancel, null)
-            .show()
+            .setNeutralButton(R.string.map_seed_random_btn, null)
+            .create()
+        dlg.setOnShowListener {
+            dlg.getButton(android.app.AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+                val seed = randomSeed()
+                et.setText(seed.toString())
+                startSeedPreview(seed, MapSettings.DIM_OVERWORLD)
+                dlg.dismiss()
+            }
+        }
+        dlg.show()
     }
 
     /**
