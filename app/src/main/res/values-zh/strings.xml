@@ -1573,4 +1573,19 @@ ID：%3$s
     <string name="map_seed_random_btn">随机</string>
     <string name="map_seed_random_label">随机种子</string>
     <string name="map_seed_copied">已复制种子：%1$d</string>
+    <string name="map_seed_history_title">种子历史</string>
+    <string name="map_seed_history_empty">还没有预览过种子</string>
+    <string name="map_seed_history_random">随机</string>
+    <string name="map_seed_history_manual">手动</string>
+    <string name="map_seed_history_clear">清空</string>
+    <string name="map_seed_history_clear_confirm">确定清空全部种子历史吗？</string>
+    <string name="map_seed_history_clear_done">种子历史已清空</string>
+    <string name="map_seed_history_copy">复制</string>
+    <string name="map_seed_history_copied">已复制种子：%1$d</string>
+    <string name="map_seed_history_menu">种子历史…</string>
+    <string name="map_label_seed_history_limit">种子历史保留条数</string>
+    <string name="map_desc_seed_history_limit">预览过的种子（手动输入和随机生成）最多保留多少条，超出后最旧的会被移除。默认 50。</string>
+    <string name="map_title_seed_history_limit">种子历史保留条数</string>
+    <string name="map_msg_seed_history_limit_invalid">请输入 %1$d 到 %2$d 之间的数字</string>
+    <string name="unit_items"> 条</string>
 </resources>

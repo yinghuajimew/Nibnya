@@ -356,13 +356,17 @@ class MapPageController(
                 }
                 startSeedPreview(seed, MapSettings.DIM_OVERWORLD)
             }
+        /* 种子历史按钮（2027-01-03） */
+        activity.findViewById<android.widget.ImageButton?>(R.id.btn_map_seed_history)
+            ?.setOnClickListener { showSeedHistoryDialog() }
+
         /* 随机种子预览（2027-01-02）：不用手输，直接随机一个 64 位种子 */
         activity.findViewById<android.widget.Button?>(R.id.btn_map_seed_random)
             ?.setOnClickListener {
                 val seed = randomSeed()
                 val et = activity.findViewById<android.widget.EditText?>(R.id.et_map_seed)
                 et?.setText(seed.toString())
-                startSeedPreview(seed, MapSettings.DIM_OVERWORLD)
+                startSeedPreview(seed, MapSettings.DIM_OVERWORLD, manual = false)
             }
 
         /*
@@ -4926,6 +4930,7 @@ class MapPageController(
         val items = arrayOf(
             first,
             act.getString(R.string.map_seed_menu),
+            act.getString(R.string.map_seed_history_menu),
         )
         FontAlertDialog.DlgBuilder(act)
             .setTitle(act.getString(R.string.map_world_title_menu))
@@ -4941,8 +4946,10 @@ class MapPageController(
                     } else {
                         pickWorld()
                     }
-                } else {
+                } else if (which == 1) {
                     showSeedInputDialog()
+                } else {
+                    showSeedHistoryDialog()
                 }
             }
             .setNegativeButton(act.getString(R.string.btn_cancel), null)
@@ -4952,6 +4959,118 @@ class MapPageController(
     /** 随机任意世界种子（2027-01-02）：种子是任意 64 位有符号整数。 */
     private fun randomSeed(): Long =
         java.security.SecureRandom().nextLong()
+
+    /**
+     * 种子历史弹窗（2027-01-03）。
+     *
+     * 每行：完整种子（等宽字体，长按可复制）、来源（随机/手动）、时间，
+     * 右侧「复制」；点整行直接用该种子进入预览。顶部 neutral「清空」
+     * 二次确认。列表按最近使用排序，上限由设置里的种子历史保留条数决定。
+     */
+    private fun showSeedHistoryDialog() {
+        val act = activity
+        val density = act.resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        val list = MapSettings.seedHistory(act)
+        val root = android.widget.LinearLayout(act).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(16), dp(6), dp(16), dp(4))
+        }
+        if (list.isEmpty()) {
+            root.addView(TextView(act).apply {
+                text = act.getString(R.string.map_seed_history_empty)
+                textSize = 13f
+                alpha = 0.7f
+                setPadding(0, dp(8), 0, dp(8))
+            })
+        } else {
+            val scroll = android.widget.ScrollView(act).apply {
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(320),
+                )
+            }
+            val inner = android.widget.LinearLayout(act).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+            }
+            val df = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+            for (e in list) {
+                val row = android.widget.LinearLayout(act).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(6), 0, dp(6))
+                    isClickable = true
+                    setOnClickListener {
+                        startSeedPreview(e.seed, MapSettings.DIM_OVERWORLD, manual = e.manual)
+                        seedHistoryDialog?.dismiss()
+                    }
+                }
+                val col = android.widget.LinearLayout(act).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f,
+                    )
+                }
+                col.addView(TextView(act).apply {
+                    text = e.seed.toString()
+                    textSize = 14f
+                    typeface = android.graphics.Typeface.MONOSPACE
+                    setTextIsSelectable(true)
+                    setOnLongClickListener {
+                        copyText(e.seed.toString())
+                        setStatus(act.getString(R.string.map_seed_history_copied, e.seed))
+                        true
+                    }
+                })
+                col.addView(TextView(act).apply {
+                    text = act.getString(
+                        if (e.manual) R.string.map_seed_history_manual
+                        else R.string.map_seed_history_random
+                    ) + " · " + df.format(java.util.Date(e.time))
+                    textSize = 11f
+                    alpha = 0.65f
+                })
+                row.addView(col)
+                row.addView(TextView(act).apply {
+                    text = act.getString(R.string.map_seed_history_copy)
+                    textSize = 12f
+                    setPadding(dp(10), dp(6), dp(10), dp(6))
+                    isClickable = true
+                    setOnClickListener {
+                        copyText(e.seed.toString())
+                        setStatus(act.getString(R.string.map_seed_history_copied, e.seed))
+                    }
+                })
+                inner.addView(row)
+            }
+            scroll.addView(inner)
+            root.addView(scroll)
+        }
+        seedHistoryDialog = FontAlertDialog.DlgBuilder(act)
+            .setTitle(R.string.map_seed_history_title)
+            .setView(root)
+            .setNeutralButton(R.string.map_seed_history_clear, null)
+            .setNegativeButton(R.string.btn_cancel, null)
+            .create()
+        seedHistoryDialog?.setOnShowListener { dlg ->
+            (dlg as android.app.AlertDialog).getButton(android.app.AlertDialog.BUTTON_NEUTRAL)
+                ?.setOnClickListener {
+                    FontAlertDialog.DlgBuilder(act)
+                        .setTitle(R.string.map_seed_history_title)
+                        .setMessage(R.string.map_seed_history_clear_confirm)
+                        .setPositiveButton(R.string.map_seed_history_clear) { _, _ ->
+                            MapSettings.clearSeedHistory(act)
+                            dlg.dismiss()
+                            setStatus(act.getString(R.string.map_seed_history_clear_done))
+                        }
+                        .setNegativeButton(R.string.btn_cancel, null)
+                        .show()
+                }
+        }
+        seedHistoryDialog?.show()
+    }
+
+    private var seedHistoryDialog: android.app.AlertDialog? = null
 
     /** 输入/更换种子（从标题菜单进入，不必回到空态）。 */
     private fun showSeedInputDialog() {
@@ -4991,7 +5110,7 @@ class MapPageController(
             dlg.getButton(android.app.AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
                 val seed = randomSeed()
                 et.setText(seed.toString())
-                startSeedPreview(seed, MapSettings.DIM_OVERWORLD)
+                startSeedPreview(seed, MapSettings.DIM_OVERWORLD, manual = false)
                 dlg.dismiss()
             }
         }
@@ -5206,12 +5325,21 @@ class MapPageController(
         applyChips()
     }
 
-    private fun startSeedPreview(seed: Long, dim: Int = MapSettings.DIM_OVERWORLD, keepDimension: Boolean = false) {
+    private fun startSeedPreview(
+        seed: Long,
+        dim: Int = MapSettings.DIM_OVERWORLD,
+        keepDimension: Boolean = false,
+        manual: Boolean = true,
+        recordHistory: Boolean = true,
+    ) {
         if (!SeedTerrainSource.available) {
             android.widget.Toast.makeText(
                 activity, R.string.map_seed_unavailable, android.widget.Toast.LENGTH_SHORT
             ).show()
             return
+        }
+        if (!keepDimension && recordHistory) {
+            runCatching { MapSettings.addSeedHistory(activity, seed, manual) }
         }
         loadJob?.cancel()
         showEmptyOverlay(false)

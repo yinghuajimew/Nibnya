@@ -895,6 +895,53 @@
                 android:textColor="@color/app_text_secondary"
                 android:layout_marginBottom="12dp" />
 
+            <!-- 种子历史保留条数（2027-01-03） -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="4dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:text="@string/map_label_seed_history_limit"
+                    android:textColor="@color/app_text_primary"
+                    android:textSize="14sp" />
+
+                <Spinner
+                    android:id="@+id/sp_map_seed_history_limit"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="96dp" />
+
+                <Button
+                    android:id="@+id/btn_custom_map_seed_history_limit"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/btn_custom"
+                    android:drawableStart="@drawable/ic_dashboard_customize"
+                    android:drawablePadding="3dp"
+                    android:drawableTint="#2196F3"
+                    android:textSize="12sp"
+                    android:textAllCaps="false"
+                    android:maxLines="1"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/map_desc_seed_history_limit"
+                android:textSize="12sp"
+                android:textColor="@color/app_text_secondary"
+                android:layout_marginBottom="12dp" />
+
             <!-- 渲染线程 -->
             <LinearLayout
                 android:layout_width="match_parent"

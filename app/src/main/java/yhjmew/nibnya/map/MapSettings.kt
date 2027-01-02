@@ -42,6 +42,76 @@ object MapSettings {
     private fun prefs(ctx: Context): SharedPreferences =
         ctx.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE)
 
+    // ── 种子历史（2027-01-03）──
+
+    const val SEED_HISTORY_LIMIT_MIN = 5
+    const val SEED_HISTORY_LIMIT_MAX = 500
+    const val SEED_HISTORY_LIMIT_DEFAULT = 50
+
+    /** 种子历史保留条数（用户可在设置里调整，默认 50）。 */
+    fun seedHistoryLimit(ctx: Context): Int =
+        prefs(ctx).getInt("seed_history_limit", SEED_HISTORY_LIMIT_DEFAULT)
+            .coerceIn(SEED_HISTORY_LIMIT_MIN, SEED_HISTORY_LIMIT_MAX)
+
+    fun setSeedHistoryLimit(ctx: Context, n: Int) {
+        prefs(ctx).edit()
+            .putInt("seed_history_limit", n.coerceIn(SEED_HISTORY_LIMIT_MIN, SEED_HISTORY_LIMIT_MAX))
+            .apply()
+    }
+
+    /** 一条种子历史：种子、是否手动输入、时间戳。 */
+    data class SeedHistoryEntry(val seed: Long, val manual: Boolean, val time: Long)
+
+    /**
+     * 种子历史，最近使用的在前。
+     * 存成 "seed|manual(0/1)|time" 每行一条的字符串 —— 条目少、
+     * 结构简单，不用引入 JSON。
+     */
+    fun seedHistory(ctx: Context): List<SeedHistoryEntry> {
+        val raw = prefs(ctx).getString("seed_history", "").orEmpty()
+        if (raw.isBlank()) return emptyList()
+        val out = ArrayList<SeedHistoryEntry>()
+        for (line in raw.split('\n')) {
+            val p = line.split('|')
+            if (p.size < 3) continue
+            val seed = p[0].toLongOrNull() ?: continue
+            val manual = p[1] == "1"
+            val time = p[2].toLongOrNull() ?: 0L
+            out.add(SeedHistoryEntry(seed, manual, time))
+        }
+        return out
+    }
+
+    /** 记录一次种子预览：去重后放最前，并按上限裁剪。 */
+    fun addSeedHistory(ctx: Context, seed: Long, manual: Boolean) {
+        val limit = seedHistoryLimit(ctx)
+        val list = seedHistory(ctx).filter { it.seed != seed }
+        val out = ArrayList<SeedHistoryEntry>(limit)
+        out.add(SeedHistoryEntry(seed, manual, System.currentTimeMillis()))
+        for (e in list) {
+            if (out.size >= limit) break
+            out.add(e)
+        }
+        val raw = out.joinToString("\n") {
+            "${it.seed}|${if (it.manual) 1 else 0}|${it.time}"
+        }
+        prefs(ctx).edit().putString("seed_history", raw).apply()
+    }
+
+    fun clearSeedHistory(ctx: Context) {
+        prefs(ctx).edit().putString("seed_history", "").apply()
+    }
+
+    /** 修改保留数量后立刻按新上限裁剪已有历史。 */
+    fun trimSeedHistory(ctx: Context, limit: Int = seedHistoryLimit(ctx)) {
+        val list = seedHistory(ctx)
+        if (list.size <= limit) return
+        val raw = list.take(limit).joinToString("\n") {
+            "${it.seed}|${if (it.manual) 1 else 0}|${it.time}"
+        }
+        prefs(ctx).edit().putString("seed_history", raw).apply()
+    }
+
     // ── 瓦片缓存 ──
 
     fun cacheMb(ctx: Context): Int =

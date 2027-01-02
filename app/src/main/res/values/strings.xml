@@ -1570,4 +1570,19 @@ This can be undone.</string>
     <string name="map_seed_random_btn">Random</string>
     <string name="map_seed_random_label">Random seed</string>
     <string name="map_seed_copied">Seed copied: %1$d</string>
+    <string name="map_seed_history_title">Seed history</string>
+    <string name="map_seed_history_empty">No seeds previewed yet</string>
+    <string name="map_seed_history_random">Random</string>
+    <string name="map_seed_history_manual">Manual</string>
+    <string name="map_seed_history_clear">Clear</string>
+    <string name="map_seed_history_clear_confirm">Clear all seed history?</string>
+    <string name="map_seed_history_clear_done">Seed history cleared</string>
+    <string name="map_seed_history_copy">Copy</string>
+    <string name="map_seed_history_copied">Seed copied: %1$d</string>
+    <string name="map_seed_history_menu">Seed history…</string>
+    <string name="map_label_seed_history_limit">Seed history limit</string>
+    <string name="map_desc_seed_history_limit">How many previewed seeds (typed or random) to keep. Oldest are removed first. Default 50.</string>
+    <string name="map_title_seed_history_limit">Seed history limit</string>
+    <string name="map_msg_seed_history_limit_invalid">Enter a number between %1$d and %2$d</string>
+    <string name="unit_items"> items</string>
 </resources>

@@ -86,6 +86,22 @@ object MapSettingsUi {
                 read = { MapSettings.threads(it) },
                 write = { c, v -> MapSettings.setThreads(c, v) },
             ),
+            NumberSpec(
+                spinnerId = R.id.sp_map_seed_history_limit,
+                customBtnId = R.id.btn_custom_map_seed_history_limit,
+                prefKey = "map_seed_history_limit",
+                presets = listOf(10, 20, 30, 50, 100, 200),
+                min = MapSettings.SEED_HISTORY_LIMIT_MIN,
+                max = MapSettings.SEED_HISTORY_LIMIT_MAX,
+                unitRes = R.string.unit_items,
+                titleRes = R.string.map_title_seed_history_limit,
+                invalidMsgRes = R.string.map_msg_seed_history_limit_invalid,
+                read = { MapSettings.seedHistoryLimit(it) },
+                write = { c, v ->
+                    MapSettings.setSeedHistoryLimit(c, v)
+                    MapSettings.trimSeedHistory(c, v)
+                },
+            ),
         )
 
         // bindPresetSpinner 是 MainActivity 的扩展函数，receiver 必须是它
