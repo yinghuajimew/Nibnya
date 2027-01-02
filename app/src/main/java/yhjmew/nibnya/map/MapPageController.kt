@@ -4949,7 +4949,15 @@ class MapPageController(
             val v = activity.findViewById<TextView?>(id)
             if (v != null) chips.add(v)
         }
-        val sig = chips.joinToString(",") { if (it.visibility == android.view.View.VISIBLE) "1" else "0" }
+        /*
+         * 列数：种子预览用两列田字格；正常存档恢复成之前的
+         * 一行四个（用户：「怎么影响到了选择存档后图层的按钮排序
+         * 不是之前那样」—— 两列只用于预览里只剩 4 个 chip 的时候）。
+         */
+        val cols = if (previewSeed != null) 2 else 4
+        val sig = cols.toString() + ":" + chips.joinToString(",") {
+            if (it.visibility == android.view.View.VISIBLE) "1" else "0"
+        }
         if (sig == layerChipsSig) return
         layerChipsSig = sig
         val density = activity.resources.displayMetrics.density
@@ -4966,18 +4974,22 @@ class MapPageController(
                     android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
                 ).apply { bottomMargin = dp(6) }
             }
-            val pair = listOfNotNull(visible.getOrNull(i), visible.getOrNull(i + 1))
+            val pair = ArrayList<TextView>(cols)
+            for (k in 0 until cols) {
+                val c = visible.getOrNull(i + k) ?: break
+                pair.add(c)
+            }
             pair.forEachIndexed { idx, chip ->
                 (chip.parent as? android.view.ViewGroup)?.removeView(chip)
                 chip.layoutParams = android.widget.LinearLayout.LayoutParams(
                     0, dp(28), 1f,
                 ).apply {
-                    if (idx == 0 && pair.size > 1) marginEnd = dp(6)
+                    if (idx < pair.size - 1) marginEnd = dp(6)
                 }
                 row.addView(chip)
             }
             box.addView(row)
-            i += 2
+            i += cols
         }
         // 隐藏的 chip 以 GONE 留在容器末尾（不占高度，保持可 findViewById）
         hidden.forEach { chip ->
@@ -5130,6 +5142,8 @@ class MapPageController(
                 syncPlayerMarker()
                 updateDirtyUi()
                 refreshAxisLabels()
+                // previewSeed 此时才确定 → 触发两列田字格重排
+                reflowLayerChips()
                 setStatus(activity.getString(R.string.map_seed_preview_status))
             } catch (e: Throwable) {
                 AppLogger.warn("MapPage", "种子预览失败：${e.message}")
