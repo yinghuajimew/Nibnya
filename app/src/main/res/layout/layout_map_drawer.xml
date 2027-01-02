@@ -450,97 +450,75 @@
           用 GONE 隐藏的 chip 在 GridLayout 里不占格子 —— 所以种子预览
           只剩 网格/群系/史莱姆/结构 时正好排成 2×2 的田字格。
         -->
-        <GridLayout
+        <!--
+          图层 chip 容器（2027-01-02）：改由代码按两列重排 ——
+          GridLayout 里 GONE 的子项仍会占格子，隐藏后留下空洞（用户反馈
+          「图层不对吧？」）。reflowLayerChips() 只把可见的 chip 按
+          一行两个重新排，种子预览只剩 4 个时正好 2×2。
+        -->
+        <LinearLayout
+            android:id="@+id/layout_drawer_layers"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:columnCount="2"
-            android:orientation="horizontal">
+            android:orientation="vertical">
 
             <TextView
                 android:id="@+id/chip_drawer_grid"
                 style="@style/MapDrawerChip"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="28dp"
-                android:layout_columnWeight="1"
-                android:layout_gravity="fill_horizontal"
-                android:layout_marginEnd="6dp"
-                android:layout_marginBottom="6dp"
                 android:text="@string/map_drawer_chip_grid" />
 
             <TextView
                 android:id="@+id/chip_drawer_selection"
                 style="@style/MapDrawerChip"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="28dp"
-                android:layout_columnWeight="1"
-                android:layout_gravity="fill_horizontal"
-                android:layout_marginBottom="6dp"
                 android:text="@string/map_drawer_chip_selection" />
 
             <TextView
                 android:id="@+id/chip_drawer_player"
                 style="@style/MapDrawerChip"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="28dp"
-                android:layout_columnWeight="1"
-                android:layout_gravity="fill_horizontal"
-                android:layout_marginEnd="6dp"
-                android:layout_marginBottom="6dp"
                 android:text="@string/map_drawer_chip_player" />
 
             <TextView
                 android:id="@+id/chip_drawer_entities"
                 style="@style/MapDrawerChip"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="28dp"
-                android:layout_columnWeight="1"
-                android:layout_gravity="fill_horizontal"
-                android:layout_marginBottom="6dp"
                 android:text="@string/map_drawer_chip_entities" />
 
             <TextView
                 android:id="@+id/chip_drawer_biomes"
                 style="@style/MapDrawerChip"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="28dp"
-                android:layout_columnWeight="1"
-                android:layout_gravity="fill_horizontal"
-                android:layout_marginEnd="6dp"
-                android:layout_marginBottom="6dp"
                 android:text="@string/map_drawer_chip_biomes" />
 
             <TextView
                 android:id="@+id/chip_drawer_slime"
                 style="@style/MapDrawerChip"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="28dp"
-                android:layout_columnWeight="1"
-                android:layout_gravity="fill_horizontal"
-                android:layout_marginBottom="6dp"
                 android:text="@string/map_drawer_chip_slime" />
 
             <TextView
                 android:id="@+id/chip_drawer_structures"
                 style="@style/MapDrawerChip"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="28dp"
-                android:layout_columnWeight="1"
-                android:layout_gravity="fill_horizontal"
-                android:layout_marginEnd="6dp"
-                android:layout_marginBottom="6dp"
                 android:text="@string/map_drawer_chip_structures" />
 
             <TextView
                 android:id="@+id/chip_drawer_boundary"
                 style="@style/MapDrawerChip"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="28dp"
-                android:layout_columnWeight="1"
-                android:layout_gravity="fill_horizontal"
-                android:layout_marginBottom="6dp"
                 android:text="@string/map_drawer_chip_boundary" />
-        </GridLayout>
+                </LinearLayout>
 
         <!--
           选区行（2026-12-17 改回一行 + 按钮）。

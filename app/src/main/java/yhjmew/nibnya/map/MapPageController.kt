@@ -464,6 +464,7 @@ class MapPageController(
 
         setupDrawer()
         setupFabs()
+        reflowLayerChips()
         bindUndoVisibility()
         bindInteractionPause()
         updateDirtyUi()
@@ -4914,6 +4915,73 @@ class MapPageController(
     }
 
     /**
+     * 图层 chip 按两列重排（2027-01-02）。
+     *
+     * 之前用 GridLayout 2 列，但 GridLayout 里 GONE 的子项仍然占格子 ——
+     * 种子预览隐藏了 4 个 chip 后留下空洞（用户：「图层不对吧？」）。
+     * 这里改成只把 VISIBLE 的 chip 两两成行；隐藏的 chip 放回容器末尾
+     * 保持 GONE（不占高度，findViewById 也还能找到）。
+     */
+    private val layerChipOrder = intArrayOf(
+        R.id.chip_drawer_grid,
+        R.id.chip_drawer_selection,
+        R.id.chip_drawer_player,
+        R.id.chip_drawer_entities,
+        R.id.chip_drawer_biomes,
+        R.id.chip_drawer_slime,
+        R.id.chip_drawer_structures,
+        R.id.chip_drawer_boundary,
+    )
+    private var layerChipsSig = ""
+
+    private fun reflowLayerChips() {
+        val box = activity.findViewById<android.widget.LinearLayout?>(
+            R.id.layout_drawer_layers
+        ) ?: return
+        val chips = ArrayList<TextView>(layerChipOrder.size)
+        for (id in layerChipOrder) {
+            val v = activity.findViewById<TextView?>(id)
+            if (v != null) chips.add(v)
+        }
+        val sig = chips.joinToString(",") { if (it.visibility == android.view.View.VISIBLE) "1" else "0" }
+        if (sig == layerChipsSig) return
+        layerChipsSig = sig
+        val density = activity.resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        val visible = chips.filter { it.visibility == android.view.View.VISIBLE }
+        val hidden = chips.filter { it.visibility != android.view.View.VISIBLE }
+        box.removeAllViews()
+        var i = 0
+        while (i < visible.size) {
+            val row = android.widget.LinearLayout(activity).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = dp(6) }
+            }
+            val pair = listOfNotNull(visible.getOrNull(i), visible.getOrNull(i + 1))
+            pair.forEachIndexed { idx, chip ->
+                (chip.parent as? android.view.ViewGroup)?.removeView(chip)
+                chip.layoutParams = android.widget.LinearLayout.LayoutParams(
+                    0, dp(28), 1f,
+                ).apply {
+                    if (idx == 0 && pair.size > 1) marginEnd = dp(6)
+                }
+                row.addView(chip)
+            }
+            box.addView(row)
+            i += 2
+        }
+        // 隐藏的 chip 以 GONE 留在容器末尾（不占高度，保持可 findViewById）
+        hidden.forEach { chip ->
+            (chip.parent as? android.view.ViewGroup)?.removeView(chip)
+            chip.visibility = android.view.View.GONE
+            box.addView(chip)
+        }
+    }
+
+    /**
      * 种子预览模式下的界面精简（2027-01-02）。
      * 用户：「在预览下把一些控件可以隐藏的就隐藏，还有移动玩家这个也
      * 可以隐藏起来，然后默认启用结构」。
@@ -4943,6 +5011,8 @@ class MapPageController(
             btnMapUndo?.visibility = if (showUndo) android.view.View.VISIBLE else android.view.View.GONE
             btnMapRedo?.visibility = if (showUndo) android.view.View.VISIBLE else android.view.View.GONE
         }
+        // chip 显隐变了，按可见项重新排两列
+        reflowLayerChips()
     }
 
     /** 退出种子预览，回到空态（可选存档或输入另一个种子）。 */
