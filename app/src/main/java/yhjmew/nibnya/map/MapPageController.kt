@@ -206,6 +206,10 @@ class MapPageController(
         }
     private val emptyOverlay: android.view.View? = activity.findViewById(R.id.layout_map_empty)
 
+    /** 种子预览（2027-01-02）：不选存档，直接用种子看群系与结构。 */
+    private var previewSeed: Long? = null
+    private var previewSource: SeedTerrainSource? = null
+
     /** 地图页自己的实体编辑器（2026-12-20）。懒加载。 */
     private val entityEditor: EntityEditorOverlay by lazy {
         EntityEditorOverlay(activity as yhjmew.nibnya.MainActivity)
@@ -266,6 +270,39 @@ class MapPageController(
 
         tvRadius?.setOnClickListener { showRadiusMenu() }
         updateRadiusLabel()
+
+        /* 种子预览按钮（2027-01-02） */
+        activity.findViewById<android.widget.Button?>(R.id.btn_map_seed_preview)
+            ?.setOnClickListener {
+                val et = activity.findViewById<android.widget.EditText?>(R.id.et_map_seed)
+                val raw = et?.text?.toString()?.trim().orEmpty()
+                val seed = raw.toLongOrNull()
+                if (seed == null) {
+                    android.widget.Toast.makeText(
+                        activity, R.string.map_seed_invalid, android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    return@setOnClickListener
+                }
+                startSeedPreview(seed, MapSettings.DIM_OVERWORLD)
+            }
+        /* 点顶栏世界名：种子预览时可选存档/换种子；空态时选存档 */
+        tvWorld?.setOnClickListener {
+            if (previewSeed != null) {
+                val zh = activity.resources.configuration.locales[0].language == "zh"
+                FontAlertDialog.DlgBuilder(activity)
+                    .setTitle(activity.getString(R.string.map_no_world))
+                    .setItems(arrayOf(
+                        activity.getString(R.string.map_empty_pick_world),
+                        activity.getString(R.string.map_seed_preview_btn),
+                    )) { _, which ->
+                        if (which == 0) pickWorld() else exitSeedPreview()
+                    }
+                    .setNegativeButton(activity.getString(R.string.btn_cancel), null)
+                    .show()
+            } else if (folder == null) {
+                pickWorld()
+            }
+        }
 
         /*
          * 装维度配置表（2026-12-18）。
@@ -637,6 +674,12 @@ class MapPageController(
          *
          * 锁住手势比「允许滑但什么都不画」诚实：页面本来就是空的。
          */
+        if (folder == null && previewSeed != null) {
+            // 种子预览还在：不要退回空态，也不要禁用拖动
+            showEmptyOverlay(false)
+            mapView?.setGesturesEnabled(true)
+            return
+        }
         if (folder == null) {
             mapView?.setGesturesEnabled(false)
             mapView?.resetViewport()
@@ -3100,9 +3143,12 @@ class MapPageController(
          * 与其让用户点完才发现，不如在下界/末地干脆不列这一项。
          */
         val actions = ArrayList<GridMenuDialog.Item>(8)
+        val hasSession = session != null
 
-        actions += GridMenuDialog.Item(act.getString(R.string.map_menu_teleport_here)) {
-            setPendingTarget(blockX, blockZ)
+        if (hasSession) {
+            actions += GridMenuDialog.Item(act.getString(R.string.map_menu_teleport_here)) {
+                setPendingTarget(blockX, blockZ)
+            }
         }
 
         /*
@@ -3117,16 +3163,18 @@ class MapPageController(
          * 坐标会被当成主世界坐标 —— 重生后直接掉进主世界的某个地方。
          * 这是错的，不是「不太合适」。
          */
-        val overworldOnly = currentDim == MapSettings.DIM_OVERWORLD
-        actions += GridMenuDialog.Item(
-            label = if (overworldOnly) {
-                act.getString(R.string.map_menu_set_spawn)
-            } else {
-                act.getString(R.string.map_menu_set_spawn_disabled)
-            },
-            enabled = overworldOnly,
-        ) {
-            setPendingSpawn(blockX, blockZ)
+        if (hasSession) {
+            val overworldOnly = currentDim == MapSettings.DIM_OVERWORLD
+            actions += GridMenuDialog.Item(
+                label = if (overworldOnly) {
+                    act.getString(R.string.map_menu_set_spawn)
+                } else {
+                    act.getString(R.string.map_menu_set_spawn_disabled)
+                },
+                enabled = overworldOnly,
+            ) {
+                setPendingSpawn(blockX, blockZ)
+            }
         }
 
         actions += GridMenuDialog.Item(act.getString(R.string.map_menu_copy_coords)) {
@@ -3135,6 +3183,7 @@ class MapPageController(
             setStatus(act.getString(R.string.map_menu_coords_copied, text))
         }
 
+        if (hasSession) {
         actions += GridMenuDialog.Item(act.getString(R.string.map_menu_copy_block_id)) copyBlock@{
             /*
              * 复制方块 ID（2026-12-17）。
@@ -3161,7 +3210,9 @@ class MapPageController(
             copyText(text)
             setStatus(act.getString(R.string.map_copy_block_copied, text))
         }
+        }
 
+        if (hasSession) {
         actions += GridMenuDialog.Item(act.getString(R.string.map_menu_copy_biome_id)) copyBiome@{
             val info = lastBlockInfo
             if (info == null || info.biomeId < 0) {
@@ -3172,6 +3223,7 @@ class MapPageController(
             copyText(text)
             setStatus(act.getString(R.string.map_copy_biome_copied, text))
         }
+        }
 
         /*
          * 区块编辑器（2026-12-18，待办第 6 项）。
@@ -3181,8 +3233,10 @@ class MapPageController(
          * 放在长按菜单里，和「区块修复」挨着 —— 都是针对这一个区块
          * 的操作。点击后先看这个区块里有什么，再决定改什么。
          */
+        if (hasSession) {
         actions += GridMenuDialog.Item(act.getString(R.string.map_menu_chunk_editor)) {
             showChunkEditor(cx, cz)
+        }
         }
 
         /*
@@ -3200,12 +3254,16 @@ class MapPageController(
          * 一个区块里通常有多只实体，先列出来让用户选；
          * 只有一只时跳过选择直接进。
          */
+        if (hasSession) {
         actions += GridMenuDialog.Item(act.getString(R.string.map_menu_edit_entity)) {
             editEntityInChunk(cx, cz)
         }
+        }
 
+        if (hasSession) {
         actions += GridMenuDialog.Item(act.getString(R.string.map_menu_chunk_repair)) {
             showChunkRepair(cx, cz)
+        }
         }
 
         /*
@@ -3214,6 +3272,7 @@ class MapPageController(
          * （用户截图：已选 31 个区块，但确认框只显示 (3,9) 一个）。
          * 当前区块在选区里时 → 删选区并显示数量；否则删当前这一块。
          */
+        if (hasSession) {
         val selectedChunksNow = mapView?.selectedChunksSnapshot() ?: emptyList()
         val inSelection = selectedChunksNow.any { it.first == cx && it.second == cz }
         if (selectedChunksNow.isNotEmpty() && inSelection) {
@@ -3226,6 +3285,8 @@ class MapPageController(
             actions += GridMenuDialog.Item(act.getString(R.string.map_menu_delete_chunk)) {
                 confirmDeleteChunks(listOf(Pair(cx, cz)))
             }
+        }
+
         }
 
         actions += GridMenuDialog.Item(act.getString(R.string.map_menu_tp_command)) {
@@ -3269,7 +3330,8 @@ class MapPageController(
          *
          * 读库要走 IO，所以先弹窗、查到再追加，不卡住显示。
          */
-        session?.let { s ->
+        if (session != null) {
+            val s = session!!
             activity.lifecycleScope.launch {
                 /*
                  * 改用 blockInfoAt（2026-12-17）：一次拿到高度、
@@ -3331,6 +3393,23 @@ class MapPageController(
                     // GridMenuDialog 的标题是自定义 TextView，dlg.setTitle 改不到它
                     blockTitleView?.text = title + extra
                 }
+            }
+        } else {
+            /*
+             * 种子预览模式（2027-01-02）：没有存档，用种子源的群系
+             * 给长按标题补上群系名（没有方块高度/ID）。
+             */
+            val src = previewSource
+            val zhB = act.resources.configuration.locales[0].language == "zh"
+            val id = try {
+                src?.biomeAt(blockX, blockZ) ?: -1
+            } catch (_: Throwable) {
+                -1
+            }
+            if (id >= 0) {
+                val name = yhjmew.nibnya.map.BiomeColors.nameOf(id) ?: id.toString()
+                blockTitleView?.text =
+                    title + (if (zhB) "  群系: " else "  Biome: ") + name
             }
         }
     }
@@ -3603,14 +3682,18 @@ class MapPageController(
      * 每次都要重走 Shizuku 拷贝 + 全库扫描，还会把其他维度的瓦片全丢掉。
      */
     private fun switchDimension(dim: Int) {
-        val s = session ?: run { openWorld(); return }
+        val s = session
+        if (s == null) {
+            // 种子预览模式：没有存档也要能切维度看群系/结构
+            if (previewSeed != null) {
+                startSeedPreview(previewSeed!!, dim, keepDimension = true)
+            } else {
+                openWorld()
+            }
+            return
+        }
         val tiles = s.tilesOrNull() ?: run { openWorld(); return }
 
-        // 每次打开世界都从主世界开始（不沿用上次关闭时的维度）
-        if (currentDim != MapSettings.DIM_OVERWORLD) {
-            currentDim = MapSettings.DIM_OVERWORLD
-            updateDimLabel()
-        }
         loadJob?.cancel()
         loadJob = activity.lifecycleScope.launch {
             try {
@@ -4736,10 +4819,106 @@ class MapPageController(
     private fun updateWorldLabel() {
         val f = folder
         if (f == null) {
-            tvWorld?.text = activity.getString(R.string.map_no_world)
+            val seed = previewSeed
+            if (seed != null) {
+                tvWorld?.text = activity.getString(R.string.map_seed_preview_label, seed)
+            } else {
+                tvWorld?.text = activity.getString(R.string.map_no_world)
+            }
         } else {
             val name = vm.worldList.value.firstOrNull { it.folderName == f }?.displayName ?: f
             tvWorld?.text = name
+        }
+    }
+
+    // ── 种子预览（2027-01-02）──
+
+    /**
+     * 不打开存档，直接用种子生成群系/结构预览。
+     *
+     * 用户提议：「像 seedmap 那样不用选择存档，只需要输入种子就可以
+     * 预览群系还有结构」。
+     *
+     * @param seed 世界种子（Long）
+     * @param dim  维度（MapSettings.DIM_*：0 主世界 / 1 下界 / 2 末地）
+     * @param keepDimension true = 这是切维度调用，不再把 currentDim 改回 0
+     */
+    /** 退出种子预览，回到空态（可选存档或输入另一个种子）。 */
+    private fun exitSeedPreview() {
+        previewSeed = null
+        previewSource?.shutdown()
+        previewSource = null
+        mapView?.setTileSource(null)
+        mapView?.setBaseSource(null)
+        mapView?.worldSeed = null
+        mapView?.clearStructureCacheNow()
+        mapView?.clearStructureBiomeCache()
+        mapView?.setEntities(emptyList())
+        mapView?.setPlayerPosition(null, null)
+        mapView?.setGesturesEnabled(false)
+        mapView?.resetViewport()
+        currentDim = MapSettings.DIM_OVERWORLD
+        updateDimLabel()
+        updateWorldLabel()
+        showEmptyOverlay(true)
+        updateSelectionUi()
+    }
+
+    private fun startSeedPreview(seed: Long, dim: Int = MapSettings.DIM_OVERWORLD, keepDimension: Boolean = false) {
+        if (!SeedTerrainSource.available) {
+            android.widget.Toast.makeText(
+                activity, R.string.map_seed_unavailable, android.widget.Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        loadJob?.cancel()
+        showEmptyOverlay(false)
+        mapView?.setGesturesEnabled(true)
+        setStatus(activity.getString(R.string.map_seed_preview_loading))
+        activity.lifecycleScope.launch {
+            try {
+                if (!keepDimension) {
+                    currentDim = dim
+                    updateDimLabel()
+                }
+                previewSeed = seed
+                val src = SeedTerrainSource(seed, 0, currentDim)
+                previewSource = src
+                mapView?.setTileSource(src)
+                mapView?.setBaseSource(null)
+                mapView?.setChunkMask(null)
+                mapView?.setBoundaryVisible(false, false)
+                mapView?.setBiomeMask(null)
+                mapView?.setBiomeFilter(biomeFilter, biomeFilterExclude)
+                mapView?.setEntityFilter(entityFilter, entityFilterExclude)
+                mapView?.setEntities(emptyList())
+                mapView?.setPlayerPosition(null, null)
+                mapView?.clearVisited()
+                mapView?.clearSlimeCache()
+                mapView?.clearStructureBiomeCache()
+                mapView?.worldSeed = seed
+                mapView?.structureDim = currentDim
+                mapView?.structureVer = effectiveStructureVer()
+                mapView?.showStructures = structuresOn
+                mapView?.setStructureFilter(effectiveStructureFilter(), structureFilterExclude)
+                mapView?.clearStructureCacheNow()
+                mapView?.showSlime = false
+                val spawn = src.spawnPoint()
+                if (spawn != null && currentDim == 0) {
+                    mapView?.centerOn(spawn.first, spawn.second)
+                } else {
+                    mapView?.centerOn(0, 0)
+                }
+                tvWorld?.text = activity.getString(R.string.map_seed_preview_label, seed)
+                applyChips()
+                syncPlayerMarker()
+                updateDirtyUi()
+                refreshAxisLabels()
+                setStatus(activity.getString(R.string.map_seed_preview_status, seed))
+            } catch (e: Throwable) {
+                AppLogger.warn("MapPage", "种子预览失败：${e.message}")
+                setStatus(activity.getString(R.string.map_seed_invalid))
+            }
         }
     }
 
@@ -4766,6 +4945,10 @@ class MapPageController(
              */
             return
         }
+
+        // 选到真实存档：退出种子预览（2027-01-02）
+        previewSeed = null
+        previewSource = null
 
         if (resetDimOnOpen) {
             resetDimOnOpen = false

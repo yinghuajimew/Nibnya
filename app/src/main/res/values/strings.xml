@@ -1557,4 +1557,11 @@ This can be undone.</string>
     <string name="map_delete_chunk_nothing">Nothing to delete in this chunk</string>
     <string name="map_pending_spawn_only">Spawn point pending</string>
     <string name="map_delete_chunk_count_line">Total: %1$d chunk(s).</string>
+    <string name="map_seed_hint">Enter world seed</string>
+    <string name="map_seed_preview_btn">Preview</string>
+    <string name="map_seed_invalid">Please enter a valid numeric seed</string>
+    <string name="map_seed_preview_label">Seed preview: %1$d</string>
+    <string name="map_seed_preview_status">Seed preview (%1$d) · tap to pick a world</string>
+    <string name="map_seed_preview_loading">Generating seed map…</string>
+    <string name="map_seed_unavailable">Seed terrain is unavailable (native not loaded)</string>
 </resources>

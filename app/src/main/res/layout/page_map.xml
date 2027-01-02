@@ -205,9 +205,38 @@
             android:focusable="true"
             android:background="#FF0E141B">
 
-            <TextView
+            <!-- 种子预览（2027-01-02）：不选存档，输种子直接看群系/结构 -->
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <EditText
+                    android:id="@+id/et_map_seed"
+                    android:layout_width="180dp"
+                    android:layout_height="wrap_content"
+                    android:hint="@string/map_seed_hint"
+                    android:inputType="numberSigned"
+                    android:singleLine="true"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#66FFFFFF"
+                    android:textSize="14sp" />
+
+                <Button
+                    android:id="@+id/btn_map_seed_preview"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/map_seed_preview_btn"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tv_map_empty_pick"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
                 android:text="@string/map_empty_pick_world"
                 android:textColor="#FFFFFF"
                 android:textSize="15sp" />
