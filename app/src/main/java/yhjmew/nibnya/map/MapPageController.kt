@@ -662,9 +662,10 @@ class MapPageController(
          *
          * 锁住手势比「允许滑但什么都不画」诚实：页面本来就是空的。
          */
-        if (folder == null && previewSeed != null) {
-            // 种子预览还在：不要退回空态，也不要禁用拖动
+        if (previewSeed != null) {
+            // 种子预览还在：不要退回空态，也不要禁用拖动（无论之前有没有开过存档）
             showEmptyOverlay(false)
+            setPreviewUi(true)
             mapView?.setGesturesEnabled(true)
             return
         }
@@ -4898,6 +4899,7 @@ class MapPageController(
             R.id.row_drawer_player,
             R.id.row_drawer_axes,
             R.id.tv_drawer_pending_inline,
+            R.id.chip_drawer_grid,
             R.id.chip_drawer_selection,
             R.id.chip_drawer_player,
             R.id.chip_drawer_entities,
@@ -4908,6 +4910,7 @@ class MapPageController(
         ).forEach { id ->
             activity.findViewById<android.view.View?>(id)?.visibility = vis
         }
+        tvGrid?.visibility = vis
         btnLocate?.visibility = vis
         btnFit?.visibility = vis
         if (on) {
@@ -4940,6 +4943,10 @@ class MapPageController(
         showEmptyOverlay(true)
         setPreviewUi(false)
         structuresOn = false
+        gridOn = activity.prefs?.getBoolean("map_show_grid", false) ?: false
+        labelsOn = activity.prefs?.getBoolean("map_show_labels", gridOn) ?: gridOn
+        mapView?.showGridLabels = labelsOn
+        applyGrid()
         applyChips()
         updateSelectionUi()
     }
@@ -4953,6 +4960,13 @@ class MapPageController(
         }
         loadJob?.cancel()
         showEmptyOverlay(false)
+        /*
+         * 预览模式的界面精简（2027-01-02 二次修）：
+         * 上一轮只把 setPreviewUi 定义和菜单加进去了，startSeedPreview
+         * 里漏了调用 —— 所以用户看到「有的控件藏了跟没藏一样」。
+         * 必须在 showEmptyOverlay(false) 之后调，否则会被它改回 VISIBLE。
+         */
+        setPreviewUi(true)
         mapView?.setGesturesEnabled(true)
         setStatus(activity.getString(R.string.map_seed_preview_loading))
         activity.lifecycleScope.launch {
@@ -4961,6 +4975,13 @@ class MapPageController(
                     currentDim = dim
                     updateDimLabel()
                 }
+                // 从真实存档进入预览时丢弃旧会话：预览不写盘
+                if (session != null) {
+                    dropSessionAndWait()
+                }
+                loadedFolder = null
+                previewSource?.shutdown()
+                previewSource = null
                 previewSeed = seed
                 val src = SeedTerrainSource(seed, 0, currentDim)
                 previewSource = src
@@ -4979,9 +5000,21 @@ class MapPageController(
                 mapView?.worldSeed = seed
                 mapView?.structureDim = currentDim
                 mapView?.structureVer = effectiveStructureVer()
-                mapView?.showStructures = structuresOn
+                // 预览默认开启结构（2027-01-02 用户要求）
+                structuresOn = true
                 mapView?.setStructureFilter(effectiveStructureFilter(), structureFilterExclude)
                 mapView?.clearStructureCacheNow()
+                mapView?.showStructures = true
+                /*
+                 * 预览模式下网格没有意义（用户：「网格在预览模式下不开，
+                 * 因为没有意义」）—— 关掉网格和坐标标签；用户仍可手动点
+                 * 网格 chip 再开。
+                 */
+                gridOn = false
+                labelsOn = false
+                mapView?.showChunkGrid = false
+                mapView?.showGridLabels = false
+                applyGrid()
                 mapView?.showSlime = false
                 val spawn = src.spawnPoint()
                 if (spawn != null && currentDim == 0) {
@@ -5033,6 +5066,11 @@ class MapPageController(
         if (wasPreview) {
             setPreviewUi(false)
             structuresOn = false
+            // 恢复用户原来的网格设置（预览里强制关掉了）
+            gridOn = activity.prefs?.getBoolean("map_show_grid", false) ?: false
+            labelsOn = activity.prefs?.getBoolean("map_show_labels", gridOn) ?: gridOn
+            mapView?.showGridLabels = labelsOn
+            applyGrid()
         }
 
         if (resetDimOnOpen) {
