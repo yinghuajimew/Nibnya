@@ -266,6 +266,24 @@ class MapPageController(
     /** 页面当前是否可见。底部导航切走时不加载。 */
     private var visible = false
 
+    /*
+     * 图层 chip 的固定顺序（2027-01-02）。
+     * ⚠️ 必须在 init 之前声明：init 里会调 reflowLayerChips()，
+     *    Kotlin 属性初始化按声明顺序执行，声明在后面的话这里读到
+     *    null（用户：安装后一打开就崩，Attempt to get length of null array）。
+     */
+    private val layerChipOrder = intArrayOf(
+        R.id.chip_drawer_grid,
+        R.id.chip_drawer_selection,
+        R.id.chip_drawer_player,
+        R.id.chip_drawer_entities,
+        R.id.chip_drawer_biomes,
+        R.id.chip_drawer_slime,
+        R.id.chip_drawer_structures,
+        R.id.chip_drawer_boundary,
+    )
+    private var layerChipsSig: String = ""
+
     init {
         sweepStaleCopies()
 
@@ -4922,18 +4940,6 @@ class MapPageController(
      * 这里改成只把 VISIBLE 的 chip 两两成行；隐藏的 chip 放回容器末尾
      * 保持 GONE（不占高度，findViewById 也还能找到）。
      */
-    private val layerChipOrder = intArrayOf(
-        R.id.chip_drawer_grid,
-        R.id.chip_drawer_selection,
-        R.id.chip_drawer_player,
-        R.id.chip_drawer_entities,
-        R.id.chip_drawer_biomes,
-        R.id.chip_drawer_slime,
-        R.id.chip_drawer_structures,
-        R.id.chip_drawer_boundary,
-    )
-    private var layerChipsSig = ""
-
     private fun reflowLayerChips() {
         val box = activity.findViewById<android.widget.LinearLayout?>(
             R.id.layout_drawer_layers
