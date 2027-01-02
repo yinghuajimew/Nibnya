@@ -108,6 +108,32 @@ class MapPageController(
     private val btnMapUndo: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_undo)
     private val btnMapRedo: android.widget.ImageButton? = activity.findViewById(R.id.btn_map_redo)
 
+    /**
+     * 存档的图层状态快照（2027-01-02）。
+     *
+     * 用户：「图层，比如说我在存档里选择了一些图层进行展示，但是我切换
+     * 到种子好像是会给他们带过来，应该是各自独立的」。
+     * 进入种子预览前存一份存档的图层状态，退出预览时原样恢复；
+     * 预览期间使用自己的一套默认值，互不影响。
+     */
+    private data class LayerSnapshot(
+        val gridOn: Boolean,
+        val labelsOn: Boolean,
+        val playerOn: Boolean,
+        val entitiesOn: Boolean,
+        val biomesOn: Boolean,
+        val slimeOn: Boolean,
+        val structuresOn: Boolean,
+        val biomeFilter: Set<Int>,
+        val biomeFilterExclude: Boolean,
+        val entityFilter: Set<String>,
+        val entityFilterExclude: Boolean,
+        val structureFilterByDim: HashMap<Int, Set<String>>,
+        val structureFilterExcludeByDim: HashMap<Int, Boolean>,
+        val structureFilterTouchedByDim: HashMap<Int, Boolean>,
+    )
+    private var previewSavedLayers: LayerSnapshot? = null
+
     private var gridOn = false
     private var labelsOn = true
     private var playerOn = true
@@ -284,6 +310,32 @@ class MapPageController(
     )
     private var layerChipsSig: String = ""
 
+    /**
+     * 未保存的玩家位置。null = 没有改动。
+     *
+     * ## 为什么地图页要「攒着改」
+     *
+     * 之前是「改一次就写一次盘」，用户反馈太碎。BedrockMap 的做法是
+     * 攒着改、最后按一次保存 —— 这里照做。
+     *
+     * 现在只有「玩家位置」一类改动，所以就是一份位置；将来加方块编辑时，
+     * 这里会变成一组改动，[updateDirtyUi] 里的计数也随之增加。
+     */
+    private var pendingPos: MapPlayerPos.Pos? = null
+
+    /** 未保存的重生点改动：(x, y, z)；null = 没改。 */
+    private var pendingSpawn: Triple<Int, Int, Int>? = null
+
+    /**
+     * 未保存项的出现顺序（2026-12-31）。
+     *
+     * 用户：「如果用户是先修改出生点，然后再修改玩家，那么就这样显示
+     * 『玩家位置待保存   出生点设置待保存』就按照谁先来的顺序」。
+     * 存 "pos" / "spawn"，首次修改时加进来，保存或清空时移除。
+     */
+    private val pendingOrder = ArrayList<String>(2)
+
+
     init {
         sweepStaleCopies()
 
@@ -318,7 +370,22 @@ class MapPageController(
          * 正常世界，都可以点左上角标题切换到「选择存档」或「输入种子预览」。
          */
         tvWorld?.setOnClickListener { showWorldTitleMenu() }
-        tvWorld?.setOnLongClickListener { showWorldTitleMenu(); true }
+        /*
+         * 长按左上角标题（2027-01-02）：种子预览时复制完整种子。
+         * 标题里显示的种子会被中间省略（7238...969），所以长按复制
+         * 必须是 previewSeed 的完整值。非预览时仍弹标题菜单。
+         */
+        tvWorld?.setOnLongClickListener {
+            val seed = previewSeed
+            if (seed != null) {
+                copyText(seed.toString())
+                setStatus(activity.getString(R.string.map_seed_copied, seed))
+                true
+            } else {
+                showWorldTitleMenu()
+                true
+            }
+        }
 
         /*
          * 装维度配置表（2026-12-18）。
@@ -1307,31 +1374,6 @@ class MapPageController(
     }
 
     // ── 未保存改动（2026-12-09）──
-
-    /**
-     * 未保存的玩家位置。null = 没有改动。
-     *
-     * ## 为什么地图页要「攒着改」
-     *
-     * 之前是「改一次就写一次盘」，用户反馈太碎。BedrockMap 的做法是
-     * 攒着改、最后按一次保存 —— 这里照做。
-     *
-     * 现在只有「玩家位置」一类改动，所以就是一份位置；将来加方块编辑时，
-     * 这里会变成一组改动，[updateDirtyUi] 里的计数也随之增加。
-     */
-    private var pendingPos: MapPlayerPos.Pos? = null
-
-    /** 未保存的重生点改动：(x, y, z)；null = 没改。 */
-    private var pendingSpawn: Triple<Int, Int, Int>? = null
-
-    /**
-     * 未保存项的出现顺序（2026-12-31）。
-     *
-     * 用户：「如果用户是先修改出生点，然后再修改玩家，那么就这样显示
-     * 『玩家位置待保存   出生点设置待保存』就按照谁先来的顺序」。
-     * 存 "pos" / "spawn"，首次修改时加进来，保存或清空时移除。
-     */
-    private val pendingOrder = ArrayList<String>(2)
 
     /* ── 撤销 / 重做（2026-12-20）────────────────────────────
      *
@@ -4871,16 +4913,34 @@ class MapPageController(
     /** 顶栏标题菜单（选择存档 / 输入种子预览）。 */
     private fun showWorldTitleMenu() {
         val act = activity
+        /*
+         * 已经选过存档时，第一项显示存档名而不是「点击选择存档」
+         * （用户：在种子预览点左上角标题，应该显示我选择的存档名称）。
+         * 点它：在预览里直接切回该存档；否则走选档流程。
+         */
+        val f = folder
+        val saveName = if (f != null) {
+            vm.worldList.value.firstOrNull { it.folderName == f }?.displayName ?: f
+        } else null
+        val first = saveName ?: act.getString(R.string.map_empty_pick_world)
         val items = arrayOf(
-            act.getString(R.string.map_empty_pick_world),
+            first,
             act.getString(R.string.map_seed_menu),
         )
         FontAlertDialog.DlgBuilder(act)
             .setTitle(act.getString(R.string.map_world_title_menu))
             .setItems(items) { _, which ->
                 if (which == 0) {
-                    if (previewSeed != null) exitSeedPreview()
-                    pickWorld()
+                    if (previewSeed != null) {
+                        exitSeedPreview()
+                        if (f != null && session == null) {
+                            openWorld()
+                        } else if (f == null) {
+                            pickWorld()
+                        }
+                    } else {
+                        pickWorld()
+                    }
                 } else {
                     showSeedInputDialog()
                 }
@@ -5063,13 +5123,87 @@ class MapPageController(
         // 空态期间不显示撤销/重做（等真正打开存档时再显示）
         btnMapUndo?.visibility = android.view.View.GONE
         btnMapRedo?.visibility = android.view.View.GONE
-        structuresOn = false
-        gridOn = activity.prefs?.getBoolean("map_show_grid", false) ?: false
-        labelsOn = activity.prefs?.getBoolean("map_show_labels", gridOn) ?: gridOn
+        // 恢复存档自己的图层状态（与预览隔离）
+        restoreLayerSnapshotFromPreview()
+        mapView?.showChunkGrid = gridOn
         mapView?.showGridLabels = labelsOn
+        mapView?.showPlayerMarker = playerOn
+        mapView?.showEntities = entitiesOn
+        mapView?.showBiomes = biomesOn
+        mapView?.showSlime = slimeOn && currentDim == 0
         applyGrid()
         applyChips()
         updateSelectionUi()
+    }
+
+    /** 进入预览前保存存档的图层状态（只在第一次进预览时存）。 */
+    private fun saveLayerSnapshotForPreview() {
+        if (previewSavedLayers != null) return
+        previewSavedLayers = LayerSnapshot(
+            gridOn = gridOn,
+            labelsOn = labelsOn,
+            playerOn = playerOn,
+            entitiesOn = entitiesOn,
+            biomesOn = biomesOn,
+            slimeOn = slimeOn,
+            structuresOn = structuresOn,
+            biomeFilter = biomeFilter,
+            biomeFilterExclude = biomeFilterExclude,
+            entityFilter = entityFilter,
+            entityFilterExclude = entityFilterExclude,
+            structureFilterByDim = HashMap(structureFilterByDim),
+            structureFilterExcludeByDim = HashMap(structureFilterExcludeByDim),
+            structureFilterTouchedByDim = HashMap(structureFilterTouchedByDim),
+        )
+    }
+
+    /** 退出预览时恢复存档的图层状态。 */
+    private fun restoreLayerSnapshotFromPreview() {
+        val snap = previewSavedLayers ?: return
+        previewSavedLayers = null
+        gridOn = snap.gridOn
+        labelsOn = snap.labelsOn
+        playerOn = snap.playerOn
+        entitiesOn = snap.entitiesOn
+        biomesOn = snap.biomesOn
+        slimeOn = snap.slimeOn
+        structuresOn = snap.structuresOn
+        biomeFilter = snap.biomeFilter
+        biomeFilterExclude = snap.biomeFilterExclude
+        entityFilter = snap.entityFilter
+        entityFilterExclude = snap.entityFilterExclude
+        structureFilterByDim.clear()
+        structureFilterByDim.putAll(snap.structureFilterByDim)
+        structureFilterExcludeByDim.clear()
+        structureFilterExcludeByDim.putAll(snap.structureFilterExcludeByDim)
+        structureFilterTouchedByDim.clear()
+        structureFilterTouchedByDim.putAll(snap.structureFilterTouchedByDim)
+    }
+
+    /** 预览自己的图层默认值（独立于存档）。 */
+    private fun applyPreviewLayerDefaults() {
+        gridOn = false
+        labelsOn = false
+        playerOn = false
+        entitiesOn = false
+        biomesOn = false
+        slimeOn = false
+        structuresOn = true
+        biomeFilter = emptySet()
+        biomeFilterExclude = false
+        entityFilter = emptySet()
+        entityFilterExclude = false
+        structureFilterByDim.clear()
+        structureFilterExcludeByDim.clear()
+        structureFilterTouchedByDim.clear()
+        mapView?.showChunkGrid = false
+        mapView?.showGridLabels = false
+        mapView?.showPlayerMarker = false
+        mapView?.showEntities = false
+        mapView?.showBiomes = false
+        mapView?.showSlime = false
+        applyGrid()
+        applyChips()
     }
 
     private fun startSeedPreview(seed: Long, dim: Int = MapSettings.DIM_OVERWORLD, keepDimension: Boolean = false) {
@@ -5103,6 +5237,12 @@ class MapPageController(
                 loadedFolder = null
                 previewSource?.shutdown()
                 previewSource = null
+                if (previewSeed == null) {
+                    // 第一次进入预览：存下存档的图层状态，再切成预览自己的默认值
+                    saveLayerSnapshotForPreview()
+                    applyPreviewLayerDefaults()
+                    setPreviewUi(true)
+                }
                 previewSeed = seed
                 val src = SeedTerrainSource(seed, 0, currentDim)
                 previewSource = src
@@ -5191,12 +5331,16 @@ class MapPageController(
         previewSource = null
         if (wasPreview) {
             setPreviewUi(false)
-            structuresOn = false
-            // 恢复用户原来的网格设置（预览里强制关掉了）
-            gridOn = activity.prefs?.getBoolean("map_show_grid", false) ?: false
-            labelsOn = activity.prefs?.getBoolean("map_show_labels", gridOn) ?: gridOn
+            // 恢复进入预览前的存档图层状态（若还没恢复）
+            restoreLayerSnapshotFromPreview()
+            mapView?.showChunkGrid = gridOn
             mapView?.showGridLabels = labelsOn
+            mapView?.showPlayerMarker = playerOn
+            mapView?.showEntities = entitiesOn
+            mapView?.showBiomes = biomesOn
+            mapView?.showSlime = slimeOn && currentDim == 0
             applyGrid()
+            applyChips()
         }
 
         if (resetDimOnOpen) {

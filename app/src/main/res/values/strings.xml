@@ -1569,4 +1569,5 @@ This can be undone.</string>
     <string name="map_seed_dialog_title">Enter world seed</string>
     <string name="map_seed_random_btn">Random</string>
     <string name="map_seed_random_label">Random seed</string>
+    <string name="map_seed_copied">Seed copied: %1$d</string>
 </resources>
