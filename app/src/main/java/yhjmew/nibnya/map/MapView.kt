@@ -2557,7 +2557,13 @@ class MapView @JvmOverloads constructor(
                 sy < -half || sy > height + half) continue
 
             /* 群系过滤（2026-12-23 第二次）：结构位置只是候选 */
-            val seedSrc = baseSource as? SeedTerrainSource
+            /*
+             * 种子源：存档模式在 baseSource（底图），种子预览模式
+             * 直接是主图层（source）—— 以前只查 baseSource，预览下为
+             * null，群系过滤被整段跳过，于是海里也刷满村庄/沉船。
+             */
+            val seedSrc = (baseSource as? SeedTerrainSource)
+                ?: (source as? SeedTerrainSource)
             var bio = -1
             val needBio = k.biomes.isNotEmpty() || k == StructureFinder.Kind.RAVINE
             if (needBio && seedSrc != null) {
