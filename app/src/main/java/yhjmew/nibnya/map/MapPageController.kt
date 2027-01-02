@@ -285,24 +285,12 @@ class MapPageController(
                 }
                 startSeedPreview(seed, MapSettings.DIM_OVERWORLD)
             }
-        /* 点顶栏世界名：种子预览时可选存档/换种子；空态时选存档 */
-        tvWorld?.setOnClickListener {
-            if (previewSeed != null) {
-                val zh = activity.resources.configuration.locales[0].language == "zh"
-                FontAlertDialog.DlgBuilder(activity)
-                    .setTitle(activity.getString(R.string.map_no_world))
-                    .setItems(arrayOf(
-                        activity.getString(R.string.map_empty_pick_world),
-                        activity.getString(R.string.map_seed_preview_btn),
-                    )) { _, which ->
-                        if (which == 0) pickWorld() else exitSeedPreview()
-                    }
-                    .setNegativeButton(activity.getString(R.string.btn_cancel), null)
-                    .show()
-            } else if (folder == null) {
-                pickWorld()
-            }
-        }
+        /*
+         * 点顶栏标题（2027-01-02 用户要求）：无论在未选择存档 / 种子预览 /
+         * 正常世界，都可以点左上角标题切换到「选择存档」或「输入种子预览」。
+         */
+        tvWorld?.setOnClickListener { showWorldTitleMenu() }
+        tvWorld?.setOnLongClickListener { showWorldTitleMenu(); true }
 
         /*
          * 装维度配置表（2026-12-18）。
@@ -4843,6 +4831,95 @@ class MapPageController(
      * @param dim  维度（MapSettings.DIM_*：0 主世界 / 1 下界 / 2 末地）
      * @param keepDimension true = 这是切维度调用，不再把 currentDim 改回 0
      */
+    /** 顶栏标题菜单（选择存档 / 输入种子预览）。 */
+    private fun showWorldTitleMenu() {
+        val act = activity
+        val items = arrayOf(
+            act.getString(R.string.map_empty_pick_world),
+            act.getString(R.string.map_seed_menu),
+        )
+        FontAlertDialog.DlgBuilder(act)
+            .setTitle(act.getString(R.string.map_world_title_menu))
+            .setItems(items) { _, which ->
+                if (which == 0) {
+                    if (previewSeed != null) exitSeedPreview()
+                    pickWorld()
+                } else {
+                    showSeedInputDialog()
+                }
+            }
+            .setNegativeButton(act.getString(R.string.btn_cancel), null)
+            .show()
+    }
+
+    /** 输入/更换种子（从标题菜单进入，不必回到空态）。 */
+    private fun showSeedInputDialog() {
+        val act = activity
+        val density = act.resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        val et = android.widget.EditText(act).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+            setSingleLine(true)
+            hint = act.getString(R.string.map_seed_hint)
+            setText(previewSeed?.toString() ?: "")
+            textSize = 14f
+        }
+        val wrap = android.widget.LinearLayout(act).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(et)
+        }
+        FontAlertDialog.DlgBuilder(act)
+            .setTitle(R.string.map_seed_dialog_title)
+            .setView(wrap)
+            .setPositiveButton(R.string.map_seed_preview_btn) { _, _ ->
+                val seed = et.text.toString().trim().toLongOrNull()
+                if (seed == null) {
+                    android.widget.Toast.makeText(
+                        act, R.string.map_seed_invalid, android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    return@setPositiveButton
+                }
+                startSeedPreview(seed, MapSettings.DIM_OVERWORLD)
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+    }
+
+    /**
+     * 种子预览模式下的界面精简（2027-01-02）。
+     * 用户：「在预览下把一些控件可以隐藏的就隐藏，还有移动玩家这个也
+     * 可以隐藏起来，然后默认启用结构」。
+     */
+    private fun setPreviewUi(on: Boolean) {
+        val vis = if (on) android.view.View.GONE else android.view.View.VISIBLE
+        listOf(
+            R.id.row_drawer_player,
+            R.id.row_drawer_axes,
+            R.id.tv_drawer_pending_inline,
+            R.id.chip_drawer_selection,
+            R.id.chip_drawer_player,
+            R.id.chip_drawer_entities,
+            R.id.chip_drawer_biomes,
+            R.id.chip_drawer_slime,
+            R.id.chip_drawer_boundary,
+            R.id.row_drawer_selection,
+        ).forEach { id ->
+            activity.findViewById<android.view.View?>(id)?.visibility = vis
+        }
+        btnLocate?.visibility = vis
+        btnFit?.visibility = vis
+        if (on) {
+            btnMapUndo?.visibility = android.view.View.GONE
+            btnMapRedo?.visibility = android.view.View.GONE
+        } else {
+            val showUndo = folder != null
+            btnMapUndo?.visibility = if (showUndo) android.view.View.VISIBLE else android.view.View.GONE
+            btnMapRedo?.visibility = if (showUndo) android.view.View.VISIBLE else android.view.View.GONE
+        }
+    }
+
     /** 退出种子预览，回到空态（可选存档或输入另一个种子）。 */
     private fun exitSeedPreview() {
         previewSeed = null
@@ -4861,6 +4938,9 @@ class MapPageController(
         updateDimLabel()
         updateWorldLabel()
         showEmptyOverlay(true)
+        setPreviewUi(false)
+        structuresOn = false
+        applyChips()
         updateSelectionUi()
     }
 
@@ -4947,8 +5027,13 @@ class MapPageController(
         }
 
         // 选到真实存档：退出种子预览（2027-01-02）
+        val wasPreview = previewSeed != null
         previewSeed = null
         previewSource = null
+        if (wasPreview) {
+            setPreviewUi(false)
+            structuresOn = false
+        }
 
         if (resetDimOnOpen) {
             resetDimOnOpen = false

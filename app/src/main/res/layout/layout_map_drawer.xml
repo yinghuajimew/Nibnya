@@ -117,6 +117,7 @@
           用户：「把玩家和出生点放在一行」。
         -->
         <LinearLayout
+            android:id="@+id/row_drawer_player"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
@@ -180,6 +181,7 @@
 
         <!-- 三轴：每列 = 轴名 + 输入框 + 一对步进键 -->
         <LinearLayout
+            android:id="@+id/row_drawer_axes"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"

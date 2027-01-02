@@ -1567,4 +1567,7 @@ ID：%3$s
     <string name="map_seed_preview_status">种子预览中（%1$d）· 点此切换存档</string>
     <string name="map_seed_preview_loading">正在生成种子地图…</string>
     <string name="map_seed_unavailable">当前版本不支持种子地形（native 未加载）</string>
+    <string name="map_seed_menu">输入种子预览…</string>
+    <string name="map_world_title_menu">地图</string>
+    <string name="map_seed_dialog_title">输入世界种子</string>
 </resources>
