@@ -4552,8 +4552,16 @@ class MainActivity : ComponentActivity() {
      * 这里的「任务」是空的 —— 真正要做的事是让
      * `currentWorldFolder` 有值，MapPageController 的 collector 会接手。
      */
-    internal fun pickWorldForMap() {
-        ensureDbLoaded(Runnable { /* 地图页自己监听 currentWorldFolder */ })
+    internal fun pickWorldForMap(onPicked: (() -> Unit)? = null) {
+        ensureDbLoaded(Runnable {
+            /*
+             * 2027-01-02：选完档后通知地图。
+             * 如果选中的还是同一个存档，currentWorldFolder 不会变化，
+             * 地图页的 collector 收不到通知 —— 以前只靠它，结果从种子
+             * 预览切回原存档时地图是一片空态（用户截图）。
+             */
+            onPicked?.invoke()
+        })
     }
 
     private fun ensureDbLoaded(task: Runnable) {

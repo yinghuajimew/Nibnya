@@ -748,7 +748,13 @@ class MapPageController(
      * 所以选完档不需要再回主页点一次。
      */
     fun pickWorld() {
-        activity.pickWorldForMap()
+        activity.pickWorldForMap {
+            // 选完档：若没在预览且还没打开会话，直接开世界（同存档不触发 collector）
+            if (previewSeed == null && folder != null && session == null &&
+                loadJob?.isActive != true && visible) {
+                openWorld()
+            }
+        }
     }
 
     /**
@@ -5054,6 +5060,9 @@ class MapPageController(
         updateWorldLabel()
         showEmptyOverlay(true)
         setPreviewUi(false)
+        // 空态期间不显示撤销/重做（等真正打开存档时再显示）
+        btnMapUndo?.visibility = android.view.View.GONE
+        btnMapRedo?.visibility = android.view.View.GONE
         structuresOn = false
         gridOn = activity.prefs?.getBoolean("map_show_grid", false) ?: false
         labelsOn = activity.prefs?.getBoolean("map_show_labels", gridOn) ?: gridOn
@@ -5317,7 +5326,11 @@ class MapPageController(
                     mapView?.centerOn(anchor.first * 16 + 8, anchor.second * 16 + 8)
                                         applyStatusCorner()
                     showEmptyOverlay(false)
-                    /*
+
+                    if (folder != null) {
+                        btnMapUndo?.visibility = android.view.View.VISIBLE
+                        btnMapRedo?.visibility = android.view.View.VISIBLE
+                    }                    /*
                      * ⚠️ 必须在这里解锁手势。
                      *
                      * onShown() 在「没有世界」时会 setGesturesEnabled(false)，
@@ -5584,6 +5597,7 @@ class MapPageController(
      * 所以先 join 再关库。
      */
     private suspend fun dropSessionAndWait() {
+        resetTransientStateForSessionDrop()
         preloadJob?.cancel()
         preloadJob = null
 
@@ -5628,8 +5642,15 @@ class MapPageController(
         }
     }
 
-    /** 非挂起版本，给 release() 这种没有协程上下文的地方用。 */
-    private fun dropSession() {
+    /**
+     * 丢弃会话时重置「一次性的界面/编辑状态」（2027-01-02 二次修）。
+     *
+     * 用户反馈：从存档切到种子预览时，存档上的未保存操作（玩家位置
+     * 待保存等）被带进了预览 —— 因为 startSeedPreview 走的是
+     * dropSessionAndWait，它之前只关库、没清这些状态。
+     * 现在两个 drop 入口共用这一份清理。
+     */
+    private fun resetTransientStateForSessionDrop() {
         // 会话没了，草稿位置也失去意义（世界可能已经换掉）
         pendingPos = null
         pendingSpawn = null
@@ -5660,6 +5681,12 @@ class MapPageController(
             applyChips()
         }
         mapView?.setEntities(emptyList())
+    }
+
+    /** 非挂起版本，给 release() 这种没有协程上下文的地方用。 */
+    private fun dropSession() {
+        resetTransientStateForSessionDrop()
+
 
         preloadJob?.cancel()
         preloadJob = null
