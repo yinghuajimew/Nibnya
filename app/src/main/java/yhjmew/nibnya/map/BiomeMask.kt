@@ -23,7 +23,8 @@ import kotlin.math.max
  * 计算还慢。现在按区块预取一次，采样循环里只做数组下标。
  */
 class BiomeMask(
-    private val db: LevelDb,
+    /** null = 纯种子预览（不开存档库），只用 seedSource 推演群系。 */
+    private val db: LevelDb?,
 ) {
 
     companion object {
@@ -42,7 +43,7 @@ class BiomeMask(
         private val EMPTY = IntArray(256) { -1 }
     }
 
-    private val reader = ChunkReader(db)
+    private val reader = db?.let { ChunkReader(it) }
 
     /** 种子推演源；null = 只用存档数据。 */
     @Volatile
@@ -292,7 +293,8 @@ class BiomeMask(
      */
     private fun readChunkBiomes(cx: Int, cz: Int): IntArray? {
         return try {
-            val biomes = reader.readChunk(cx, cz, dim)?.biomes ?: return null
+            val r = reader ?: return null
+            val biomes = r.readChunk(cx, cz, dim)?.biomes ?: return null
             val arr = IntArray(256) { k ->
                 val raw = biomes.ids[k]
                 if (raw >= 0) BiomeIds.toJava(raw) else -1

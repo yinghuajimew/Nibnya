@@ -209,6 +209,7 @@ class MapPageController(
     /** 种子预览（2027-01-02）：不选存档，直接用种子看群系与结构。 */
     private var previewSeed: Long? = null
     private var previewSource: SeedTerrainSource? = null
+    private var previewMask: BiomeMask? = null
 
     /** 地图页自己的实体编辑器（2026-12-20）。懒加载。 */
     private val entityEditor: EntityEditorOverlay by lazy {
@@ -3744,6 +3745,7 @@ class MapPageController(
                     mapView?.clearVisited()
                     mapView?.clearSlimeCache()
                     mapView?.showSlime = slimeOn && currentDim == 0
+                mapView?.showBiomes = biomesOn
                     mapView?.structureDim = currentDim
                     mapView?.worldSeed = s.seedSourceOrNull()?.worldSeed
                     mapView?.structureDim = currentDim
@@ -4899,18 +4901,15 @@ class MapPageController(
             R.id.row_drawer_player,
             R.id.row_drawer_axes,
             R.id.tv_drawer_pending_inline,
-            R.id.chip_drawer_grid,
             R.id.chip_drawer_selection,
             R.id.chip_drawer_player,
             R.id.chip_drawer_entities,
-            R.id.chip_drawer_biomes,
-            R.id.chip_drawer_slime,
             R.id.chip_drawer_boundary,
             R.id.row_drawer_selection,
         ).forEach { id ->
             activity.findViewById<android.view.View?>(id)?.visibility = vis
         }
-        tvGrid?.visibility = vis
+        // 网格（chip + 顶栏图标）、群系、史莱姆在预览里保留可用（2027-01-02 用户要求）
         btnLocate?.visibility = vis
         btnFit?.visibility = vis
         if (on) {
@@ -4928,8 +4927,10 @@ class MapPageController(
         previewSeed = null
         previewSource?.shutdown()
         previewSource = null
+        previewMask = null
         mapView?.setTileSource(null)
         mapView?.setBaseSource(null)
+        mapView?.setBiomeMask(null)
         mapView?.worldSeed = null
         mapView?.clearStructureCacheNow()
         mapView?.clearStructureBiomeCache()
@@ -4985,11 +4986,20 @@ class MapPageController(
                 previewSeed = seed
                 val src = SeedTerrainSource(seed, 0, currentDim)
                 previewSource = src
+                /* 群系高亮在预览也支持：BiomeMask 可只靠 seedSource
+                 * 推演（db=null），所以「群系」chip 能正常用。 */
+                val pm = BiomeMask(null).apply {
+                    seedSource = src
+                    this.dim = currentDim
+                    this.alpha = biomeMaskAlpha
+                }
+                previewMask = pm
                 mapView?.setTileSource(src)
                 mapView?.setBaseSource(null)
                 mapView?.setChunkMask(null)
                 mapView?.setBoundaryVisible(false, false)
-                mapView?.setBiomeMask(null)
+                mapView?.setBiomeMask(pm)
+                mapView?.setBiomeMaskAlpha(biomeMaskAlpha)
                 mapView?.setBiomeFilter(biomeFilter, biomeFilterExclude)
                 mapView?.setEntityFilter(entityFilter, entityFilterExclude)
                 mapView?.setEntities(emptyList())
@@ -5006,16 +5016,10 @@ class MapPageController(
                 mapView?.clearStructureCacheNow()
                 mapView?.showStructures = true
                 /*
-                 * 预览模式下网格没有意义（用户：「网格在预览模式下不开，
-                 * 因为没有意义」）—— 关掉网格和坐标标签；用户仍可手动点
-                 * 网格 chip 再开。
+                 * 网格保留可用（用户后续：「网格 群系 史莱姆 这三个可以在
+                 * 种子预览下也能用」）—— 不再强制关闭/隐藏。
                  */
-                gridOn = false
-                labelsOn = false
-                mapView?.showChunkGrid = false
-                mapView?.showGridLabels = false
-                applyGrid()
-                mapView?.showSlime = false
+                mapView?.showSlime = slimeOn && currentDim == 0
                 val spawn = src.spawnPoint()
                 if (spawn != null && currentDim == 0) {
                     mapView?.centerOn(spawn.first, spawn.second)
