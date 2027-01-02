@@ -1564,7 +1564,7 @@ ID：%3$s
     <string name="map_seed_preview_btn">预览</string>
     <string name="map_seed_invalid">请输入有效的数字种子</string>
     <string name="map_seed_preview_label">种子预览：%1$d</string>
-    <string name="map_seed_preview_status">种子预览中（%1$d）· 点此切换存档</string>
+    <string name="map_seed_preview_status">种子预览中 · 点击左上角标题可切换存档或输入种子</string>
     <string name="map_seed_preview_loading">正在生成种子地图…</string>
     <string name="map_seed_unavailable">当前版本不支持种子地形（native 未加载）</string>
     <string name="map_seed_menu">输入种子预览…</string>

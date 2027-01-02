@@ -1561,7 +1561,7 @@ This can be undone.</string>
     <string name="map_seed_preview_btn">Preview</string>
     <string name="map_seed_invalid">Please enter a valid numeric seed</string>
     <string name="map_seed_preview_label">Seed preview: %1$d</string>
-    <string name="map_seed_preview_status">Seed preview (%1$d) · tap to pick a world</string>
+    <string name="map_seed_preview_status">Seed preview · tap the top-left title to pick a world or enter another seed</string>
     <string name="map_seed_preview_loading">Generating seed map…</string>
     <string name="map_seed_unavailable">Seed terrain is unavailable (native not loaded)</string>
     <string name="map_seed_menu">Enter seed preview…</string>

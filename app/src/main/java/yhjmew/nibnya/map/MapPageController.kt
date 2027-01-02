@@ -5054,7 +5054,7 @@ class MapPageController(
                 syncPlayerMarker()
                 updateDirtyUi()
                 refreshAxisLabels()
-                setStatus(activity.getString(R.string.map_seed_preview_status, seed))
+                setStatus(activity.getString(R.string.map_seed_preview_status))
             } catch (e: Throwable) {
                 AppLogger.warn("MapPage", "种子预览失败：${e.message}")
                 setStatus(activity.getString(R.string.map_seed_invalid))
